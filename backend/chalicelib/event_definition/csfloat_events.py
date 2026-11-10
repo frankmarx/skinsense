@@ -13,10 +13,10 @@ def run_item_listings(event_logger):
         raw_data = loader.extract()
 
     with event_logger.job(action='Loading Bronze') as load_job_id:
-        loader.bronze_load(raw_data, job_id=load_job_id)
+        bronze_uri = loader.bronze_load(raw_data, job_id=load_job_id)
 
     with event_logger.job(action='Transforming Silver'):
-        result = loader.silver_transform(raw_data, job_id=load_job_id)
+        result = loader.silver_transform(bronze_uri, job_id=load_job_id)
 
     logger.info(f"Sync Result: {result}")
     return result
@@ -36,10 +36,10 @@ def run_item_listing_details(event_logger, market_hash_names: list[str]):
         raw_data = loader.extract(market_hash_names)
 
     with event_logger.job(action='Loading Bronze') as load_job_id:
-        loader.bronze_load(raw_data, job_id=load_job_id)
+        bronze_uri = loader.bronze_load(raw_data, job_id=load_job_id)
 
     with event_logger.job(action='Transforming Silver'):
-        result = loader.silver_transform(raw_data, job_id=load_job_id)
+        result = loader.silver_transform(bronze_uri, job_id=load_job_id)
 
     logger.info(f"Listing Detail Sync Result: {result}")
     return result

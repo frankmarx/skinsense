@@ -1,0 +1,81 @@
+"""
+Shared silver upsert helper for feed loaders.
+
+Implements the job-lineage upsert contract used by all silver writes:
+
+- Insert: data columns plus ins_job_id and upd_job_id set to the loading
+  job's ID.
+- Conflict, values changed: data columns and upd_job_id refreshed;
+  ins_job_id never modified.
+- Conflict, values unchanged: the row (including upd_job_id) is left
+  exactly as it was.
+
+Change detection and the write happen in one PostgreSQL statement per
+batch: ``INSERT ... ON CONFLICT (<conflict_columns>) DO UPDATE SET ... WHERE
+(<existing data columns>) IS DISTINCT FROM (<excluded data columns>)``,
+which compares NULLs correctly (NULL vs NULL is unchanged, NULL vs value
+is changed) and avoids a read per row.
+"""
+from sqlalchemy import literal_column, or_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+# Default rows per upsert statement; keeps statement size and Neon round
+# trips low.
+DEFAULT_BATCH_SIZE = 500
+
+
+def conditional_upsert(db, model, values: list[dict], conflict_columns: list[str],
+                       data_columns: list[str], batch_size: int = DEFAULT_BATCH_SIZE) -> dict:
+    """
+    Batched conditional upsert with job-lineage semantics.
+
+    ``values`` rows must contain: the conflict columns, the data columns,
+    and the lineage columns ``ins_job_id``/``upd_job_id`` (both set to the
+    loading job's ID; upd_job_id is refreshed only when a row changes).
+    Any other columns (e.g. a natural-key ``day``) are written on insert
+    only and never compared.
+
+    Args:
+        db: SQLAlchemy session (inside the loader's transaction).
+        model: SQLAlchemy model class of the silver table.
+        values (list[dict]): Rows to upsert, keyed by column name.
+        conflict_columns (list[str]): Conflict target columns; must match a
+            primary key or unique constraint.
+        data_columns (list[str]): Marketplace data columns compared and
+            updated on conflict. Exclude lineage columns, the primary/
+            conflict key, and auto-changing audit columns.
+        batch_size (int): Rows per statement.
+
+    Returns:
+        dict: Counts with keys 'inserted', 'updated', 'unchanged'.
+        Inserted vs updated is counted per batch via ``RETURNING xmax``
+        (inserted rows have xmax = 0 within the transaction; the driver
+        returns xid as a string, hence the int() cast). Unchanged rows are
+        excluded by the WHERE clause and derived as batch size minus rows
+        returned.
+    """
+    table = model.__table__
+    inserted = updated = unchanged = 0
+
+    for start in range(0, len(values), batch_size):
+        batch = values[start:start + batch_size]
+        stmt = pg_insert(model).values(batch)
+        upsert = stmt.on_conflict_do_update(
+            index_elements=conflict_columns,
+            set_={
+                **{column: stmt.excluded[column] for column in data_columns},
+                'upd_job_id': stmt.excluded.upd_job_id,
+            },
+            where=or_(*[
+                table.c[column].is_distinct_from(stmt.excluded[column])
+                for column in data_columns
+            ]),
+        ).returning(literal_column('xmax'))
+
+        result = db.execute(upsert).fetchall()
+        batch_inserted = sum(1 for (xmax,) in result if int(xmax) == 0)
+        inserted += batch_inserted
+        updated += len(result) - batch_inserted
+        unchanged += len(batch) - len(result)
+
+    return {'inserted': inserted, 'updated': updated, 'unchanged': unchanged}

@@ -1,7 +1,6 @@
 import json
 import requests
 from typing import List, Optional
-from chalicelib.connectors.csfloat.schemas import Listing, ListingDetail
 from chalicelib.utils.config import get_csfloat_api_key
 
 # Configuration
@@ -30,10 +29,12 @@ def fetch_endpoint(endpoint: str, params: Optional[dict] = None) -> dict:
     print(json.dumps(data, indent=2))
     return data
 
-def get_item_listings() -> List[Listing]:
+def get_item_listings() -> List[dict]:
     """
     Retrieves the global price list for items from CSFloat.
-    Maps raw JSON to Listing objects.
+    Returns the raw parsed API records (list of dicts), unmodified, so the
+    bronze layer can store the original API response. No parsing or object
+    construction happens here.
     """
     api_key = get_csfloat_api_key()
     if not api_key:
@@ -48,28 +49,28 @@ def get_item_listings() -> List[Listing]:
         response = requests.get(CSFLOAT_PRICE_LIST_URL, headers=headers)
         response.raise_for_status()
         data = response.json()
-        
-        # Assuming the price-list endpoint returns a list of items directly
+
+        # The price-list endpoint returns a list of items directly
         # or a dictionary containing the list in a key.
-        items = data if isinstance(data, list) else data.get("items", [])
-        
-        return [Listing(**item) for item in items]
+        return data if isinstance(data, list) else data.get("items", [])
     except Exception as e:
         print(f"Error fetching price list from CSFloat: {e}")
         return []
 
-def get_item_listing_details(market_hash_name: str) -> List[ListingDetail]:
+def get_item_listing_details(market_hash_name: str) -> List[dict]:
     """
     Retrieves every active listing for a specific item from CSFloat.
-    Maps raw JSON to ListingDetail objects.
+    Returns the raw parsed API records (list of dicts), unmodified, so the
+    bronze layer can store the original API response. No parsing or object
+    construction happens here.
     """
     api_key = get_csfloat_api_key()
     if not api_key:
         raise ValueError("CSFLOAT_API_KEY environment variable or secret is not set.")
 
-    all_listings = []
+    all_listings: List[dict] = []
     cursor = None
-    
+
     headers = {
         "Authorization": api_key,
         "User-Agent": "Skinsense-Price-Aggregator/1.0"
@@ -87,15 +88,13 @@ def get_item_listing_details(market_hash_name: str) -> List[ListingDetail]:
             response = requests.get(CSFLOAT_LISTINGS_URL, params=params, headers=headers)
             response.raise_for_status()
             data = response.json()
-            
-            listings_data = data.get("data", [])
-            # Map raw dictionary to ListingDetail object
-            all_listings.extend([ListingDetail(**l) for l in listings_data])
-            
+
+            all_listings.extend(data.get("data", []))
+
             cursor = data.get("cursor")
             if not cursor:
                 break
-                
+
         except Exception as e:
             print(f"Error fetching listings from CSFloat: {e}")
             break

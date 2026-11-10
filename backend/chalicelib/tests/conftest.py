@@ -1,4 +1,5 @@
 import os
+import boto3
 import pytest
 from dotenv import load_dotenv
 
@@ -16,3 +17,20 @@ def db_session():
     """Provides a database session."""
     with get_db() as session:
         yield session
+
+
+@pytest.fixture
+def mock_s3(monkeypatch):
+    """
+    Mocks the bronze S3 bucket with moto for the duration of a test.
+
+    Creates the bucket named by S3_BRONZE_BUCKET (defaulting to the dev
+    bucket name) and yields its name, so tests never touch real AWS.
+    """
+    from moto import mock_aws
+
+    bucket = os.environ.get('S3_BRONZE_BUCKET') or 'skinsense-raw-data-dev'
+    monkeypatch.setenv('S3_BRONZE_BUCKET', bucket)
+    with mock_aws():
+        boto3.client('s3').create_bucket(Bucket=bucket)
+        yield bucket

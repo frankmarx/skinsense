@@ -17,7 +17,7 @@ Sources:
 | Capability (grain) | CSFloat | Skinport | market.csgo.com |
 |---|---|---|---|
 | **Item catalog data** (per item) | `/schema` (public) — weapons, collections, rarities | — | `/v2/dictionary/names.json` (public) |
-| **Item-level pricing data** (per item; per-day only via snapshot cadence) | `price-list` (public) — min_price + quantity | `/v1/items` (public) — min/max/mean/median + suggested_price + quantity | `/v2/prices` (public) — price + volume |
+| **Item-level pricing data** (per item; per-day only via snapshot cadence) | `price-list` (public) — min_price + quantity | `/v1/items` (public) — min/max/mean/median + suggested_price + quantity | `/v2/prices` (public) — min ask + supply count |
 | **Listing-level pricing data** — float/seed/stickers* (per listing) | `/listings` (key) | — | `full-export` (public), ~1.1M listings |
 | **Sale records** (per sale; filterable by item only — returns most-recent window, no day filter) | `/history/{mhn}/sales` (public) — 40 most recent | — | `/v2/history` (key; sparse in testing) |
 | **Trailing sale aggregates** (per item; fixed 24h/7d/30d/90d windows, not per-day) | — | `/v1/sales/history` (public) | `/v2/history` (key; sparse in testing) |
@@ -334,7 +334,9 @@ One aggregate price + volume per item, every item, ~2.5MB.
   ]
 }
 ```
-*(live; `price` decimal USD — 26.935 == 26935 mills in §4.2, confirming the unit; `volume` semantics not yet confirmed: sales-count vs listings-count)*
+*(live; `price` decimal USD — 26.935 == 26935 mills in §4.2, confirming the unit)*
+
+`price`/`volume` semantics **verified 2026-10-29** by cross-checking all 26,944 shared items against a fresh full-export: `price` is the **minimum current listing price** (86.5% exact match to full-export min; avg/max agreement only via single-listing items; the docs expose `avg_price` as a separate field in their class/instance price list), and `volume` is **current supply** — number of live offers, not distinct items (94% within ±1 of full-export row counts; 28.9% vs distinct class/instance; residual is timing drift between the two independently regenerated snapshots). The endpoint itself is undocumented — `volume` appears nowhere in their docs.
 
 ### 4.4 Sales history — key partially verified
 - `GET /api/v2/full-history/all.json` — public, ~1.5MB: dictionary mapping every `market_hash_name` to its history `item_id`.

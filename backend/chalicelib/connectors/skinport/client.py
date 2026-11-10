@@ -1,6 +1,5 @@
 import requests
 from typing import List, Optional
-from chalicelib.connectors.skinport.schemas import SalesHistoryEntry, Item
 
 # Configuration
 SKINPORT_API_URL = "https://api.skinport.com/v1"
@@ -27,10 +26,12 @@ def _request(url, params):
     response.raise_for_status()
     return response.json()
 
-def get_sales_history(market_hash_name: Optional[str] = None, app_id: int = 730, currency: str = "USD") -> List[SalesHistoryEntry]:
+def get_sales_history(market_hash_name: Optional[str] = None, app_id: int = 730, currency: str = "USD") -> List[dict]:
     """
     Retrieves aggregated sales history for items sold on SkinPort.
-    Maps raw JSON to SalesHistoryEntry objects.
+    Returns the raw parsed API records (list of dicts), unmodified, so the
+    bronze layer can store the original API response. No parsing or object
+    construction happens here.
 
     Args:
         market_hash_name: Comma-delimited item names to filter on.
@@ -39,18 +40,19 @@ def get_sales_history(market_hash_name: Optional[str] = None, app_id: int = 730,
         currency: Currency for pricing (default USD).
 
     Returns:
-        List[SalesHistoryEntry]: One entry per item.
+        List[dict]: One raw entry per item.
     """
     params = {"app_id": app_id, "currency": currency}
     if market_hash_name:
         params["market_hash_name"] = market_hash_name
 
-    return [SalesHistoryEntry(**item) for item in _request(SKINPORT_SALES_HISTORY_URL, params)]
+    return _request(SKINPORT_SALES_HISTORY_URL, params)
 
-def get_items(app_id: int = 730, currency: str = "USD", tradable: bool = True) -> List[Item]:
+def get_items(app_id: int = 730, currency: str = "USD", tradable: bool = True) -> List[dict]:
     """
     Retrieves all items available on the SkinPort marketplace.
-    Maps raw JSON to Item objects.
+    Returns the raw parsed API records (list of dicts), unmodified. No
+    parsing or object construction happens here.
 
     Args:
         app_id: The app id for the inventory's game (default 730, CS2).
@@ -58,7 +60,7 @@ def get_items(app_id: int = 730, currency: str = "USD", tradable: bool = True) -
         tradable: If True, only tradable items are returned (default True).
 
     Returns:
-        List[Item]: One entry per item.
+        List[dict]: One raw entry per item.
     """
     params = {
         "app_id": app_id,
@@ -66,7 +68,7 @@ def get_items(app_id: int = 730, currency: str = "USD", tradable: bool = True) -
         "tradable": "true" if tradable else "false",
     }
 
-    return [Item(**item) for item in _request(SKINPORT_ITEMS_URL, params)]
+    return _request(SKINPORT_ITEMS_URL, params)
 
 
 def test_connection():

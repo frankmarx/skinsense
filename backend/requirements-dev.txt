@@ -1,0 +1,7 @@
+# Development/test-only dependencies. Not deployed with the Lambda
+# (chalice packages requirements.txt); install with:
+#   pip install -r requirements-dev.txt
+-r requirements.txt
+
+# Mocks S3 for bronze-layer tests
+moto>=5.0.0

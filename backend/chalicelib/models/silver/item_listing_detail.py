@@ -8,7 +8,7 @@ class ItemListingDetail(Base):
 
     listing_id = Column(String, primary_key=True)
     item_id = Column(String, nullable=False)
-    datasource_id = Column(String, nullable=False)
+    datasource_id = Column(String, primary_key=True)
     day = Column(Date)
     
     # New requested fields

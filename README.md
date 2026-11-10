@@ -82,16 +82,42 @@ When you run `chalice deploy`, the following resources are created:
    | `COGNITO_USER_POOL_ID` | Cognito User Pool ID, used for auth configuration | No — public identifier | AWS Secrets Manager |
    | `SQS_QUEUE_NAME` | Name of the SQS queue that batch jobs are sent to | No — resource identifier | `.chalice/config.json` (plaintext Lambda env var) |
    | `SQS_QUEUE_URL` | URL of the SQS queue that batch jobs are sent to | No — resource identifier | `.chalice/config.json` (plaintext Lambda env var) |
+   | `S3_BRONZE_BUCKET` | S3 bucket holding raw bronze-layer API responses (dev: `skinsense-raw-data-dev`, prod: `skinsense-raw-data`) | No — resource identifier | `.chalice/config.json` (plaintext Lambda env var) |
 
-   > **Note:** In production (Lambda), the sensitive values live in AWS Secrets Manager under the `skinsense/production/config` secret, while the non-sensitive `SQS_*` values are set as plaintext Lambda environment variables via `.chalice/config.json`. Locally, all of them are read from your `.env` file instead.
+   > **Note:** In production (Lambda), the sensitive values live in AWS Secrets Manager under the `skinsense/production/config` secret, while the non-sensitive `SQS_*` and `S3_BRONZE_BUCKET` values are set as plaintext Lambda environment variables via `.chalice/config.json`. Locally, `chalice local` applies the same `config.json` env vars (dev stage), so those values come from there too — the sensitive ones fall back to Secrets Manager via your AWS credentials.
    >
-   > ⚠️ The `SQS_*` variables have **no Secrets Manager fallback** — they are read only from the environment. They must always be set to real values (never empty), or the SQS consumer and job queueing will break.
+   > ⚠️ The `SQS_*` variables and `S3_BRONZE_BUCKET` have **no Secrets Manager fallback** — they are read only from the environment (Lambda env vars from `config.json`, or the `chalice local` injection). They must always be set to real values, or the SQS consumer and bronze storage will break: an empty `S3_BRONZE_BUCKET` raises a clear `ValueError` on first use.
 
 5. **Start the local backend server:**
    ```bash
    chalice local --port 8000
    ```
     *Your API will now be running and accessible at `http://127.0.0.1:8000` (e.g. the `/skin-data/items` endpoint).*
+
+### Local AWS Credentials (bronze S3)
+
+`chalice local` runs with **your laptop's AWS credentials** (the default credential chain: `~/.aws/credentials`, SSO, or an assumed role). Do not put AWS access keys in `.env` or any config file.
+
+Bronze-layer jobs write raw API responses to S3, so local runs of the full pipeline need:
+
+- `s3:PutObject` and `s3:GetObject` on the **dev bucket only** (`arn:aws:s3:::skinsense-raw-data-dev/*`).
+
+Example minimal IAM policy for a local development user:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::skinsense-raw-data-dev/*"
+    }
+  ]
+}
+```
+
+> The test suite does **not** need AWS credentials: S3 is mocked with [moto](https://github.com/getmoto/moto) under the bucket name from `chalicelib/tests/.env.test`.
 
 ### Database Migrations
 

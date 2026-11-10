@@ -41,3 +41,26 @@ def get_sqs_queue_url():
 
 def get_sqs_queue_name():
     return os.environ.get('SQS_QUEUE_NAME')
+
+def get_s3_bronze_bucket():
+    """
+    Returns the S3 bucket used for bronze-layer raw API responses.
+
+    Non-secret, stage-specific resource identifier (like the SQS_* settings):
+    read only from the environment, with no Secrets Manager fallback. An
+    unset or empty value is a configuration error, not something to silently
+    default past.
+
+    Returns:
+        str: The bucket name, e.g. 'skinsense-raw-data-dev'.
+
+    Raises:
+        ValueError: If S3_BRONZE_BUCKET is not set or is empty.
+    """
+    bucket = os.environ.get('S3_BRONZE_BUCKET')
+    if not bucket:
+        raise ValueError(
+            "S3_BRONZE_BUCKET is not set. Configure it for this stage "
+            "(e.g. 'skinsense-raw-data-dev' in .chalice/config.json or .env)."
+        )
+    return bucket
