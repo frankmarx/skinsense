@@ -12,7 +12,7 @@ def get_item_master_handler():
         item_data = []
         for item in items:
             item_data.append({
-                "item_id": item.item_id,
+                "item_id": str(item.item_id),
                 "full_name": item.full_name,
                 "item_type": item.item_type,
                 "wear": item.wear,

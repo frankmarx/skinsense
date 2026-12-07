@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, Integer, Index
+from sqlalchemy import Column, String, DateTime, Integer, Index, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 from chalicelib.db import Base
@@ -10,7 +10,19 @@ class JobLogDetails(Base):
     job_id = Column(UUID(as_uuid=True), nullable=False)
     event_id = Column(UUID(as_uuid=True), nullable=False)
     action = Column(String, nullable=False)
+    # Structured stage of the job: 'extract' | 'bronze_load' |
+    # 'silver_transform' | 'check'. Nullable for historical rows that
+    # predate the column.
+    stage = Column(String, nullable=True)
+    # Datasource the job ran for, inherited from the event's pipeline
+    # (Integer ID; NULL for cross-source pipelines and historical rows).
+    datasource_id = Column(Integer, nullable=True)
     status = Column(String, nullable=False)
+    # Records processed by the job: extracted, written to bronze, or silver
+    # rows inserted or updated, depending on the stage.
+    record_count = Column(Integer, nullable=True)
+    # Exception type + message (truncated to 2000 chars) when the job failed.
+    error_message = Column(Text, nullable=True)
     start_time = Column(DateTime, server_default=func.now())
     end_time = Column(DateTime, nullable=True)
 

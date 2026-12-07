@@ -1,0 +1,422 @@
+"""
+Tests for the market_csgo_full_export pipeline (MarketCsgoFullExportLoader):
+extract -> S3 bronze (moto-mocked, one object per API file under a per-job
+prefix) -> silver upsert into the test database.
+
+The market.csgo.com API is always mocked (no network). S3 is mocked with
+moto under the bucket name from chalicelib/tests/.env.test; the database is
+the Neon test branch via chalicelib/tests/.env.test, mirroring the SQS
+consumer flow.
+
+Run just this suite:
+    ./venv/bin/python -m pytest chalicelib/tests/market_csgo/test_market_csgo.py -v
+"""
+import boto3
+from unittest.mock import patch
+
+from chalicelib.orchestration.sqs_registry import EVENT_REGISTRY
+from chalicelib.orchestration.logging import EventLogger
+from chalicelib.loaders.market_csgo.load_full_export import MarketCsgoFullExportLoader
+from chalicelib.storage.bronze_s3 import get_bronze
+from chalicelib.models import (
+    ItemListingDetail,
+    ItemMaster,
+    Datasource,
+    JobLogDetails,
+)
+
+AK_NAME = "AK-47 | Asiimov (Field-Tested)"
+AWP_NAME = "AWP | Asiimov (Field-Tested)"
+ST_NAME = "StatTrak™ AWP | Asiimov (Field-Tested)"
+SOUV_NAME = "Souvenir AWP | Asiimov (Field-Tested)"
+P250_NAME = "P250 | Asiimov (Field-Tested)"
+
+# Column order from the live full-export index (docs/api_review.md §4.1).
+FORMAT = [
+    "price", "id", "market_hash_name", "classid", "instanceid",
+    "real_instance", "asset", "old_price", "stamp", "base_id", "float",
+    "phase", "paintseed", "paintindex", "stickers", "type",
+    "chance_to_transfer", "source", "inspect_certificate",
+]
+
+CHUNK_NAMES = ["17960000000001", "17960000000002"]
+
+# One listing (classid, instanceid) per tracked name.
+ROWS = {
+    AK_NAME: (9100000001, 9100000002),
+    AWP_NAME: (9200000001, 9200000002),
+    ST_NAME: (9300000001, 9300000002),
+    SOUV_NAME: (9400000001, 9400000002),
+    P250_NAME: (9500000001, 9500000002),
+}
+
+
+def _index() -> dict:
+    """Builds a raw full-export index exactly as the API returns it."""
+    return {
+        "success": True,
+        "time": 1796160220,
+        "currency": "USD",
+        "format": list(FORMAT),
+        "items": list(CHUNK_NAMES),
+    }
+
+
+def _row_dict(market_hash_name: str, classid: int, instanceid: int, price: int,
+              float_value=None, paintseed=None, paintindex=None, **overrides) -> dict:
+    """
+    Builds a raw full-export listing row as a named dict; use ``_project``
+    to turn it into the positional array the API actually returns.
+    """
+    row = {
+        "price": price,
+        "id": 485802264,
+        "market_hash_name": market_hash_name,
+        "classid": classid,
+        "instanceid": instanceid,
+        "real_instance": instanceid,
+        "asset": 0,
+        "old_price": 0,
+        "stamp": "2026-12-01 10:00:00",
+        "base_id": 0,
+        "float": float_value,
+        "phase": "",
+        "paintseed": paintseed,
+        "paintindex": paintindex,
+        "stickers": None,
+        "type": "Sniper Rifle",
+        "chance_to_transfer": 65,
+        "source": "STEAM",
+        "inspect_certificate": None,
+    }
+    row.update(overrides)
+    return row
+
+
+def _project(row: dict) -> list:
+    """Projects a named row into a positional array in FORMAT order."""
+    return [row.get(column) for column in FORMAT]
+
+
+def _listing_id(classid: int, instanceid: int) -> str:
+    return f"{classid}_{instanceid}"
+
+
+def _all_listing_ids() -> list[str]:
+    return [_listing_id(*pair) for pair in ROWS.values()]
+
+
+def _rows_by_name(overrides_by_name: dict = None, base_price: int = 83545) -> dict:
+    """
+    Builds one raw row per tracked name. ``overrides_by_name`` applies
+    per-name field overrides (e.g. price changes for update tests).
+    """
+    overrides_by_name = overrides_by_name or {}
+    rows = {}
+    for name, (classid, instanceid) in ROWS.items():
+        row = _row_dict(
+            name, classid, instanceid, price=base_price,
+            float_value=None if name == SOUV_NAME else "0.3165942132473",
+            paintseed=361,
+            paintindex=279,
+        )
+        row.update(overrides_by_name.get(name, {}))
+        rows[name] = [row]
+    return rows
+
+
+def _simple_chunks(rows_by_name: dict[str, list[dict]]) -> dict[str, list[list]]:
+    """
+    Packs named rows into two chunks (split at the midpoint), projecting
+    each into a positional array.
+    """
+    projected = [_project(row) for rows in rows_by_name.values() for row in rows]
+    midpoint = (len(projected) + 1) // 2
+    return {
+        CHUNK_NAMES[0]: projected[:midpoint],
+        CHUNK_NAMES[1]: projected[midpoint:],
+    }
+
+
+def _run_full_export_event(db_session, chunks: dict[str, list[list]], market_hash_names=None):
+    """
+    Runs one full market_csgo_full_export event (extract -> bronze ->
+    silver) with the market.csgo.com API mocked, mimicking the SQS
+    consumer. Returns (result, jobs) for the event.
+    """
+    handler = EVENT_REGISTRY['market_csgo_full_export']
+    event_logger = EventLogger(event_type='market_csgo_full_export', source='test')
+    event_logger.create_event()
+
+    with patch(
+        'chalicelib.loaders.market_csgo.load_full_export.get_full_export_index',
+        return_value=_index(),
+    ), patch(
+        'chalicelib.loaders.market_csgo.load_full_export.get_full_export_chunk',
+        side_effect=lambda chunk_name: chunks.get(chunk_name, []),
+    ):
+        if market_hash_names is None:
+            result = handler(event_logger)
+        else:
+            result = handler(event_logger, market_hash_names=market_hash_names)
+
+    jobs = db_session.query(JobLogDetails).filter(
+        JobLogDetails.event_id == event_logger.event_id
+    ).order_by(JobLogDetails.start_time, JobLogDetails.id).all()
+    return result, jobs
+
+
+def _cleanup_listing_rows(db_session, listing_ids):
+    """Removes silver rows from prior test runs so insert counts are deterministic."""
+    db_session.query(ItemListingDetail).filter(
+        ItemListingDetail.datasource_id == "3",
+        ItemListingDetail.listing_id.in_(listing_ids)
+    ).delete(synchronize_session=False)
+    db_session.commit()
+
+
+def _silver_rows(db_session):
+    return db_session.query(ItemListingDetail).filter(
+        ItemListingDetail.datasource_id == "3",
+        ItemListingDetail.listing_id.in_(_all_listing_ids())
+    ).all()
+
+
+def test_event_market_csgo_full_export(db_session, mock_s3):
+    """
+    Tests the full market_csgo_full_export event end to end with S3 bronze
+    (moto) and the real test database: one gzipped bronze object per API
+    file (index + chunks) under the 'Loading Bronze' job's prefix, and
+    silver rows keyed by classid_instanceid with prices converted from
+    mills to dollars. The market.csgo.com API is mocked.
+    """
+    _cleanup_listing_rows(db_session, _all_listing_ids())
+
+    names = [AK_NAME, AWP_NAME, ST_NAME, SOUV_NAME]
+    rows_by_name = _rows_by_name()
+    chunks = _simple_chunks(rows_by_name)
+    result, jobs = _run_full_export_event(
+        db_session, chunks, market_hash_names=names
+    )
+
+    assert result["status"] == "success"
+    assert result["stages"] == {
+        "extract": 2,        # chunk files enumerated by the index
+        "bronze_load": 5,    # raw chunk rows written to bronze
+        "silver_transform": 4,  # rows inserted (P250 filtered out)
+    }
+
+    assert [job.stage for job in jobs] == [
+        'extract',
+        'bronze_load',
+        'silver_transform',
+    ]
+    assert [job.record_count for job in jobs] == [2, 5, 4]
+    assert all(job.status == 'Completed' for job in jobs)
+
+    bronze_job_id = jobs[1].job_id
+    s3 = boto3.client("s3")
+    objects = s3.list_objects_v2(
+        Bucket=mock_s3, Prefix=f"market_csgo/full_export/{bronze_job_id}/"
+    )["Contents"]
+    keys = sorted(obj["Key"] for obj in objects)
+    assert keys == [
+        f"market_csgo/full_export/{bronze_job_id}/{CHUNK_NAMES[0]}.json.gz",
+        f"market_csgo/full_export/{bronze_job_id}/{CHUNK_NAMES[1]}.json.gz",
+        f"market_csgo/full_export/{bronze_job_id}/index.json.gz",
+    ]
+
+    head = s3.head_object(Bucket=mock_s3, Key=keys[0])
+    assert head["ContentType"] == "application/json"
+    assert head["ContentEncoding"] == "gzip"
+    assert get_bronze(f"s3://{mock_s3}/{keys[2]}") == _index()
+    assert get_bronze(f"s3://{mock_s3}/{keys[0]}") == chunks[CHUNK_NAMES[0]]
+
+    # The market.csgo.com datasource row is created for the silver FK.
+    ds = db_session.query(Datasource).filter(Datasource.datasource_id == "3").one()
+    assert ds.name == "market.csgo.com"
+
+    silver_records = _silver_rows(db_session)
+    assert len(silver_records) == 4
+    for record in silver_records:
+        assert record.ins_job_id == bronze_job_id
+        assert record.upd_job_id == bronze_job_id
+        assert record.day is None
+        assert record.listing_type is None
+        assert record.def_index is None
+        assert record.list_price == 83.545
+        assert record.paint_seed == 361
+        assert record.paint_index == 279
+
+    by_id = {r.listing_id: r for r in silver_records}
+    awp_id = _listing_id(*ROWS[AWP_NAME])
+    st_id = _listing_id(*ROWS[ST_NAME])
+    souv_id = _listing_id(*ROWS[SOUV_NAME])
+    ak_id = _listing_id(*ROWS[AK_NAME])
+    assert by_id[awp_id].float_value == 0.3165942132473
+    assert by_id[ak_id].float_value == 0.3165942132473
+    assert by_id[souv_id].float_value is None
+    assert by_id[st_id].is_stattrak is True
+    assert by_id[st_id].is_souvenir is False
+    assert by_id[awp_id].is_stattrak is False
+    assert by_id[souv_id].is_souvenir is True
+    assert by_id[souv_id].is_stattrak is False
+
+    # StatTrak™ / Souvenir prefixes are stripped from item_type and
+    # stat_track / souvenir are flagged on the item master.
+    items = db_session.query(ItemMaster).filter(
+        ItemMaster.full_name.in_(names)
+    ).all()
+    assert len(items) == 4
+    by_name = {item.full_name: item for item in items}
+    assert by_name[ST_NAME].item_type == "AWP"
+    assert by_name[ST_NAME].stat_track is True
+    assert by_name[ST_NAME].souvenir is False
+    assert by_name[AWP_NAME].item_type == "AWP"
+    assert by_name[AWP_NAME].stat_track is False
+    assert by_name[SOUV_NAME].item_type == "AWP"
+    assert by_name[SOUV_NAME].souvenir is True
+    assert by_name[SOUV_NAME].stat_track is False
+
+
+def test_market_csgo_bronze_load_writes_chunk_objects(mock_s3):
+    """
+    bronze_load writes one gzipped JSON object per API file (index + each
+    chunk) under market_csgo/full_export/<job_id>/ and returns the number
+    of raw chunk rows written.
+    """
+    job_id = "33333333-3333-3333-3333-333333333333"
+    chunks = _simple_chunks(_rows_by_name())
+    loader = MarketCsgoFullExportLoader(datasource_id="3")
+
+    with patch(
+        'chalicelib.loaders.market_csgo.load_full_export.get_full_export_chunk',
+        side_effect=lambda chunk_name: chunks[chunk_name],
+    ):
+        rows_written = loader.bronze_load(_index(), job_id=job_id)
+
+    assert rows_written == 5
+    s3 = boto3.client("s3")
+    keys = sorted(
+        obj["Key"] for obj in s3.list_objects_v2(
+            Bucket=mock_s3, Prefix=f"market_csgo/full_export/{job_id}/"
+        )["Contents"]
+    )
+    assert keys == [
+        f"market_csgo/full_export/{job_id}/{CHUNK_NAMES[0]}.json.gz",
+        f"market_csgo/full_export/{job_id}/{CHUNK_NAMES[1]}.json.gz",
+        f"market_csgo/full_export/{job_id}/index.json.gz",
+    ]
+    for key in keys:
+        head = s3.head_object(Bucket=mock_s3, Key=key)
+        assert head["ContentType"] == "application/json"
+        assert head["ContentEncoding"] == "gzip"
+    assert get_bronze(f"s3://{mock_s3}/market_csgo/full_export/{job_id}/index.json.gz") == _index()
+    assert get_bronze(f"s3://{mock_s3}/market_csgo/full_export/{job_id}/{CHUNK_NAMES[0]}.json.gz") == chunks[CHUNK_NAMES[0]]
+
+
+def test_market_csgo_full_export_without_names_loads_everything(db_session, mock_s3):
+    """
+    Without market_hash_names, every row in the export is loaded into
+    silver — not just the ones a filtered run would target.
+    """
+    _cleanup_listing_rows(db_session, _all_listing_ids())
+
+    chunks = _simple_chunks(_rows_by_name())
+    result, _ = _run_full_export_event(db_session, chunks)
+
+    assert result["status"] == "success"
+    assert result["stages"]["silver_transform"] == 5
+    assert len(_silver_rows(db_session)) == 5
+
+
+def test_market_csgo_rerun_same_payload_is_unchanged(db_session, mock_s3):
+    """
+    Re-running the same payload under a different job (event) changes
+    nothing: no row's upd_job_id or any other column changes, and the run
+    reports all rows as unchanged.
+    """
+    _cleanup_listing_rows(db_session, _all_listing_ids())
+
+    chunks = _simple_chunks(_rows_by_name())
+    _, first_jobs = _run_full_export_event(
+        db_session, chunks, market_hash_names=list(ROWS)
+    )
+    result, second_jobs = _run_full_export_event(
+        db_session, chunks, market_hash_names=list(ROWS)
+    )
+
+    assert result["stages"]["silver_transform"] == 0
+    assert result["stages"]["bronze_load"] == 5
+
+    for record in _silver_rows(db_session):
+        assert record.ins_job_id == first_jobs[1].job_id
+        assert record.upd_job_id == first_jobs[1].job_id
+        assert record.upd_job_id != second_jobs[1].job_id
+
+
+def test_market_csgo_changed_values_update_only_changed_rows(db_session, mock_s3):
+    """
+    A payload where one row's price differs updates only that row: its
+    upd_job_id moves to the new job, ins_job_id stays at the original job,
+    and the other rows are left completely untouched.
+    """
+    _cleanup_listing_rows(db_session, _all_listing_ids())
+
+    first = _simple_chunks(_rows_by_name())
+    changed = _simple_chunks(_rows_by_name(overrides_by_name={AK_NAME: {"price": 90000}}))
+    _, first_jobs = _run_full_export_event(
+        db_session, first, market_hash_names=list(ROWS)
+    )
+    result, second_jobs = _run_full_export_event(
+        db_session, changed, market_hash_names=list(ROWS)
+    )
+
+    assert result["stages"]["silver_transform"] == 1
+
+    by_id = {r.listing_id: r for r in _silver_rows(db_session)}
+    ak_id = _listing_id(*ROWS[AK_NAME])
+    assert by_id[ak_id].ins_job_id == first_jobs[1].job_id
+    assert by_id[ak_id].upd_job_id == second_jobs[1].job_id
+    assert by_id[ak_id].list_price == 90.0
+    for name, pair in ROWS.items():
+        if name == AK_NAME:
+            continue
+        record = by_id[_listing_id(*pair)]
+        assert record.upd_job_id == first_jobs[1].job_id
+        assert record.list_price == 83.545
+
+
+def test_market_csgo_malformed_and_duplicate_rows_skipped(db_session, mock_s3):
+    """
+    Rows that pass the name filter but fail validation (missing classid)
+    and duplicate listings (same classid_instanceid within a chunk) are
+    skipped and logged without failing the batch; valid rows still load.
+    """
+    _cleanup_listing_rows(db_session, _all_listing_ids())
+
+    valid = _row_dict(AK_NAME, *ROWS[AK_NAME], price=83545, float_value="0.2")
+    malformed = _row_dict(AK_NAME, *ROWS[AWP_NAME], price=83545)
+    malformed["classid"] = None  # required field invalid
+    duplicate = _row_dict(AK_NAME, *ROWS[AK_NAME], price=99999)  # same listing id
+
+    chunks = {CHUNK_NAMES[0]: [_project(valid), _project(malformed), _project(duplicate)]}
+    result, _ = _run_full_export_event(
+        db_session, chunks, market_hash_names=[AK_NAME]
+    )
+
+    assert result["status"] == "success"
+    assert result["stages"]["bronze_load"] == 3
+    assert result["stages"]["silver_transform"] == 1
+
+    silver_records = db_session.query(ItemListingDetail).filter(
+        ItemListingDetail.datasource_id == "3",
+        ItemListingDetail.listing_id.in_([
+            _listing_id(*ROWS[AK_NAME]),
+            _listing_id(*ROWS[AWP_NAME]),
+        ])
+    ).all()
+    assert [r.listing_id for r in silver_records] == [_listing_id(*ROWS[AK_NAME])]
+    # Last occurrence wins on a duplicate (same semantics as the CSFloat
+    # loader); the duplicate row's price is the one stored.
+    assert silver_records[0].list_price == 99.999

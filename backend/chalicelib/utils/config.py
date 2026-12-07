@@ -36,6 +36,9 @@ def get_cognito_user_pool_id():
 def get_csfloat_api_key():
     return os.environ.get('CSFLOAT_API_KEY') or get_secrets().get('CSFLOAT_API_KEY')
 
+def get_market_csgo_api_key():
+    return os.environ.get('MARKET_CSGO_API_KEY') or get_secrets().get('MARKET_CSGO_API_KEY')
+
 def get_sqs_queue_url():
     return os.environ.get('SQS_QUEUE_URL')
 

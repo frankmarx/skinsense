@@ -6,7 +6,7 @@ from chalicelib.db import Base
 class ItemDaySales(Base):
     __tablename__ = 'item_day_sale'
 
-    item_id = Column(String, primary_key=True)
+    item_id = Column(UUID(as_uuid=True), primary_key=True)
     datasource_id = Column(String, primary_key=True)
     day = Column(Date, primary_key=True)
     

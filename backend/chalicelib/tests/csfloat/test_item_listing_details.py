@@ -11,6 +11,7 @@ Run just this suite:
     ./venv/bin/python -m pytest chalicelib/tests/csfloat/test_item_listing_details.py -v
 """
 import boto3
+import uuid
 from unittest.mock import patch
 
 from chalicelib.orchestration.sqs_registry import EVENT_REGISTRY
@@ -19,6 +20,7 @@ from chalicelib.loaders.csfloat.load_item_listing_details import CSFloatListingD
 from chalicelib.storage.bronze_s3 import get_bronze
 from chalicelib.models import (
     ItemListingDetail,
+    ItemMaster,
     Datasource,
     JobLogDetails,
 )
@@ -113,17 +115,18 @@ def test_event_cs_float_item_listing_details(db_session, mock_s3):
     result, jobs = _run_listing_details_event(db_session, listings_by_name)
 
     assert result["status"] == "success"
-    assert result["processed_items"] == 2
-    assert result["inserted"] == 2
-    assert result["updated"] == 0
-    assert result["unchanged"] == 0
-    assert result["skipped"] == 0
+    assert result["stages"] == {
+        "extract": 2,
+        "bronze_load": 2,
+        "silver_transform": 2,
+    }
 
-    assert [job.action for job in jobs] == [
-        'Extracting Item Listing Details',
-        'Loading Bronze',
-        'Transforming Silver',
+    assert [job.stage for job in jobs] == [
+        'extract',
+        'bronze_load',
+        'silver_transform',
     ]
+    assert [job.record_count for job in jobs] == [2, 2, 2]
     assert all(job.status == 'Completed' for job in jobs)
 
     bronze_job_id = jobs[1].job_id
@@ -152,28 +155,27 @@ def test_event_cs_float_item_listing_details(db_session, mock_s3):
         assert record.day is None
     by_id = {r.listing_id: r for r in silver_records}
     assert by_id[ids[0]].float_value == 0.234
-    assert by_id[ids[0]].list_price == 125000
-    assert by_id[ids[1]].list_price == 650000
+    assert by_id[ids[0]].list_price == 1250.0
+    assert by_id[ids[1]].list_price == 6500.0
 
 
 def test_listing_details_bronze_load_writes_gzip_object(mock_s3):
     """
     bronze_load writes exactly one gzipped JSON object at
-    csfloat/listing_detail/<job_id>.json.gz and returns its URI.
+    csfloat/listing_detail/<job_id>.json.gz and returns the count written.
     """
     job_id = "22222222-2222-2222-2222-222222222222"
     payload = [_raw_listing("900000000000000010", AK_NAME, 0.234)]
     loader = CSFloatListingDetailLoader(datasource_id="1")
 
-    uri = loader.bronze_load(payload, job_id=job_id)
+    count = loader.bronze_load(payload, job_id=job_id)
 
-    assert uri == f"s3://{mock_s3}/csfloat/listing_detail/{job_id}.json.gz"
-    head = boto3.client("s3").head_object(
-        Bucket=mock_s3, Key=f"csfloat/listing_detail/{job_id}.json.gz"
-    )
+    assert count == 1
+    key = f"csfloat/listing_detail/{job_id}.json.gz"
+    head = boto3.client("s3").head_object(Bucket=mock_s3, Key=key)
     assert head["ContentType"] == "application/json"
     assert head["ContentEncoding"] == "gzip"
-    assert get_bronze(uri) == payload
+    assert get_bronze(f"s3://{mock_s3}/{key}") == payload
 
 
 def test_listing_details_rerun_same_payload_is_unchanged(db_session, mock_s3):
@@ -191,10 +193,8 @@ def test_listing_details_rerun_same_payload_is_unchanged(db_session, mock_s3):
     _, first_jobs = _run_listing_details_event(db_session, listings_by_name)
     result, second_jobs = _run_listing_details_event(db_session, listings_by_name)
 
-    assert result["inserted"] == 0
-    assert result["updated"] == 0
-    assert result["unchanged"] == 2
-    assert result["skipped"] == 0
+    assert result["stages"]["silver_transform"] == 0
+    assert result["stages"]["bronze_load"] == 2
 
     silver_records = db_session.query(ItemListingDetail).filter(
         ItemListingDetail.listing_id.in_(ids)
@@ -222,9 +222,7 @@ def test_listing_details_changed_values_update_only_changed_rows(db_session, moc
     _, first_jobs = _run_listing_details_event(db_session, first)
     result, second_jobs = _run_listing_details_event(db_session, changed)
 
-    assert result["inserted"] == 0
-    assert result["updated"] == 1
-    assert result["unchanged"] == 1
+    assert result["stages"]["silver_transform"] == 1
 
     by_id = {
         r.listing_id: r
@@ -235,7 +233,7 @@ def test_listing_details_changed_values_update_only_changed_rows(db_session, moc
     assert by_id[ids[0]].ins_job_id == first_jobs[1].job_id
     assert by_id[ids[0]].upd_job_id == second_jobs[1].job_id
     assert by_id[ids[0]].float_value == 0.3
-    assert by_id[ids[0]].list_price == 150000
+    assert by_id[ids[0]].list_price == 1500.0
     assert by_id[ids[1]].ins_job_id == first_jobs[1].job_id
     assert by_id[ids[1]].upd_job_id == first_jobs[1].job_id
 
@@ -264,9 +262,7 @@ def test_listing_details_null_values_compared_correctly(db_session, mock_s3):
     _, first_jobs = _run_listing_details_event(db_session, first)
     result, second_jobs = _run_listing_details_event(db_session, second)
 
-    assert result["inserted"] == 0
-    assert result["updated"] == 2
-    assert result["unchanged"] == 1
+    assert result["stages"]["silver_transform"] == 2
 
     by_id = {
         r.listing_id: r
@@ -304,8 +300,8 @@ def test_listing_details_malformed_records_skipped(db_session, mock_s3):
     result, _ = _run_listing_details_event(db_session, listings_by_name)
 
     assert result["status"] == "success"
-    assert result["inserted"] == 1
-    assert result["skipped"] == 2
+    assert result["stages"]["extract"] == 3
+    assert result["stages"]["silver_transform"] == 1
 
     silver_records = db_session.query(ItemListingDetail).filter(
         ItemListingDetail.listing_id.in_(ids)
@@ -329,13 +325,48 @@ def test_listing_details_upserts_in_batches(db_session, mock_s3, monkeypatch):
 
     result, _ = _run_listing_details_event(db_session, listings_by_name)
 
-    assert result["inserted"] == 5
-    assert result["updated"] == 0
-    assert result["unchanged"] == 0
-    assert result["skipped"] == 0
+    assert result["stages"]["silver_transform"] == 5
+    assert result["stages"]["bronze_load"] == 5
 
     silver_records = db_session.query(ItemListingDetail).filter(
         ItemListingDetail.listing_id.in_(ids)
     ).all()
     assert len(silver_records) == 5
     assert all(r.ins_job_id == r.upd_job_id for r in silver_records)
+
+
+def test_listing_details_one_item_master_row_per_name(db_session, mock_s3):
+    """
+    Two listings for the same (new) market hash name resolve to exactly one
+    item_master row: bulk_get_or_create_items deduplicates the per-listing
+    resolve entries by full_name. Scoped to a full_name unique to this test
+    so reruns stay deterministic (the item row persists across runs).
+    """
+    _ensure_datasource(db_session)
+    unique_name = "AK-47 | Regression Test (Field-Tested)"
+    ids = ["90000000000000061", "90000000000000062"]
+    _cleanup_listing_rows(db_session, ids)
+
+    listings_by_name = {
+        unique_name: [
+            _raw_listing(ids[0], unique_name, 0.1),
+            _raw_listing(ids[1], unique_name, 0.2),
+        ],
+    }
+    result, _ = _run_listing_details_event(db_session, listings_by_name)
+
+    assert result["stages"]["silver_transform"] == 2
+    items = db_session.query(ItemMaster).filter(
+        ItemMaster.full_name == unique_name
+    ).all()
+    assert len(items) == 1
+    assert isinstance(items[0].item_id, uuid.UUID)
+    assert items[0].item_type == "AK-47"
+    assert items[0].stat_track is False
+    assert items[0].souvenir is False
+    # Both listing rows point at that single item.
+    silver_records = db_session.query(ItemListingDetail).filter(
+        ItemListingDetail.listing_id.in_(ids)
+    ).all()
+    assert len(silver_records) == 2
+    assert {r.item_id for r in silver_records} == {items[0].item_id}

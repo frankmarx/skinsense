@@ -7,7 +7,7 @@ class ItemListingDetail(Base):
     __tablename__ = 'item_listing_detail'
 
     listing_id = Column(String, primary_key=True)
-    item_id = Column(String, nullable=False)
+    item_id = Column(UUID(as_uuid=True), nullable=False)
     datasource_id = Column(String, primary_key=True)
     day = Column(Date)
     

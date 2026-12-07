@@ -7,7 +7,9 @@ Bronze is one gzipped JSON object per job at
 ``csfloat/listing_detail/<job_id>.json.gz`` (see chalicelib.storage.bronze_s3),
 where ``<job_id>`` is the 'Loading Bronze' job's job_log_details.job_id.
 Silver rows carry that job ID in ``ins_job_id``/``upd_job_id`` so every row
-points back to the bronze object it came from.
+points back to the bronze object it came from. Bronze keeps prices in the
+API's native integer cents; silver stores dollars (list_price = cents/100),
+the unit convention for every datasource's silver rows.
 """
 import logging
 import uuid
@@ -17,16 +19,27 @@ from chalicelib.connectors.csfloat.client import get_item_listing_details
 from chalicelib.connectors.csfloat.schemas import ListingDetail
 from chalicelib.db import db_transaction
 from chalicelib.event_definition.helpers.csfloat_helpers import parse_market_hash_name
-from chalicelib.event_definition.helpers.generic_helpers import bulk_get_or_create_items
+from chalicelib.event_definition.helpers.generic_helpers import (
+    bulk_get_or_create_items,
+    ensure_datasource_row,
+)
 from chalicelib.loaders.feed_loader import FeedLoader
 from chalicelib.loaders.upsert import conditional_upsert
 from chalicelib.models import ItemListingDetail
-from chalicelib.storage.bronze_s3 import get_bronze, put_bronze
+from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
 logger = logging.getLogger('chalice')
 
 DATASOURCE = 'csfloat'
 ENDPOINT = 'listing_detail'
+
+# CSFloat prices are integer USD cents; silver stores dollars.
+CENTS_PER_DOLLAR = 100
+
+# CSFloat datasource row (FK target for silver rows).
+CSFLOAT_DATASOURCE_ID = '1'
+CSFLOAT_DATASOURCE_NAME = 'CSFloat'
+CSFLOAT_DATASOURCE_URL = 'https://csfloat.com'
 
 # Rows per upsert statement; keeps statement size and Neon round trips low.
 BATCH_SIZE = 500
@@ -55,9 +68,12 @@ class CSFloatListingDetailLoader(FeedLoader):
         """
         Fetches every active CSFloat listing for each requested item.
 
-        Parameter-only: the caller decides which items to fetch. Returns the
-        raw API records (list of dicts) exactly as the API returned them.
+        Parameter-only: the caller decides which items to fetch. A single
+        string is wrapped into a one-element list. Returns the raw API
+        records (list of dicts) exactly as the API returned them.
         """
+        if isinstance(market_hash_names, str):
+            market_hash_names = [market_hash_names]
         self.log(f"Extracting listing details from CSFloat for {len(market_hash_names)} item(s)")
         raw_listings: list[dict] = []
         for market_hash_name in market_hash_names:
@@ -65,34 +81,51 @@ class CSFloatListingDetailLoader(FeedLoader):
         self.log(f"Extracted {len(raw_listings)} listing detail record(s)")
         return raw_listings
 
-    def bronze_load(self, raw_data: list[dict], job_id: str) -> str:
+    def bronze_load(self, raw_data: list[dict], job_id: str) -> int:
         """
         Writes the raw extract to the S3 bronze layer for this job.
 
         The payload is stored verbatim (gzipped JSON) at
         ``csfloat/listing_detail/<job_id>.json.gz``; re-running the same job
         overwrites the same key, so SQS retries are idempotent.
+
+        Returns:
+            int: The number of raw records written to bronze.
         """
         self.log(f"Writing {len(raw_data)} raw record(s) to bronze S3 for job {job_id}")
         bronze_uri = put_bronze(DATASOURCE, ENDPOINT, job_id, raw_data)
         self.log(f"Bronze object written: {bronze_uri}")
-        return bronze_uri
+        return len(raw_data)
 
     @db_transaction
-    def silver_transform(self, bronze_uri: str, job_id: str, db=None):
+    def silver_transform(self, job_id: str, market_hash_names: list[str] | None = None, db=None) -> int:
         """
-        Rebuilds listings from the bronze S3 object and upserts them into
-        ``skinsense.item_listing_detail``.
+        Rebuilds listings from the bronze S3 object for this job and
+        upserts them into ``skinsense.item_listing_detail``.
 
-        Malformed records are skipped and logged instead of failing the
-        batch. The upsert (see chalicelib.loaders.upsert.conditional_upsert)
-        runs in batches with job-lineage semantics: unchanged rows are left
+        The input is read back from bronze by the bronze_load job's ID
+        (``csfloat/listing_detail/<job_id>.json.gz``), never from the
+        in-memory extract payload, so silver can re-run against any job's
+        bronze object. ``market_hash_names`` is accepted for the generic
+        runner's signature compatibility and ignored: the extract already
+        scoped the bronze payload to the requested items. Malformed
+        records are skipped and logged instead of failing the batch. The
+        upsert (see chalicelib.loaders.upsert.conditional_upsert) runs in
+        batches with job-lineage semantics: unchanged rows are left
         untouched (including upd_job_id), changed rows get their data
         columns and upd_job_id refreshed, and ins_job_id is never modified.
+
+        Returns:
+            int: The number of silver rows inserted or updated.
         """
-        records = get_bronze(bronze_uri)
+        records = get_bronze(bronze_key(DATASOURCE, ENDPOINT, job_id))
         if not isinstance(records, list) or not records:
-            return {"status": "error", "message": "No bronze records found for this job"}
+            logger.warning("No bronze records found for job %s", job_id)
+            return 0
+
+        ensure_datasource_row(
+            db, CSFLOAT_DATASOURCE_ID, CSFLOAT_DATASOURCE_NAME, CSFLOAT_DATASOURCE_URL
+        )
 
         job_uuid = uuid.UUID(str(job_id))
 
@@ -128,12 +161,13 @@ class CSFloatListingDetailLoader(FeedLoader):
                     detail.id, job_id,
                 )
                 continue
-            gun, skin, wear, stattrack = parse_market_hash_name(market_hash_name)
+            gun, skin, wear, stattrack, souvenir = parse_market_hash_name(market_hash_name)
             items_to_resolve.append({
                 "full_name": market_hash_name,
                 "item_type": gun,
                 "wear": wear,
                 "stat_track": stattrack,
+                "souvenir": souvenir,
             })
 
         item_map = bulk_get_or_create_items(db=db, items_data=items_to_resolve, job_id=job_uuid)
@@ -152,7 +186,7 @@ class CSFloatListingDetailLoader(FeedLoader):
                 "datasource_id": self.datasource_id,
                 "listing_created_ts": datetime.fromisoformat(detail.created_at.replace('Z', '+00:00')),
                 "listing_type": detail.type,
-                "list_price": detail.price,
+                "list_price": detail.price / CENTS_PER_DOLLAR,
                 "def_index": item.get('def_index'),
                 "paint_index": item.get('paint_index'),
                 "paint_seed": item.get('paint_seed'),
@@ -177,11 +211,4 @@ class CSFloatListingDetailLoader(FeedLoader):
             f"Silver listing detail upsert (job {job_id}): "
             f"inserted={inserted}, updated={updated}, unchanged={unchanged}, skipped={skipped}"
         )
-        return {
-            "status": "success",
-            "processed_items": len(records),
-            "inserted": inserted,
-            "updated": updated,
-            "unchanged": unchanged,
-            "skipped": skipped,
-        }
+        return inserted + updated

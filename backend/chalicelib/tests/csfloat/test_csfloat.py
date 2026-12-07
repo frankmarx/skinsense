@@ -25,11 +25,15 @@ def test_event_cs_float_test_connection(db_session):
     assert event.source == 'test'
     assert event.event_type == 'cs_float_test_connection'
     assert event.start_time is not None
+    assert event.status == 'Queued'  # only the consumer sets Running/Completed
+    assert event.datasource_id == 1
 
     jobs = db_session.query(JobLogDetails).filter(
         JobLogDetails.event_id == event_logger.event_id
     ).all()
     assert len(jobs) == 1
     assert jobs[0].action == 'Testing CSFloat Connection'
+    assert jobs[0].stage == 'check'
     assert jobs[0].status == 'Completed'
     assert jobs[0].end_time is not None
+    assert jobs[0].datasource_id == 1

@@ -5,6 +5,38 @@ from chalicelib.db import SessionLocal
 from chalicelib.models.common.job_log_details import JobLogDetails
 from chalicelib.models.common.event_log_details import EventLogDetails
 
+# Error messages are truncated before persisting so a huge traceback can
+# never blow up the log row.
+ERROR_MESSAGE_MAX_LENGTH = 2000
+
+
+def _format_error_message(error: BaseException | str | None) -> str | None:
+    """
+    Formats an exception (type + message) or raw string for storage,
+    truncated to ERROR_MESSAGE_MAX_LENGTH. Returns None for no error.
+    """
+    if error is None:
+        return None
+    if isinstance(error, BaseException):
+        text = f"{type(error).__name__}: {error}"
+    else:
+        text = str(error)
+    return text[:ERROR_MESSAGE_MAX_LENGTH]
+
+
+class JobHandle:
+    """
+    Mutable handle for one running job, yielded by ``EventLogger.job()``.
+
+    The runner sets ``record_count`` inside the ``with`` block; it is
+    persisted when the job finishes successfully. ``job_id`` is the job's
+    job_log_details.job_id, used to key bronze objects and silver lineage.
+    """
+
+    def __init__(self, job_id: str):
+        self.job_id = job_id
+        self.record_count: int | None = None
+
 
 class EventLogger:
     """Unified logger for the event and job lifecycle.
@@ -14,9 +46,18 @@ class EventLogger:
     looked up in the database). New events get a freshly generated UUID that
     is saved to the object until ``create_event()`` persists it.
 
+    Event statuses (``event_log_details.status``): ``Queued`` when created,
+    ``Running`` while the consumer executes it, then ``Completed`` or
+    ``Failed`` (with ``error_message``) when ``finish_event()`` is called.
+    Job statuses behave the same per job, plus a ``stage``
+    (extract/bronze_load/silver_transform/check), ``record_count``, and
+    ``error_message`` on failure. Historical rows predating these columns
+    have NULL values.
+
     Lifecycle:
-        EventLogger(event_type, source) -> create_event() -> finish_event()
-        EventLogger(event_id) -> create_job(action) -> finish_job(job_id, success)
+        EventLogger(event_type, source) -> create_event() [Queued]
+            -> start_event() [Running] -> finish_event(success) [Completed/Failed]
+        EventLogger(event_id) -> job(stage, action) -> JobHandle
     """
 
     def __init__(self, event_id=None, event_type=None, source=None):
@@ -69,10 +110,12 @@ class EventLogger:
             self.source = source
 
     def create_event(self):
-        """Persist the event to event_log_details.
+        """Persist the event to event_log_details with status 'Queued'.
 
         Inserts a row for the event using the ID generated at construction,
-        stamping the start time. The event's end time remains unset until
+        stamping the start time, status 'Queued', and the datasource_id
+        from the event's PIPELINES entry (None for cross-source pipelines
+        and unknown event types). The event's end time remains unset until
         ``finish_event()`` is called.
 
         Returns:
@@ -84,6 +127,12 @@ class EventLogger:
                 a collision should never occur; seeing this error indicates
                 a duplicate or buggy call.
         """
+        # Imported here to keep the module import graph acyclic.
+        from chalicelib.orchestration.pipeline_registry import PIPELINES
+
+        definition = PIPELINES.get(self.event_type)
+        datasource_id = definition.datasource_id if definition else None
+
         with SessionLocal() as db:
             existing = db.query(EventLogDetails).filter(
                 EventLogDetails.event_id == self.event_id
@@ -97,20 +146,59 @@ class EventLogger:
                 event_id=self.event_id,
                 event_type=self.event_type,
                 source=self.source,
+                status='Queued',
+                datasource_id=datasource_id,
                 start_time=datetime.datetime.now()
             )
             db.add(log)
             db.commit()
         return self.event_id
 
-    def finish_event(self):
-        """Stamp the end time on the event, closing it out.
+    def start_event(self):
+        """Mark the event 'Running', just before the consumer executes it.
+
+        Raises:
+            RuntimeError: If the event does not exist in event_log_details,
+                or if it is already finished (has an end time) — e.g. an
+                SQS redelivery of an event that already ran to completion.
+        """
+        with SessionLocal() as db:
+            event = db.query(EventLogDetails).filter(
+                EventLogDetails.event_id == self.event_id
+            ).first()
+            if not event:
+                raise RuntimeError(
+                    f"Cannot start event '{self.event_id}': event not found "
+                    "in event_log_details. Call create_event() first."
+                )
+            if event.end_time is not None:
+                raise RuntimeError(
+                    f"Cannot start event '{self.event_id}': the event is "
+                    f"already finished (status '{event.status}', end time "
+                    f"{event.end_time.isoformat()})."
+                )
+            event.status = 'Running'
+            db.commit()
+
+    def finish_event(self, success: bool, error_message: str | BaseException | None = None):
+        """Close the event out with a final status and end time.
+
+        Args:
+            success (bool): True marks the event 'Completed'; False marks
+                it 'Failed'.
+            error_message (str | BaseException | None): Why the event
+                failed; stored truncated to 2000 chars. Pass an exception or
+                its message; None leaves the column NULL.
+
+        Returns:
+            None.
 
         Raises:
             RuntimeError: If the event does not exist in event_log_details,
                 or if it already has an end time (i.e. ``finish_event()`` was
                 already called). Each event may only be finished once.
         """
+        final_status = 'Completed' if success else 'Failed'
         with SessionLocal() as db:
             event = db.query(EventLogDetails).filter(
                 EventLogDetails.event_id == self.event_id
@@ -125,19 +213,25 @@ class EventLogger:
                     f"Cannot finish event '{self.event_id}': the event already "
                     f"has an end time ({event.end_time.isoformat()})."
                 )
+            event.status = final_status
             event.end_time = datetime.datetime.now()
+            event.error_message = _format_error_message(error_message)
             db.commit()
 
-    def create_job(self, action):
+    def create_job(self, action, stage=None):
         """Create a job under this event and mark it as running.
 
         Generates a new job ID, verifies no other job is currently in
         progress for this event, and inserts a job_log_details row with
-        status 'Running'. Jobs for a single event never run in parallel.
+        status 'Running', the given ``stage``, and the event's
+        ``datasource_id``. Jobs for a single event never run in parallel.
 
         Args:
-            action (str): Description of the work the job performs
-                (e.g. 'Testing Connection').
+            action (str): Free-text description of the work the job performs
+                (e.g. 'Extracting raw records').
+            stage (str | None): Structured stage of the job: 'extract',
+                'bronze_load', 'silver_transform', or 'check'. None only for
+                rows predating the stage column.
 
         Returns:
             str: The newly generated job ID.
@@ -171,6 +265,8 @@ class EventLogger:
                 job_id=job_id,
                 event_id=self.event_id,
                 action=action,
+                stage=stage,
+                datasource_id=event.datasource_id,
                 status='Running',
                 start_time=datetime.datetime.now()
             )
@@ -178,7 +274,7 @@ class EventLogger:
             db.commit()
         return job_id
 
-    def finish_job(self, job_id, success):
+    def finish_job(self, job_id, success, record_count=None, error_message=None):
         """Mark a job as Completed or Failed and stamp its end time.
 
         Args:
@@ -186,6 +282,12 @@ class EventLogger:
                 ``create_job()``.
             success (bool): True marks the job 'Completed'; False marks it
                 'Failed'.
+            record_count (int | None): Records processed by the job
+                (extracted / written to bronze / silver rows inserted or
+                updated); persisted as given on success. None leaves the
+                column NULL.
+            error_message (str | BaseException | None): Why the job failed;
+                stored truncated to 2000 chars.
 
         Returns:
             None.
@@ -212,10 +314,14 @@ class EventLogger:
                 )
             job.status = final_status
             job.end_time = datetime.datetime.now()
+            if record_count is not None:
+                job.record_count = record_count
+            if error_message is not None:
+                job.error_message = _format_error_message(error_message)
             db.commit()
 
     @contextmanager
-    def job(self, action):
+    def job(self, stage, action=None):
         """Run a block of work as a job, handling its lifecycle automatically.
 
         Creates a job (status 'Running') on entry, then marks it 'Completed'
@@ -224,22 +330,28 @@ class EventLogger:
         stages are never created, leaving an accurate audit trail.
 
         Args:
-            action (str): Description of the work the job performs
-                (e.g. 'Extracting Item Listings').
+            stage (str): Structured stage of the job: 'extract',
+                'bronze_load', 'silver_transform', or 'check'.
+            action (str | None): Free-text description of the work; defaults
+                to the stage name.
 
         Yields:
-            str: The generated job ID, for stamping produced records.
+            JobHandle: Handle exposing ``job_id`` (to key bronze objects and
+            silver lineage) and a settable ``record_count`` (persisted when
+            the block exits cleanly).
 
         Raises:
             RuntimeError: Propagates any error from the block body after
-                marking the job 'Failed'. May also raise from create_job()
-                (event missing, or a job already in progress) or
-                finish_job() (job already finished) on lifecycle misuse.
+                marking the job 'Failed' with its error message. May also
+                raise from create_job() (event missing, or a job already in
+                progress) or finish_job() (job already finished) on
+                lifecycle misuse.
         """
-        job_id = self.create_job(action)
+        job_id = self.create_job(action=action or stage, stage=stage)
+        handle = JobHandle(job_id)
         try:
-            yield job_id
-        except Exception:
-            self.finish_job(job_id, success=False)
+            yield handle
+        except Exception as e:
+            self.finish_job(job_id, success=False, error_message=e)
             raise
-        self.finish_job(job_id, success=True)
+        self.finish_job(job_id, success=True, record_count=handle.record_count)

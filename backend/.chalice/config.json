@@ -11,13 +11,15 @@
         "COGNITO_CLIENT_ID": "",
         "COGNITO_USER_POOL_ID": "",
         "CSFLOAT_API_KEY": "",
+        "MARKET_CSGO_API_KEY": "",
         "SQS_QUEUE_NAME": "skinsense-job-queue",
         "SQS_QUEUE_URL": "https://sqs.us-east-1.amazonaws.com/538712952225/skinsense-job-queue",
         "S3_BRONZE_BUCKET": "skinsense-raw-data-dev"
       },
       "lambda_functions": {
         "sqs-consumer": {
-          "timeout": 60
+          "timeout": 900,
+          "memory_size": 512
         }
       }
     },
@@ -29,13 +31,15 @@
         "COGNITO_CLIENT_ID": "",
         "COGNITO_USER_POOL_ID": "",
         "CSFLOAT_API_KEY": "",
+        "MARKET_CSGO_API_KEY": "",
         "SQS_QUEUE_NAME": "skinsense-job-queue",
         "SQS_QUEUE_URL": "https://sqs.us-east-1.amazonaws.com/538712952225/skinsense-job-queue",
         "S3_BRONZE_BUCKET": "skinsense-raw-data"
       },
       "lambda_functions": {
         "sqs-consumer": {
-          "timeout": 60
+          "timeout": 900,
+          "memory_size": 512
         }
       }
     }

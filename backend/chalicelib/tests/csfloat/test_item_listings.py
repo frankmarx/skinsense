@@ -114,23 +114,24 @@ def test_event_cs_float_item_listings(db_session, mock_s3):
     _cleanup_day_rows(db_session)
 
     payload = [
-        _raw_price_list_entry(AK_NAME, min_price=1250.0, quantity=142),
-        _raw_price_list_entry(AWP_NAME, min_price=6500.0, quantity=48),
+        _raw_price_list_entry(AK_NAME, min_price=125000, quantity=142),
+        _raw_price_list_entry(AWP_NAME, min_price=650000, quantity=48),
     ]
     result, jobs = _run_item_listings_event(db_session, payload)
 
     assert result["status"] == "success"
-    assert result["processed_items"] == 2
-    assert result["inserted"] == 2
-    assert result["updated"] == 0
-    assert result["unchanged"] == 0
-    assert result["skipped"] == 0
+    assert result["stages"] == {
+        "extract": 2,
+        "bronze_load": 2,
+        "silver_transform": 2,
+    }
 
-    assert [job.action for job in jobs] == [
-        'Extracting Item Listings',
-        'Loading Bronze',
-        'Transforming Silver',
+    assert [job.stage for job in jobs] == [
+        'extract',
+        'bronze_load',
+        'silver_transform',
     ]
+    assert [job.record_count for job in jobs] == [2, 2, 2]
     assert all(job.status == 'Completed' for job in jobs)
 
     bronze_job_id = jobs[1].job_id
@@ -170,15 +171,13 @@ def test_item_listings_rerun_same_day_is_unchanged(db_session, mock_s3):
     _ensure_datasource(db_session)
     _cleanup_day_rows(db_session)
 
-    payload = [_raw_price_list_entry(AK_NAME, 1250.0, 142)]
+    payload = [_raw_price_list_entry(AK_NAME, 125000, 142)]
 
     _, first_jobs = _run_item_listings_event(db_session, payload)
     result, second_jobs = _run_item_listings_event(db_session, payload)
 
-    assert result["inserted"] == 0
-    assert result["updated"] == 0
-    assert result["unchanged"] == 1
-    assert result["skipped"] == 0
+    assert result["stages"]["silver_transform"] == 0
+    assert result["stages"]["bronze_load"] == 1
 
     row = _today_rows(db_session)[0]
     assert row.ins_job_id == first_jobs[1].job_id
@@ -194,15 +193,13 @@ def test_item_listings_changed_values_update_rows(db_session, mock_s3):
     _ensure_datasource(db_session)
     _cleanup_day_rows(db_session)
 
-    first = [_raw_price_list_entry(AK_NAME, 1250.0, 142)]
-    changed = [_raw_price_list_entry(AK_NAME, 1400.0, 90)]
+    first = [_raw_price_list_entry(AK_NAME, 125000, 142)]
+    changed = [_raw_price_list_entry(AK_NAME, 140000, 90)]
 
     _, first_jobs = _run_item_listings_event(db_session, first)
     result, second_jobs = _run_item_listings_event(db_session, changed)
 
-    assert result["inserted"] == 0
-    assert result["updated"] == 1
-    assert result["unchanged"] == 0
+    assert result["stages"]["silver_transform"] == 1
 
     row = _today_rows(db_session)[0]
     assert row.ins_job_id == first_jobs[1].job_id
@@ -219,19 +216,19 @@ def test_item_listings_malformed_and_duplicate_entries_skipped(db_session, mock_
     _ensure_datasource(db_session)
     _cleanup_day_rows(db_session)
 
-    malformed = _raw_price_list_entry(AK_NAME, 1250.0, 142)
+    malformed = _raw_price_list_entry(AK_NAME, 125000, 142)
     del malformed["market_hash_name"]
     payload = [
-        _raw_price_list_entry(AK_NAME, 1250.0, 142),
-        _raw_price_list_entry(AWP_NAME, 6500.0, 48),
+        _raw_price_list_entry(AK_NAME, 125000, 142),
+        _raw_price_list_entry(AWP_NAME, 650000, 48),
         malformed,
-        _raw_price_list_entry(AK_NAME, 999.0, 1),
+        _raw_price_list_entry(AK_NAME, 99900, 1),
     ]
 
     result, _ = _run_item_listings_event(db_session, payload)
 
     assert result["status"] == "success"
-    assert result["inserted"] == 2
-    assert result["skipped"] == 2
+    assert result["stages"]["silver_transform"] == 2
+    assert result["stages"]["extract"] == 4
 
     assert len(_today_rows(db_session)) == 2

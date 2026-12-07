@@ -1,4 +1,5 @@
 import json
+import time
 import requests
 from typing import List, Optional
 from chalicelib.utils.config import get_csfloat_api_key
@@ -7,6 +8,42 @@ from chalicelib.utils.config import get_csfloat_api_key
 CSFLOAT_BASE_URL = "https://csfloat.com/api/v1"
 CSFLOAT_LISTINGS_URL = f"{CSFLOAT_BASE_URL}/listings"
 CSFLOAT_PRICE_LIST_URL = f"{CSFLOAT_LISTINGS_URL}/price-list"
+
+# Retry/backoff behavior for CSFloat's per-route rate limits (e.g. /listings:
+# 200 requests per ~35-minute window). Every response carries
+# X-RateLimit-Limit/Remaining/Reset; 429 means wait for the reset. Waits are
+# capped so an exhausted window fails the job quickly for an SQS retry rather
+# than stalling inside the Lambda timeout.
+MAX_RATE_LIMIT_RETRIES = 5
+MAX_RATE_LIMIT_WAIT_SECONDS = 60.0
+
+
+def _get_with_rate_limit(url: str, params: Optional[dict], headers: dict) -> dict:
+    """
+    GETs a CSFloat URL, honoring the X-RateLimit headers on 429 responses:
+    sleeps until the reset timestamp (capped) and retries. Raises (no
+    swallowing) once retries are exhausted, so job logging records truthful
+    statuses and SQS can retry the whole job in a fresh rate-limit window.
+    """
+    for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+        response = requests.get(url, params=params, headers=headers)
+        if response.status_code == 429 and attempt < MAX_RATE_LIMIT_RETRIES:
+            reset_raw = response.headers.get("X-RateLimit-Reset", "")
+            try:
+                reset_ts = float(reset_raw)
+                # Reset is a unix timestamp; guard against millisecond values.
+                if reset_ts > 1e12:
+                    reset_ts /= 1000.0
+                wait = min(max(reset_ts - time.time(), 1.0), MAX_RATE_LIMIT_WAIT_SECONDS)
+            except ValueError:
+                wait = 2.0 ** attempt
+            print(f"Rate limited by CSFloat; sleeping {wait:.1f}s (attempt {attempt + 1})")
+            time.sleep(wait)
+            continue
+        response.raise_for_status()
+        return response.json()
+    response.raise_for_status()
+    return response.json()
 
 def fetch_endpoint(endpoint: str, params: Optional[dict] = None) -> dict:
     """
@@ -84,19 +121,12 @@ def get_item_listing_details(market_hash_name: str) -> List[dict]:
         if cursor:
             params["cursor"] = cursor
 
-        try:
-            response = requests.get(CSFLOAT_LISTINGS_URL, params=params, headers=headers)
-            response.raise_for_status()
-            data = response.json()
+        data = _get_with_rate_limit(CSFLOAT_LISTINGS_URL, params, headers)
 
-            all_listings.extend(data.get("data", []))
+        all_listings.extend(data.get("data", []))
 
-            cursor = data.get("cursor")
-            if not cursor:
-                break
-
-        except Exception as e:
-            print(f"Error fetching listings from CSFloat: {e}")
+        cursor = data.get("cursor")
+        if not cursor:
             break
 
     return all_listings

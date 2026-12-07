@@ -1,7 +1,13 @@
 """
 Tests for the skinport_sales_history pipeline
 (SkinportSalesHistoryLoader): extract -> S3 bronze (moto-mocked). Silver is
-not implemented yet, so there are exactly two jobs per event.
+not implemented yet, so the event deliberately fails at the
+silver_transform stage (see docs/pipeline.md): extract and bronze_load
+complete and keep their bronze data, the silver job is Failed with the
+NotImplementedError, and the event ends 'Failed'.
+
+Events are driven through the real SQS consumer flow
+(pipeline_test_utils) so the event row's final status is asserted too.
 
 The SkinPort API is mocked for the pipeline test (no network); the shape
 test makes one live request (public endpoint, rate limited to 8 requests /
@@ -14,12 +20,12 @@ Run just this suite:
 import boto3
 from unittest.mock import patch
 
-from chalicelib.orchestration.sqs_registry import EVENT_REGISTRY
-from chalicelib.orchestration.logging import EventLogger
-from chalicelib.connectors.skinport.client import get_sales_history
-from chalicelib.connectors.skinport.schemas import SalesHistoryEntry
+from chalicelib.models import EventLogDetails, JobLogDetails
 from chalicelib.storage.bronze_s3 import get_bronze
-from chalicelib.models import JobLogDetails
+from chalicelib.tests.pipeline_test_utils import (
+    consume_test_event,
+    enqueue_test_event,
+)
 
 
 def _raw_sales_entry(market_hash_name: str, min_price: float = 120.0, volume: int = 3) -> dict:
@@ -49,35 +55,45 @@ SAMPLE_SALES_HISTORY = [
 
 def test_event_skinport_sales_history(db_session, mock_s3):
     """
-    Tests the skinport_sales_history event: event creation, two jobs
-    (extract + bronze), and exactly one gzipped bronze object at
-    skinport/sales_history/<job_id>.json.gz holding the raw API response.
-    The SkinPort API is mocked.
+    Tests the skinport_sales_history event end to end through the SQS
+    consumer: extract and bronze_load complete with record counts and
+    exactly one gzipped bronze object at
+    skinport/sales_history/<job_id>.json.gz holding the raw API response;
+    silver_transform fails with NotImplementedError, ending the event
+    'Failed' with an error message. The SkinPort API is mocked.
     """
-    handler = EVENT_REGISTRY['skinport_sales_history']
-    event_logger = EventLogger(event_type='skinport_sales_history', source='test')
-    event_logger.create_event()
+    event_id = enqueue_test_event('skinport_sales_history')
 
     with patch(
         'chalicelib.loaders.skinport.load_sales_history.get_sales_history',
         return_value=SAMPLE_SALES_HISTORY,
     ):
-        result = handler(event_logger)
+        consume_test_event(event_id, 'skinport_sales_history')
 
-    assert result["status"] == "success"
-    assert result["processed_items"] == 2
+    event = db_session.query(EventLogDetails).filter(
+        EventLogDetails.event_id == event_id
+    ).one()
+    assert event.status == 'Failed'
+    assert event.end_time is not None
+    assert event.datasource_id == 2
+    assert 'NotImplementedError' in event.error_message
 
     jobs = db_session.query(JobLogDetails).filter(
-        JobLogDetails.event_id == event_logger.event_id
+        JobLogDetails.event_id == event_id
     ).order_by(JobLogDetails.start_time, JobLogDetails.id).all()
-    assert [job.action for job in jobs] == [
-        'Extracting Sales History',
-        'Loading Bronze',
+    assert [job.stage for job in jobs] == [
+        'extract',
+        'bronze_load',
+        'silver_transform',
     ]
-    assert all(job.status == 'Completed' for job in jobs)
+    assert [job.status for job in jobs] == ['Completed', 'Completed', 'Failed']
+    assert [job.record_count for job in jobs] == [2, 2, None]
+    assert all(job.datasource_id == 2 for job in jobs)
+    assert jobs[0].error_message is None
+    assert jobs[1].error_message is None
+    assert 'NotImplementedError' in jobs[2].error_message
 
     bronze_job_id = jobs[1].job_id
-    assert result["bronze_uri"] == f"s3://{mock_s3}/skinport/sales_history/{bronze_job_id}.json.gz"
     s3 = boto3.client("s3")
     objects = s3.list_objects_v2(
         Bucket=mock_s3, Prefix=f"skinport/sales_history/{bronze_job_id}"
@@ -97,6 +113,9 @@ def test_sales_history_shape_live():
     parses as a SalesHistoryEntry model, for when silver lands and needs
     the contract. Public endpoint; respects the 8 requests / 5 min limit.
     """
+    from chalicelib.connectors.skinport.client import get_sales_history
+    from chalicelib.connectors.skinport.schemas import SalesHistoryEntry
+
     entries = get_sales_history("AK-47 | Redline (Field-Tested)")
 
     assert entries, "sales/history returned no entries"

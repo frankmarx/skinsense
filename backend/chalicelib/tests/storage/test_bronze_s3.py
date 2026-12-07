@@ -1,9 +1,19 @@
 import boto3
 import pytest
 
-from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
+from chalicelib.storage.bronze_s3 import (
+    bronze_file_key,
+    bronze_job_prefix,
+    bronze_key,
+    get_bronze,
+    list_bronze_files,
+    list_bronze_prefix,
+    put_bronze,
+    put_bronze_file,
+)
 
 JOB_ID = "11111111-1111-1111-1111-111111111111"
+FILE_JOB_ID = "22222222-2222-2222-2222-222222222222"
 
 
 def test_bronze_key_format():
@@ -58,3 +68,77 @@ def test_missing_bucket_config_raises(monkeypatch):
         put_bronze("csfloat", "listing_detail", JOB_ID, [])
     with pytest.raises(ValueError, match="S3_BRONZE_BUCKET"):
         get_bronze(f"csfloat/listing_detail/{JOB_ID}.json.gz")
+
+
+def test_bronze_file_key_format():
+    """File keys follow <datasource>/<endpoint>/<job_id>/<filename>.json.gz,
+    with a trailing '.json' stripped from the filename."""
+    assert bronze_file_key("market_csgo", "full_export", JOB_ID, "17961602224942") == \
+        f"market_csgo/full_export/{JOB_ID}/17961602224942.json.gz"
+    assert bronze_file_key("market_csgo", "full_export", JOB_ID, "index.json") == \
+        f"market_csgo/full_export/{JOB_ID}/index.json.gz"
+    assert bronze_job_prefix("market_csgo", "full_export", JOB_ID) == \
+        f"market_csgo/full_export/{JOB_ID}"
+
+
+def test_put_bronze_file_round_trip_and_list(mock_s3):
+    """put_bronze_file stores one gzipped JSON object per API file under the
+    job prefix; list_bronze_files enumerates them; get_bronze reads each back."""
+    index_payload = {"success": True, "format": ["price"], "items": ["c1.json", "c2.json"]}
+    chunk_payloads = {
+        "c1.json": [[61, 485802264]],
+        "c2.json": [[26935, 485802265]],
+    }
+
+    index_uri = put_bronze_file("market_csgo", "full_export", FILE_JOB_ID, "index", index_payload)
+    for chunk_name, payload in chunk_payloads.items():
+        put_bronze_file("market_csgo", "full_export", FILE_JOB_ID, chunk_name, payload)
+
+    assert index_uri == f"s3://{mock_s3}/market_csgo/full_export/{FILE_JOB_ID}/index.json.gz"
+
+    keys = list_bronze_files("market_csgo", "full_export", FILE_JOB_ID)
+    assert keys == [
+        f"market_csgo/full_export/{FILE_JOB_ID}/c1.json.gz",
+        f"market_csgo/full_export/{FILE_JOB_ID}/c2.json.gz",
+        f"market_csgo/full_export/{FILE_JOB_ID}/index.json.gz",
+    ]
+
+    head = boto3.client("s3").head_object(Bucket=mock_s3, Key=keys[0])
+    assert head["ContentType"] == "application/json"
+    assert head["ContentEncoding"] == "gzip"
+
+    assert get_bronze(keys[2]) == index_payload
+    assert get_bronze(keys[0]) == chunk_payloads["c1.json"]
+    assert get_bronze(keys[1]) == chunk_payloads["c2.json"]
+
+
+def test_put_bronze_file_is_idempotent_overwrite(mock_s3):
+    """Re-putting the same file key (SQS retry) overwrites in place: exactly
+    one object remains under the filename and reads return the latest payload."""
+    put_bronze_file("market_csgo", "full_export", FILE_JOB_ID, "c1.json", [[1]])
+    put_bronze_file("market_csgo", "full_export", FILE_JOB_ID, "c1.json", [[2]])
+
+    keys = list_bronze_files("market_csgo", "full_export", FILE_JOB_ID)
+    assert keys == [f"market_csgo/full_export/{FILE_JOB_ID}/c1.json.gz"]
+    assert get_bronze(keys[0]) == [[2]]
+
+
+def test_list_bronze_files_empty_for_unknown_job(mock_s3):
+    """A job that wrote no files lists nothing."""
+    assert list_bronze_files("market_csgo", "full_export", "99999999-9999-9999-9999-999999999999") == []
+
+
+def test_list_bronze_prefix_accepts_uri_or_bare_prefix(mock_s3):
+    """list_bronze_prefix enumerates the same keys from a full s3:// URI
+    (with or without trailing slash) or a bare key prefix — the re-run path
+    silver uses to read another job's bronze files."""
+    put_bronze_file("market_csgo", "full_export", FILE_JOB_ID, "c1.json", [[1]])
+    put_bronze_file("market_csgo", "full_export", FILE_JOB_ID, "index", {"items": ["c1.json"]})
+
+    expected = [
+        f"market_csgo/full_export/{FILE_JOB_ID}/c1.json.gz",
+        f"market_csgo/full_export/{FILE_JOB_ID}/index.json.gz",
+    ]
+    assert list_bronze_prefix(f"s3://{mock_s3}/market_csgo/full_export/{FILE_JOB_ID}") == expected
+    assert list_bronze_prefix(f"s3://{mock_s3}/market_csgo/full_export/{FILE_JOB_ID}/") == expected
+    assert list_bronze_prefix(f"market_csgo/full_export/{FILE_JOB_ID}") == expected
