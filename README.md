@@ -21,6 +21,8 @@ skinsense/
     └── src/
         ├── main.jsx        # React DOM mounting
         ├── App.jsx         # Minimalist single-page dashboard component
+        ├── admin/          # Lazy-loaded admin chunk: Amplify config, Authenticator, admin console
+        ├── api/            # API base URL + adminFetch (ID-token-authenticated requests)
         └── index.css       # Core styling & Light/Dark design variables
 ```
 
@@ -226,13 +228,54 @@ The frontend is a lightweight, responsive dashboard built with **Vite**, **React
    By default, the frontend attempts to contact the Chalice local backend on port `8000`. You can explicitly set this using an `.env` file or environment variable if you host the backend elsewhere:
    ```env
    VITE_API_URL=http://127.0.0.1:8000
+   # Show the ⚙️ admin toggle (UI only; the backend enforces auth either way)
+   VITE_ENABLE_ADMIN=true
    ```
 
 4. **Launch the Vite development server:**
    ```bash
    npm run dev
    ```
-   *The application will launch automatically in your browser at `http://localhost:3000`.*
+   *The application will launch automatically in your browser at `http://localhost:3000`.* The port is pinned in `vite.config.js` because it must match the dev stage's `ALLOWED_ORIGIN` (`http://localhost:3000`) in `backend/.chalice/config.json`. Use `localhost`, not `127.0.0.1`: CORS compares the exact origin.
+
+---
+
+## 🔐 Admin Login (Cognito)
+
+The admin panel (event triggers + logs) sits behind a Cognito login. The public dashboard needs no login and never loads Amplify.
+
+### How it works
+
+1. **Toggle (UI only).** `VITE_ENABLE_ADMIN=true` shows the ⚙️ button. It only hides UI; real protection is on the backend.
+2. **Lazy chunk.** Opening the panel lazy-loads `frontend/src/admin/AdminRoot.jsx` (Amplify + Amplify UI live in that separate chunk, not in the dashboard bundle).
+3. **Runtime config.** The chunk calls the public `GET /config`, which returns `cognito_user_pool_id` and `cognito_client_id`, and runs `Amplify.configure(...)` once. **No Amplify CLI, no `amplify/` folder, no `aws-exports.js`, and no build-time Cognito env vars**: each stage's IDs come from its own backend.
+4. **Login.** `<Authenticator hideSignUp loginMechanisms={['email']}>` shows the sign-in form (email + password, no sign-up). First-login forced password change and "Forgot your password?" are handled by the Authenticator.
+5. **Authenticated requests.** `frontend/src/api/adminFetch.js` sends `Authorization: Bearer <ID token>` on `GET /logs` and `POST /events/sync`. The **ID token** is used because it carries `cognito:groups`, and the API Gateway authorizer has no OAuth scopes configured. Public calls (`/skin-data/items`, `/config`) are sent without a token.
+6. **Backend check.** API Gateway's Cognito authorizer validates the token, then `require_admin_group` (`backend/chalicelib/routes/access.py`) checks for the `admin` group.
+
+| Status | Meaning | Frontend behaviour |
+|---|---|---|
+| **401** | Token missing, invalid or expired (rejected by API Gateway before the Lambda runs) | Signs out and returns to the login form with "Your session has expired" |
+| **403** | Valid token, but the user isn't in the `admin` group | Shows "Your account isn't in the admin group" plus a sign-out button; no retries |
+| other | Backend error | Shows the backend's `message` field |
+
+> **Deployed 401s and CORS:** API Gateway's own authorizer responses don't carry CORS headers (Chalice doesn't configure gateway responses), so the browser reports a deployed 401 as a network error, not a status. `adminFetch` handles the common case (an expired session that can't be refreshed) as a 401 locally before sending anything. Any other network failure is shown as "Couldn't reach the API".
+>
+> **`chalice local` doesn't verify tokens:** it decodes the JWT without checking the signature or expiry, and it never returns 401. A request with no token reaches the handler without claims and gets a 403. Test the 401 path against a deployed stage.
+
+### Adding an admin
+
+1. In the AWS console → **Cognito** → the stage's user pool → **Users** → **Create user**. Enter their email, choose **Send an email invitation** (or set a temporary password), and mark the email as verified.
+2. Open the user → **Group memberships** → **Add user to group** → `admin`.
+3. The user signs in with the temporary password. The Authenticator then makes them set a new one (the user starts in `FORCE_CHANGE_PASSWORD`).
+
+A user who isn't in `admin` can sign in but gets the 403 message. Self sign-up is hidden in the UI. It must also be disabled on the pool ("Only allow administrators to create users"), because hiding the form doesn't stop direct API calls.
+
+The app client must be a **public client (no client secret)** with `ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`. Browser apps can't keep a secret, and Amplify can't sign in with a client that has one.
+
+### Deploy note
+
+`build_admin_authorizer()` runs **at import time** (from `register_all_routes`), so `chalice deploy` (and `chalice local`) must be able to resolve `COGNITO_USER_POOL_ID`: either as an env var in `.chalice/config.json` for the stage, or through AWS credentials that can read the stage's secret (`SECRETS_SECRET_NAME`). If it can't, the deploy fails with a `RuntimeError`. **This is intentional:** deploying admin routes without an authorizer would leave them unprotected. `AWS_ACCOUNT_ID` must be set for the same reason.
 
 ---
 
@@ -246,8 +289,10 @@ EventBridge scheduled triggers (groups defined in `SCHEDULE_GROUPS`, `backend/ch
 A dedicated `sqs-consumer` Lambda pulls jobs from the queue one at a time (`batch_size=1`) and runs each one from its event definition (`EVENT_DEFINITIONS`), keeping each sync isolated per datasource. Every event is fully logged (`event_log_details`) with a final status (`Completed`/`Failed` plus error details), and every stage of every event is logged as its own job (`job_log_details`) with its stage (`extract`/`bronze_load`/`silver_transform`/`check`) and record counts. The consumer never re-raises failures to SQS (no automatic retries); a failed event is recorded and can be re-run manually by enqueuing a fresh event via `POST /events/sync`. See [docs/pipeline.md](docs/pipeline.md) for the full pipeline model.
 
 ### 📡 REST API Endpoints
-- **`GET /skin-data/items`** — returns the current item master list from the database.
-- **`POST /events/sync`** — manually queues a sync job. Accepts `{"event_type": ...}` plus an optional `params` object forwarded to the job, e.g.:
+Access levels are declared in `ROUTE_ACCESS` (`backend/chalicelib/routes/access.py`). Admin routes need a Cognito ID token for a user in the `admin` group (see [Admin Login](#-admin-login-cognito)).
+
+- **`GET /skin-data/items`** (public) — returns the current item master list from the database.
+- **`POST /events/sync`** (admin) — manually queues a sync job. Accepts `{"event_type": ...}` plus an optional `params` object forwarded to the job, e.g.:
   ```json
   {
     "event_type": "etl_csfloat_item_listing_details",
@@ -255,8 +300,8 @@ A dedicated `sqs-consumer` Lambda pulls jobs from the queue one at a time (`batc
   }
   ```
   The same payload works for `etl_market_csgo_item_listing_details` (params optional). Its silver load only ever includes items with `item_master.track_listings = true`; `market_hash_names` narrows that further, and omitting it loads every tracked item. The full export always lands in bronze (JSON + Parquet).
-- **`GET /logs`** — returns recent job log entries.
-- **`GET /config`** — returns frontend auth configuration (Cognito IDs).
+- **`GET /logs`** (admin) — returns recent job log entries.
+- **`GET /config`** (public) — returns frontend auth configuration (Cognito user pool and app client IDs — public identifiers).
 
 ### 📦 Listing-Level Data (S3 bronze + Neon silver)
 Listing details (per-listing price, float, paint seed/index, StatTrak™/Souvenir flags) are pulled per item for both **CSFloat** (`etl_csfloat_item_listing_details`) and **market.csgo.com** (`etl_market_csgo_item_listing_details`). CSFloat paginates its `/listings` endpoint per item; market.csgo.com's by-item search endpoint carries no float data, so its job downloads the full export (all chunks) to S3 bronze — one gzipped JSON object per API file under `market_csgo/item_listing_details/<job_id>/` — and the silver transform reads back only the requested items. The same bronze load also writes the whole snapshot as **one Parquet file** sorted by `market_hash_name` under `market_csgo/item_listing_details_parquet/snapshot_date=<YYYY-MM-DD>/<job_id>.parquet`, so history across snapshots can be queried directly (e.g. DuckDB `read_parquet('s3://<bucket>/market_csgo/item_listing_details_parquet/*/*.parquet', hive_partitioning = true, union_by_name = true)`). The silver transform reads only this Parquet file, decoding just the row groups that hold tracked names; a job with no Parquet file fails its silver stage. The JSON stays the source of truth; the Parquet copy can be rebuilt from it. Both sources upsert into the shared `skinsense.item_listing_detail` table (keyed on `datasource_id` + listing identity). **Silver prices are stored in dollars** for every datasource (CSFloat cents and market.csgo.com mills are converted on load; bronze keeps the raw native units).

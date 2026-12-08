@@ -1,6 +1,6 @@
 import React from 'react';
 
-export const Header = ({ theme, toggleTheme, setShowAdmin }) => (
+export const Header = ({ theme, toggleTheme, setShowAdmin, showAdminToggle }) => (
   <header style={styles.header}>
     <div style={styles.logoContainer}>
       <span style={styles.logoIcon}>🏷️</span>
@@ -10,9 +10,11 @@ export const Header = ({ theme, toggleTheme, setShowAdmin }) => (
       <button onClick={toggleTheme} style={styles.themeButton}>
         {theme === 'light' ? '🌙' : '☀️'}
       </button>
-      <button onClick={() => setShowAdmin(prev => !prev)} style={styles.themeButton}>
-        ⚙️
-      </button>
+      {showAdminToggle && (
+        <button onClick={() => setShowAdmin(prev => !prev)} style={styles.themeButton} aria-label="Admin panel">
+          ⚙️
+        </button>
+      )}
     </div>
   </header>
 );

@@ -1,0 +1,32 @@
+/*
+ * Maps Amplify UI's theme tokens onto the app's own CSS variables so the
+ * Authenticator follows the light/dark theme (data-theme on <html>).
+ *
+ * Set on html[data-theme] rather than on the Authenticator element:
+ * Amplify's component tokens are declared on :root and resolve there, so the
+ * color tokens they reference must be overridden on the same element
+ * (html[data-theme] outranks Amplify's :root selector). Only loaded with the
+ * lazy admin chunk.
+ */
+html[data-theme] {
+  --amplify-fonts-default-variable: var(--font-sans);
+  --amplify-fonts-default-static: var(--font-sans);
+  --amplify-colors-background-primary: var(--bg-secondary);
+  --amplify-colors-background-secondary: var(--bg-primary);
+  --amplify-colors-background-tertiary: var(--border-color);
+  --amplify-colors-font-primary: var(--text-primary);
+  --amplify-colors-font-secondary: var(--text-secondary);
+  --amplify-colors-font-tertiary: var(--text-secondary);
+  --amplify-colors-font-interactive: var(--accent-color);
+  --amplify-colors-font-hover: var(--accent-hover);
+  --amplify-colors-font-focus: var(--accent-hover);
+  --amplify-colors-font-active: var(--accent-hover);
+  --amplify-colors-border-primary: var(--border-color);
+  --amplify-colors-border-secondary: var(--border-color);
+  --amplify-colors-border-tertiary: var(--border-color);
+  --amplify-colors-primary-10: var(--bg-primary);
+  --amplify-colors-primary-80: var(--accent-color);
+  --amplify-colors-primary-90: var(--accent-hover);
+  --amplify-colors-primary-100: var(--accent-hover);
+  --amplify-components-authenticator-router-box-shadow: var(--card-shadow);
+}
