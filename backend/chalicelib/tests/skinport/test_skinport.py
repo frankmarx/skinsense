@@ -17,6 +17,8 @@ SQS consumer flow.
 Run just this suite:
     ./venv/bin/python -m pytest chalicelib/tests/skinport/test_skinport.py -v
 """
+import uuid
+
 import boto3
 from unittest.mock import patch
 
@@ -121,3 +123,186 @@ def test_sales_history_shape_live():
     assert entries, "sales/history returned no entries"
     for entry in entries:
         SalesHistoryEntry(**entry)
+
+
+def _raw_item(market_hash_name: str, market_page: str, version=None, quantity: int = 3) -> dict:
+    """A raw Skinport /v1/items record exactly as the API returns it."""
+    return {
+        "market_hash_name": market_hash_name,
+        "version": version,
+        "currency": "USD",
+        "suggested_price": 10.0,
+        "item_page": "https://skinport.com/item/x",
+        "market_page": market_page,
+        "min_price": 9.5 if quantity else None,
+        "max_price": 12.0 if quantity else None,
+        "mean_price": 10.5 if quantity else None,
+        "median_price": 10.4 if quantity else None,
+        "quantity": quantity,
+        "created_at": 1783363539,
+        "updated_at": 1796756415,
+    }
+
+
+def test_event_etl_skinport_item_master(db_session, mock_s3):
+    """
+    Tests the etl_skinport_item_master event end to end through the SQS
+    consumer: the raw /v1/items payload lands verbatim at
+    skinport/item_master/<job_id>.json.gz, and silver inserts one
+    item_master row per name with Skinport's category mapped to
+    market.csgo.com's vocabulary (AWP -> "Sniper Rifle", Sticker Slab ->
+    "Charm", Doppler phases collapsed to one row). A rerun with a different
+    category for an existing item leaves its item_type alone (Skinport
+    never overwrites it). The Skinport API is mocked.
+    """
+    from chalicelib.models import ItemMaster
+
+    suffix = uuid.uuid4().hex[:8]
+    awp = f"AWP | Skinport IM {suffix} (Field-Tested)"
+    doppler = f"★ Karambit | Doppler {suffix} (Factory New)"
+    slab = f"Sticker Slab | Skinport IM {suffix}"
+    names = [awp, doppler, slab]
+    payload = [
+        _raw_item(awp, "https://skinport.com/market/rifle/awp?item=X"),
+        _raw_item(doppler, "https://skinport.com/market/knife/karambit?item=Doppler", version="Phase 1"),
+        _raw_item(doppler, "https://skinport.com/market/knife/karambit?item=Doppler", version="Ruby", quantity=0),
+        _raw_item(slab, "https://skinport.com/market/charm?item=X"),
+    ]
+
+    try:
+        event_id = enqueue_test_event('etl_skinport_item_master')
+        with patch('chalicelib.etl.skinport.item_master.get_items', return_value=payload) as get_items:
+            consume_test_event(event_id, 'etl_skinport_item_master')
+        get_items.assert_called_once_with(tradable=False)
+
+        event = db_session.query(EventLogDetails).filter(EventLogDetails.event_id == event_id).one()
+        assert event.status == 'Completed', event.error_message
+        jobs = db_session.query(JobLogDetails).filter(
+            JobLogDetails.event_id == event_id
+        ).order_by(JobLogDetails.start_time, JobLogDetails.id).all()
+        assert [(j.stage, j.status, j.record_count) for j in jobs] == [
+            ('extract', 'Completed', 4),
+            ('bronze_load', 'Completed', 4),
+            ('silver_transform', 'Completed', 3),
+        ]
+        assert jobs[2].error_message == 'bad_rows=0'
+
+        bronze_job_id = jobs[1].job_id
+        assert get_bronze(f"s3://{mock_s3}/skinport/item_master/{bronze_job_id}.json.gz") == payload
+
+        rows = {r.full_name: r for r in db_session.query(ItemMaster).filter(ItemMaster.full_name.in_(names))}
+        assert {n: rows[n].item_type for n in names} == {awp: "Sniper Rifle", doppler: "Knife", slab: "Charm"}
+        assert rows[awp].base_item == "AWP"
+        assert rows[awp].ins_job_id == bronze_job_id
+
+        # Rerun with a different category: Skinport never overwrites item_type.
+        payload[0]["market_page"] = "https://skinport.com/market/pistol/p250?item=X"
+        event_id = enqueue_test_event('etl_skinport_item_master')
+        with patch('chalicelib.etl.skinport.item_master.get_items', return_value=payload):
+            consume_test_event(event_id, 'etl_skinport_item_master')
+        db_session.expire_all()
+        assert db_session.query(ItemMaster).filter(ItemMaster.full_name == awp).one().item_type == "Sniper Rifle"
+        rerun = db_session.query(JobLogDetails).filter(
+            JobLogDetails.event_id == event_id, JobLogDetails.stage == 'silver_transform'
+        ).one()
+        assert rerun.record_count == 0
+    finally:
+        db_session.rollback()
+        db_session.query(ItemMaster).filter(ItemMaster.full_name.in_(names)).delete(synchronize_session=False)
+        db_session.commit()
+
+
+def _item_record(**fields):
+    from chalicelib.connectors.skinport.schemas import Item
+    return Item(**{**_raw_item("X", "https://skinport.com/market/knife/karambit?item=X"), **fields})
+
+
+def test_combine_skinport_records():
+    """
+    One listed record is used as is; several listed phases combine into
+    sum of counts, lowest min, highest max, listing-weighted mean, and no
+    median or suggested price; unlisted records are ignored.
+    """
+    from chalicelib.etl.skinport.item_listings import combine_skinport_records
+
+    single = _item_record(quantity=4, min_price=10.0, max_price=20.0, mean_price=15.0,
+                          median_price=14.0, suggested_price=16.0)
+    unlisted = _item_record(version="Ruby", quantity=0, min_price=None, max_price=None,
+                            mean_price=None, median_price=None)
+    assert combine_skinport_records([single, unlisted]) == {
+        'listings_count': 4, 'min_price': 10.0, 'max_price': 20.0,
+        'mean_price': 15.0, 'median_price': 14.0, 'suggested_price': 16.0,
+    }
+    assert combine_skinport_records([unlisted]) is None
+
+    phase_1 = _item_record(version="Phase 1", quantity=3, min_price=400.0, max_price=900.0, mean_price=500.0)
+    ruby = _item_record(version="Ruby", quantity=1, min_price=1500.0, max_price=1600.0, mean_price=1550.0)
+    assert combine_skinport_records([phase_1, ruby, unlisted]) == {
+        'listings_count': 4, 'min_price': 400.0, 'max_price': 1600.0,
+        'mean_price': 762.5, 'median_price': None, 'suggested_price': None,
+    }
+
+
+def test_event_etl_skinport_item_listings(db_session, mock_s3):
+    """
+    Tests the etl_skinport_item_listings event end to end through the SQS
+    consumer: the raw /v1/items payload lands verbatim at
+    skinport/item_listings/<job_id>.json.gz, and silver writes one
+    item_day_listing row (datasource '2') per listed item on the UTC date
+    of Skinport's updated_at: unlisted items are skipped and Doppler phases
+    are combined into one row. The Skinport API is mocked.
+    """
+    from datetime import date
+    from chalicelib.models import ItemDayListing, ItemMaster
+
+    suffix = uuid.uuid4().hex[:8]
+    awp = f"AWP | Skinport L {suffix} (Field-Tested)"
+    doppler = f"★ Karambit | Doppler {suffix} (Factory New)"
+    unlisted = f"P250 | Skinport L {suffix} (Field-Tested)"
+    names = [awp, doppler, unlisted]
+    knife = "https://skinport.com/market/knife/karambit?item=Doppler"
+    payload = [
+        {**_raw_item(awp, "https://skinport.com/market/rifle/awp?item=X", quantity=2), "suggested_price": 11.0},
+        {**_raw_item(doppler, knife, version="Phase 1", quantity=3), "mean_price": 500.0, "min_price": 400.0, "max_price": 900.0},
+        {**_raw_item(doppler, knife, version="Ruby", quantity=1), "mean_price": 1550.0, "min_price": 1500.0, "max_price": 1600.0},
+        _raw_item(unlisted, "https://skinport.com/market/pistol/p250?item=X", quantity=0),
+    ]
+
+    try:
+        event_id = enqueue_test_event('etl_skinport_item_listings')
+        with patch('chalicelib.etl.skinport.item_listings.get_items', return_value=payload) as get_items:
+            consume_test_event(event_id, 'etl_skinport_item_listings')
+        get_items.assert_called_once_with(tradable=False)
+
+        event = db_session.query(EventLogDetails).filter(EventLogDetails.event_id == event_id).one()
+        assert event.status == 'Completed', event.error_message
+        jobs = db_session.query(JobLogDetails).filter(
+            JobLogDetails.event_id == event_id
+        ).order_by(JobLogDetails.start_time, JobLogDetails.id).all()
+        assert [(j.stage, j.record_count) for j in jobs] == [
+            ('extract', 4), ('bronze_load', 4), ('silver_transform', 2),
+        ]
+        assert jobs[2].error_message == 'bad_rows=0'
+        bronze_job_id = jobs[1].job_id
+        assert get_bronze(f"s3://{mock_s3}/skinport/item_listings/{bronze_job_id}.json.gz") == payload
+
+        rows = {
+            name: row for row, name in db_session.query(ItemDayListing, ItemMaster.full_name)
+            .join(ItemMaster, ItemDayListing.item_id == ItemMaster.item_id)
+            .filter(ItemMaster.full_name.in_(names), ItemDayListing.datasource_id == '2')
+        }
+        assert set(rows) == {awp, doppler}
+        a = rows[awp]
+        assert (a.day, a.listings_count, a.min_price, a.max_price, a.mean_price, a.median_price, a.suggested_price) == \
+            (date(2026, 12, 8), 2, 9.5, 12.0, 10.5, 10.4, 11.0)
+        assert int(a.snapshot_ts.timestamp()) == 1796756415
+        d = rows[doppler]
+        assert (d.listings_count, d.min_price, d.max_price, d.mean_price, d.median_price, d.suggested_price) == \
+            (4, 400.0, 1600.0, 762.5, None, None)
+        assert a.ins_job_id == bronze_job_id
+    finally:
+        db_session.rollback()
+        item_ids = [i for (i,) in db_session.query(ItemMaster.item_id).filter(ItemMaster.full_name.in_(names))]
+        db_session.query(ItemDayListing).filter(ItemDayListing.item_id.in_(item_ids)).delete(synchronize_session=False)
+        db_session.query(ItemMaster).filter(ItemMaster.item_id.in_(item_ids)).delete(synchronize_session=False)
+        db_session.commit()

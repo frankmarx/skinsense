@@ -78,6 +78,8 @@ def get_item_master_handler(app):
                 "item_id": str(item.item_id),
                 "full_name": item.full_name,
                 "item_type": item.item_type,
+                "base_item": item.base_item,
+                "finish": item.finish,
                 "wear": item.wear,
                 "stat_track": item.stat_track
             })

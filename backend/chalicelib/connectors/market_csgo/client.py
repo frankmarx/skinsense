@@ -25,6 +25,7 @@ from chalicelib.utils.config import get_market_csgo_api_key
 MARKET_CSGO_BASE_URL = "https://market.csgo.com/api"
 FULL_EXPORT_INDEX_URL = f"{MARKET_CSGO_BASE_URL}/full-export/USD.json"
 FULL_EXPORT_CHUNK_URL = f"{MARKET_CSGO_BASE_URL}/full-export/{{chunk_name}}"
+PRICES_URL = f"{MARKET_CSGO_BASE_URL}/v2/prices/USD.json"
 
 # market.csgo.com deletes the API key above 5 requests/second. Throttle to at
 # most 4 requests/second to leave headroom for jitter and other traffic.
@@ -85,6 +86,25 @@ def get_full_export_chunk(chunk_name: str) -> list:
     parsed rows (list of lists), unmodified.
     """
     return _get_json(FULL_EXPORT_CHUNK_URL.format(chunk_name=chunk_name))
+
+
+def get_prices() -> dict:
+    """
+    Retrieves the per-item price summary: for every item with at least one
+    offer, the lowest offer price and the number of offers. Public
+    (keyless), one request. Returns the raw parsed API response (dict),
+    unmodified, so the bronze layer can store it verbatim.
+
+    Shape (verified live 2026-12-08, ~27.8k items):
+        {"success": true, "time": 1796756432, "currency": "USD",
+         "items": [{"market_hash_name": "...", "volume": 12,
+                    "price": "69.014"}, ...]}
+
+    Unlike the rest of the API, ``price`` here is a decimal string in
+    dollars, not integer mills. ``volume`` is the offer count; it matched
+    the full export's per-item listing count (median difference 0).
+    """
+    return _get_json(PRICES_URL)
 
 
 def test_connection():

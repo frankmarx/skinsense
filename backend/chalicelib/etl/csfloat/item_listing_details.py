@@ -21,9 +21,9 @@ from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
 from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
+    item_attributes_from_name,
     ensure_datasource_row,
 )
-from chalicelib.etl.shared.market_hash_name import parse_market_hash_name
 from chalicelib.etl.shared.upsert import conditional_upsert
 from chalicelib.models import ItemListingDetail
 from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
@@ -161,14 +161,7 @@ class CSFloatListingDetailETL(FeedETL):
                     detail.id, job_id,
                 )
                 continue
-            gun, skin, wear, stattrack, souvenir = parse_market_hash_name(market_hash_name)
-            items_to_resolve.append({
-                "full_name": market_hash_name,
-                "item_type": gun,
-                "wear": wear,
-                "stat_track": stattrack,
-                "souvenir": souvenir,
-            })
+            items_to_resolve.append({"full_name": market_hash_name, **item_attributes_from_name(market_hash_name)})
 
         item_map = bulk_get_or_create_items(db=db, items_data=items_to_resolve, job_id=job_uuid)
 

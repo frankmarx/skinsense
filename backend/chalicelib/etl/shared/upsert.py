@@ -25,7 +25,8 @@ DEFAULT_BATCH_SIZE = 500
 
 
 def conditional_upsert(db, model, values: list[dict], conflict_columns: list[str],
-                       data_columns: list[str], batch_size: int = DEFAULT_BATCH_SIZE) -> dict:
+                       data_columns: list[str], batch_size: int = DEFAULT_BATCH_SIZE,
+                       refresh_columns: list[str] | None = None) -> dict:
     """
     Batched conditional upsert with job-lineage semantics.
 
@@ -45,6 +46,10 @@ def conditional_upsert(db, model, values: list[dict], conflict_columns: list[str
             updated on conflict. Exclude lineage columns, the primary/
             conflict key, and auto-changing audit columns.
         batch_size (int): Rows per statement.
+        refresh_columns (list[str] | None): Columns written along with the
+            data columns when a row changes, but never compared (e.g. a
+            snapshot timestamp that differs on every run). An otherwise
+            unchanged row keeps its stored value.
 
     Returns:
         dict: Counts with keys 'inserted', 'updated', 'unchanged'.
@@ -64,6 +69,7 @@ def conditional_upsert(db, model, values: list[dict], conflict_columns: list[str
             index_elements=conflict_columns,
             set_={
                 **{column: stmt.excluded[column] for column in data_columns},
+                **{column: stmt.excluded[column] for column in (refresh_columns or [])},
                 'upd_job_id': stmt.excluded.upd_job_id,
             },
             where=or_(*[
