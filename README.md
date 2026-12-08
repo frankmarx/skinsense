@@ -34,9 +34,8 @@ The backend is built using **AWS Chalice**, which deploys your code as a set of 
 
 ### Deployed AWS Resources
 When you run `chalice deploy`, the following resources are created:
-- **`skinsense-backend-dev-master_scheduler_twice_daily` (Lambda Function):** An orchestrator triggered by EventBridge on a twice-daily schedule, queuing batch jobs (e.g. CSFloat item listings).
-- **`skinsense-backend-dev-master_scheduler_once_daily` (Lambda Function):** An orchestrator triggered by EventBridge on a once-daily schedule, queuing batch jobs (e.g. CSFloat connection test).
-- **`skinsense-backend-dev-sqs-consumer` (Lambda Function):** The SQS consumer function. It pulls jobs from the queue one-by-one using `batch_size=1` and dispatches them via the command registry.
+- **`skinsense-backend-dev-scheduler_once_daily` (Lambda Function + EventBridge rule):** One per entry in `SCHEDULES` (`backend/chalicelib/orchestration/definitions.py`). `once_daily` fires at 06:00 UTC, logs an event keyed by the EventBridge event ID, and sends one SQS message per manager.
+- **`skinsense-backend-dev-sqs-consumer` (Lambda Function):** Runs one manager (its jobs, in order) per message (`batch_size=1`). `reserved_concurrency: 1` keeps managers from overlapping.
 - **`Rest API` (AWS API Gateway):** The public HTTP endpoint the frontend calls; routes each request to the correct handler. A separate service from Lambda in the AWS console (search "API Gateway").
 - **`skinsense-backend-dev` (Lambda Function):** Runs your Chalice app code, invoked by API Gateway for each incoming request.
 
@@ -137,6 +136,8 @@ make deploy-prod
 
 Chalice deploys with the Python version of the environment it runs in, so run it from the project venv (**Python 3.11**). The Lambda runtime must match the layer below.
 
+A deploy also creates or updates one EventBridge rule per entry in `SCHEDULES` and applies `reserved_concurrency: 1` to `sqs-consumer`. Keep the SQS queue's **visibility timeout at least 900 s** (the consumer's timeout): while one manager runs, the others' deliveries are throttled and retried after that timeout, and a shorter one could hand a still-running manager's message to SQS again.
+
 #### pyarrow via the AWS SDK for pandas layer
 
 Bronze Parquet snapshots (see [Listing-Level Data](#-listing-level-data-s3-bronze--neon-silver)) need **pyarrow**. It is too large to bundle comfortably under Lambda's 250 MB unzipped package limit, so it is **not** in `requirements.txt`. The `sqs-consumer` Lambda gets it from AWS's managed [AWS SDK for pandas](https://aws-sdk-pandas.readthedocs.io/en/stable/layers.html) layer, attached in `.chalice/config.json` for both stages:
@@ -153,7 +154,7 @@ Bronze Parquet snapshots (see [Listing-Level Data](#-listing-level-data-s3-bronz
 
 - **Only the consumer has the layer.** The API and scheduler Lambdas import the same modules, so `chalicelib/storage/bronze_parquet.py` imports pyarrow lazily inside its functions. Keep it that way: a top-level `import pyarrow` in anything `app.py` imports would break the Lambdas without the layer.
 - **The layer's Python version must match the runtime.** `AWSSDKPandas-Python311` is for `python3.11`. If you move the project to a different Python, switch to the matching layer name (e.g. `AWSSDKPandas-Python312`) and its version.
-- **Upgrading the layer version.** The version is pinned (`:36` = AWS SDK for pandas 3.18.0). To move to a newer one, find the latest version in the [AWS SDK for pandas layer docs](https://aws-sdk-pandas.readthedocs.io/en/stable/layers.html) (or check a version number with `aws lambda get-layer-version --layer-name arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python311 --version-number <n>`), update both stages in `config.json`, deploy to dev, and run a market.csgo event before deploying to prod.
+- **Upgrading the layer version.** The version is pinned (`:36` = AWS SDK for pandas 3.18.0). To move to a newer one, find the latest version in the [AWS SDK for pandas layer docs](https://aws-sdk-pandas.readthedocs.io/en/stable/layers.html) (or check a version number with `aws lambda get-layer-version --layer-name arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python311 --version-number <n>`), update both stages in `config.json`, deploy to dev, and run the `load_market_csgo` manager before deploying to prod.
 - **Region.** The ARN is for `us-east-1`. AWS publishes the layer in every region under the same account; change the region in the ARN if the stack moves.
 - **Memory.** The consumer runs with **2048 MB**. Building the Parquet snapshot of a full market.csgo.com export (~1.3M rows) peaks at about 1.1 GB, measured locally.
 
@@ -192,6 +193,8 @@ make update-prod-database
 ```
 
 This shows the production host, asks for confirmation, runs `alembic upgrade head` (using `DB_URL` from `backend/.env`), and prints the landed revision via `alembic current`.
+
+> **Run-log reset (`d2b8f6a4c9e7`):** the event → manager → job → operation migration drops and recreates the run-log tables, so their history is **purged**, and renames the silver lineage columns `ins_job_id`/`upd_job_id` to `ins_op_id`/`upd_op_id` (values kept). Deploy the backend right after it lands: older code still writes the old log tables.
 
 Manual equivalents, if you ever need them:
 
@@ -282,29 +285,35 @@ The app client must be a **public client (no client secret)** with `ALLOW_USER_S
 ## ⚙️ Architecture & Features
 
 ### 🕒 Scheduled Data Aggregation
-EventBridge scheduled triggers (groups defined in `SCHEDULE_GROUPS`, `backend/chalicelib/orchestration/event_definitions.py`) enqueue batch jobs to an SQS queue on a recurring basis, grouped by frequency:
-- **`once_daily`**: runs the CSFloat connection test each day.
-- **`twice_daily`**: pulls the latest item listings from the **CSFloat API**.
+Runs are organized in four levels, all declared in `backend/chalicelib/orchestration/definitions.py`:
 
-A dedicated `sqs-consumer` Lambda pulls jobs from the queue one at a time (`batch_size=1`) and runs each one from its event definition (`EVENT_DEFINITIONS`), keeping each sync isolated per datasource. Every event is fully logged (`event_log_details`) with a final status (`Completed`/`Failed` plus error details), and every stage of every event is logged as its own job (`job_log_details`) with its stage (`extract`/`bronze_load`/`silver_transform`/`check`) and record counts. The consumer never re-raises failures to SQS (no automatic retries); a failed event is recorded and can be re-run manually by enqueuing a fresh event via `POST /events/sync`. See [docs/pipeline.md](docs/pipeline.md) for the full pipeline model.
+| Level | Example | What it is | Log table |
+|---|---|---|---|
+| **Event** | `once_daily` | one EventBridge trigger (`SCHEDULES`) or one manual run | `event_log_details` |
+| **Manager** | `load_skinport` | an ordered list of jobs; one SQS message, one consumer Lambda (`MANAGERS`) | `manager_log_details` |
+| **Job** | `skinport_item_master` | one ETL run (`JOB_DEFINITIONS`) | `job_log_details` |
+| **Operation** | `bronze_load` | one ETL stage: `extract` / `bronze_load` / `silver_transform` | `operation_log_details` |
+
+The **`once_daily`** schedule (06:00 UTC) dispatches `load_market_csgo` (listing details → item master → listings), `load_skinport` (item master → listings) and `load_csfloat` (listings → listing details for tracked items). Connection tests are manual-only.
+
+The `sqs-consumer` Lambda runs one manager at a time (reserved concurrency 1), so no two datasources write silver at once. Within a manager, jobs run in order; a failed job marks the rest `Skipped` and fails the manager, while other managers still run. Every level ends `Completed` or `Failed` with an error message. Failures are never re-raised to SQS (no automatic retries); re-run from the admin panel or `POST /events/sync`. Silver rows carry `ins_op_id`/`upd_op_id` lineage back to the `bronze_load` operation. See [docs/pipeline.md](docs/pipeline.md) for the full model.
 
 ### 📡 REST API Endpoints
 Access levels are declared in `ROUTE_ACCESS` (`backend/chalicelib/routes/access.py`). Admin routes need a Cognito ID token for a user in the `admin` group (see [Admin Login](#-admin-login-cognito)).
 
 - **`GET /skin-data/items`** (public) — returns the current item master list from the database.
-- **`POST /events/sync`** (admin) — manually queues a sync job. Accepts `{"event_type": ...}` plus an optional `params` object forwarded to the job, e.g.:
+- **`POST /events/sync`** (admin) — starts a manual run (returns `202` with the `event_id`). The body names exactly one of a schedule, a manager or a job:
   ```json
-  {
-    "event_type": "etl_csfloat_item_listing_details",
-    "params": { "market_hash_names": ["AWP | Asiimov (Field-Tested)"] }
-  }
+  {"schedule": "once_daily"}
+  {"manager": "load_skinport"}
+  {"job": "csfloat_item_listing_details", "params": {"market_hash_names": ["AWP | Asiimov (Field-Tested)"]}}
   ```
-  The same payload works for `etl_market_csgo_item_listing_details` (params optional). Its silver load only ever includes items with `item_master.track_listings = true`; `market_hash_names` narrows that further, and omitting it loads every tracked item. The full export always lands in bronze (JSON + Parquet).
-- **`GET /logs`** (admin) — returns recent job log entries.
+  Only a job takes `params`; it runs inside a one-job manager named `manual_<job>`. Without `market_hash_names`, both listing-details jobs use every item with `item_master.track_listings = true` (for market.csgo.com the names narrow the silver load; the full export always lands in bronze, JSON + Parquet).
+- **`GET /logs`** (admin) — returns the 50 most recent events, each with its managers, their jobs and the jobs' operations nested (`{"events": [...]}`).
 - **`GET /config`** (public) — returns frontend auth configuration (Cognito user pool and app client IDs — public identifiers).
 
 ### 📦 Listing-Level Data (S3 bronze + Neon silver)
-Listing details (per-listing price, float, paint seed/index, StatTrak™/Souvenir flags) are pulled per item for both **CSFloat** (`etl_csfloat_item_listing_details`) and **market.csgo.com** (`etl_market_csgo_item_listing_details`). CSFloat paginates its `/listings` endpoint per item; market.csgo.com's by-item search endpoint carries no float data, so its job downloads the full export (all chunks) to S3 bronze — one gzipped JSON object per API file under `market_csgo/item_listing_details/<job_id>/` — and the silver transform reads back only the requested items. The same bronze load also writes the whole snapshot as **one Parquet file** sorted by `market_hash_name` under `market_csgo/item_listing_details_parquet/snapshot_date=<YYYY-MM-DD>/<job_id>.parquet`, so history across snapshots can be queried directly (e.g. DuckDB `read_parquet('s3://<bucket>/market_csgo/item_listing_details_parquet/*/*.parquet', hive_partitioning = true, union_by_name = true)`). The silver transform reads only this Parquet file, decoding just the row groups that hold tracked names; a job with no Parquet file fails its silver stage. The JSON stays the source of truth; the Parquet copy can be rebuilt from it. Both sources upsert into the shared `skinsense.item_listing_detail` table (keyed on `datasource_id` + listing identity). **Silver prices are stored in dollars** for every datasource (CSFloat cents and market.csgo.com mills are converted on load; bronze keeps the raw native units).
+Listing details (per-listing price, float, paint seed/index, StatTrak™/Souvenir flags) are pulled per item for both **CSFloat** (`csfloat_item_listing_details`) and **market.csgo.com** (`market_csgo_item_listing_details`). CSFloat paginates its `/listings` endpoint per item; market.csgo.com's by-item search endpoint carries no float data, so its job downloads the full export (all chunks) to S3 bronze — one gzipped JSON object per API file under `market_csgo/item_listing_details/<op_id>/` — and the silver transform reads back only the tracked (or requested) items. The same bronze load also writes the whole snapshot as **one Parquet file** sorted by `market_hash_name` under `market_csgo/item_listing_details_parquet/snapshot_date=<YYYY-MM-DD>/<op_id>.parquet`, so history across snapshots can be queried directly (e.g. DuckDB `read_parquet('s3://<bucket>/market_csgo/item_listing_details_parquet/*/*.parquet', hive_partitioning = true, union_by_name = true)`). The silver transform reads only this Parquet file, decoding just the row groups that hold tracked names; an operation with no Parquet file fails its silver stage. The JSON stays the source of truth; the Parquet copy can be rebuilt from it. Both sources upsert into the shared `skinsense.item_listing_detail` table (keyed on `datasource_id` + listing identity). **Silver prices are stored in dollars** for every datasource (CSFloat cents and market.csgo.com mills are converted on load; bronze keeps the raw native units).
 
 ### 🎨 Minimalist Frontend UI Theme
 - **Dual Theme Support:** Fully reactive Dark & Light mode using standard CSS custom property injection. Responsive buttons allow quick toggle on top header.
