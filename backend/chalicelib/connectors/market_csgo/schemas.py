@@ -33,10 +33,10 @@ class FullExportIndex(BaseModel):
 class FullExportListing(BaseModel):
     """A single market.csgo.com listing row from a full-export chunk."""
     price: int                     # USD mills (26935 = $26.935)
-    id: int                        # market.csgo.com listing id
+    id: int                        # market.csgo.com offer id - silver listing key
     market_hash_name: str
-    classid: int                   # Steam classid - listing key component
-    instanceid: int                # Steam instanceid - listing key component
+    classid: int                   # Steam classid (item appearance; shared by many listings)
+    instanceid: int                # Steam instanceid (item appearance; shared by many listings)
     real_instance: Optional[float] = None
     asset: Optional[float] = None
     old_price: Optional[float] = None

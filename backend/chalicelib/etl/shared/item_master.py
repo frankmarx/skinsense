@@ -112,8 +112,8 @@ def bulk_get_or_create_items(db, items_data: list[dict], job_id=None):
 def get_tracked_market_hash_names(db) -> list[str]:
     """
     Returns the full_names of items marked for individual-listing pulls
-    (item_master.track_listings = true), as a sorted list. Not wired into
-    any event; callers opt in explicitly.
+    (item_master.track_listings = true), as a sorted list. Used by the
+    market.csgo.com silver transform to load only tracked items.
 
     Args:
         db: SQLAlchemy session.

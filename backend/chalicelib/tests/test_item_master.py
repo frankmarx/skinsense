@@ -43,7 +43,7 @@ def _get_or_seed_item(db_session):
 def test_get_tracked_market_hash_names_returns_only_tracked(db_session):
     """
     Only rows with track_listings=true are returned; the helper is a plain
-    read (not wired into any event). Assertions are scoped to the name this
+    read (the market.csgo.com silver load uses it). Assertions are scoped to the name this
     test owns, and the flag is reset afterwards for rerun safety.
     """
     item = _get_or_seed_item(db_session)

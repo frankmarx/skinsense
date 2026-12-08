@@ -22,7 +22,10 @@
       "lambda_functions": {
         "sqs-consumer": {
           "timeout": 900,
-          "memory_size": 512
+          "memory_size": 2048,
+          "layers": [
+            "arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python311:36"
+          ]
         },
         "api_handler": {
           "reserved_concurrency": 5
@@ -48,7 +51,10 @@
       "lambda_functions": {
         "sqs-consumer": {
           "timeout": 900,
-          "memory_size": 512
+          "memory_size": 2048,
+          "layers": [
+            "arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python311:36"
+          ]
         },
         "api_handler": {
           "reserved_concurrency": 5
