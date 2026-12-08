@@ -18,7 +18,7 @@ from chalicelib.orchestration.runner import run_event, validate_event_definition
      'chalicelib.etl.csfloat.item_listings.get_item_listings',
      [{'market_hash_name': 'a'}, {'market_hash_name': 'b'}], 2),
     ('etl_market_csgo_test_connection',
-     'chalicelib.etl.market_csgo.full_export.get_full_export_index',
+     'chalicelib.etl.market_csgo.item_listing_details.get_full_export_index',
      {'items': ['a.json'], 'format': []}, 1),
 ])
 def test_connection_event_runs_extract_only(db_session, event_type, patch_target, payload, count):

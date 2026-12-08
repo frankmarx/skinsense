@@ -1,17 +1,21 @@
 """
-market.csgo.com item master pipeline: download the full export, persist it
-to the S3 bronze layer, and load every distinct item (market_hash_name +
-category) into ``skinsense.item_master``.
+market.csgo.com item master pipeline: load every distinct item
+(market_hash_name + category) in the latest full export into
+``skinsense.item_master``.
 
 market.csgo.com has no item-catalog endpoint with a category; the full
-export's ``type`` column is the only source of it, so this feed downloads
-the full export like the listing-detail feed does (shared stages in
-chalicelib.etl.market_csgo.full_export), under its own feed name:
+export's ``type`` column is the only source of it. This feed does not
+download the export itself: it reads the Parquet snapshot the listing-detail
+feed already wrote (chalicelib.etl.market_csgo.item_listing_details), so
+the export is pulled once. Run it after ``etl_market_csgo_item_listing_details``.
 
-- ``market_csgo/item_master/<job_id>/index.json.gz`` and
-  ``market_csgo/item_master/<job_id>/<chunk_name>.json.gz`` — raw JSON.
-- ``market_csgo/item_master_parquet/snapshot_date=<YYYY-MM-DD>/<job_id>.parquet``
-  — the Parquet copy silver reads (only ``market_hash_name`` and ``type``).
+- extract finds the newest
+  ``market_csgo/item_listing_details_parquet/snapshot_date=<date>/<job_id>.parquet``
+  (or the one for the ``source_job_id`` param, to re-run an older export).
+- bronze_load writes a small pointer to that snapshot at
+  ``market_csgo/item_master/<job_id>.json.gz``, so silver resolves its
+  input from bronze by this event's own job ID.
+- silver reads only ``market_hash_name`` and ``type`` from the snapshot.
 
 The export lists offers, so an item appears here only while at least one
 offer for it is listed (~27.8k items on 2026-12-08).
@@ -28,9 +32,16 @@ from collections import Counter, defaultdict
 import pyarrow as pa
 
 from chalicelib.db import db_transaction
-from chalicelib.etl.market_csgo.full_export import MarketCsgoFullExportETL
+from chalicelib.etl.feed_etl import FeedETL
+from chalicelib.etl.market_csgo.item_listing_details import (
+    DATASOURCE,
+    FEED as SOURCE_FEED,
+    read_snapshot,
+)
 from chalicelib.etl.shared.item_master import format_sync_counts, sync_item_master
 from chalicelib.etl.shared.item_type import market_csgo_item_type
+from chalicelib.storage.bronze_parquet import latest_bronze_parquet
+from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
 logger = logging.getLogger('chalice')
 
@@ -40,15 +51,51 @@ FEED = 'item_master'
 PARQUET_ITEM_COLUMNS = ['market_hash_name', 'type']
 
 
-class MarketCsgoItemMasterETL(MarketCsgoFullExportETL):
-    """Full export -> S3 bronze -> item_master load for market.csgo.com."""
+class MarketCsgoItemMasterETL(FeedETL):
+    """Listing-detail Parquet snapshot -> item_master load for market.csgo.com."""
 
-    feed = FEED
+    def extract(self, source_job_id: str | None = None, **params) -> dict:
+        """
+        Picks the full-export snapshot to load: the listing-detail
+        bronze_load job ``source_job_id`` when given, else the most recently
+        written listing-detail Parquet snapshot.
+
+        Returns:
+            dict: ``{'source_feed', 'source_job_id'}``, the pointer
+            bronze_load stores.
+
+        Raises:
+            FileNotFoundError: If no listing-detail snapshot exists yet.
+        """
+        if not source_job_id:
+            latest = latest_bronze_parquet(DATASOURCE, SOURCE_FEED)
+            if latest is None:
+                raise FileNotFoundError(
+                    f"No {DATASOURCE}/{SOURCE_FEED} Parquet snapshot in bronze; "
+                    "run etl_market_csgo_item_listing_details first"
+                )
+            source_job_id = latest.job_id
+        self.log(f"Using market.csgo.com {SOURCE_FEED} snapshot from job {source_job_id}")
+        return {'source_feed': SOURCE_FEED, 'source_job_id': str(source_job_id)}
+
+    def count_records(self, raw_data) -> int | None:
+        """The extract payload names one snapshot."""
+        return 1 if raw_data else None
+
+    def bronze_load(self, raw_data: dict, job_id: str) -> int:
+        """
+        Stores the snapshot pointer at ``market_csgo/item_master/<job_id>.json.gz``
+        so silver (and any re-run) reads the same snapshot. Returns 1.
+        """
+        uri = put_bronze(DATASOURCE, FEED, job_id, raw_data)
+        self.log(f"Snapshot pointer written to: {uri}")
+        return 1
 
     @db_transaction
     def silver_transform(self, job_id: str, db=None, **params) -> int:
         """
-        Loads every distinct item in this job's bronze Parquet snapshot into
+        Loads every distinct item in the listing-detail Parquet snapshot
+        this job's bronze pointer names into
         item_master (see chalicelib.etl.shared.item_master.sync_item_master):
         items are looked up by market_hash_name, matched rows are updated
         when their category or name-derived columns changed, and names
@@ -68,7 +115,8 @@ class MarketCsgoItemMasterETL(MarketCsgoFullExportETL):
             int: item_master rows inserted or updated.
         """
         job_uuid = uuid.UUID(str(job_id))
-        table, parquet_uri = self.read_snapshot(job_id, columns=PARQUET_ITEM_COLUMNS)
+        pointer = get_bronze(bronze_key(DATASOURCE, FEED, job_id))
+        table, parquet_uri = read_snapshot(pointer['source_job_id'], columns=PARQUET_ITEM_COLUMNS)
 
         # Distinct (name, type) pairs with their offer counts. 'type' is
         # dictionary-encoded in Parquet; decode it for grouping.

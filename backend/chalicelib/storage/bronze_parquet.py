@@ -30,7 +30,9 @@ Callers describe column types by name ('int64', 'float64', 'string',
 in-memory table small. Readers see it as an ordinary string column.
 
 ``get_bronze_parquet`` reads a job's file back (e.g. for silver), with
-column projection and row-group filtering.
+column projection and row-group filtering; ``latest_bronze_parquet`` finds
+a feed's most recently written snapshot (e.g. for a feed that reuses
+another feed's bronze).
 
 Memory: a full market.csgo.com export (~1.3M rows) is ~0.4 GB as Arrow.
 ``put_bronze_parquet`` sorts by computing sort indices and writing one
@@ -363,3 +365,42 @@ def get_bronze_parquet(
             return None
         raise
     return pq.read_table(pa.BufferReader(obj['Body'].read()), columns=columns, filters=filters)
+
+
+class ParquetSnapshot(NamedTuple):
+    """One bronze Parquet snapshot's location (see ``bronze_parquet_key``)."""
+    snapshot_date: date
+    job_id: str
+
+
+def latest_bronze_parquet(datasource: str, feed: str) -> ParquetSnapshot | None:
+    """
+    Finds the most recently written Parquet snapshot of a feed, by the
+    object's S3 LastModified time (several jobs can share a snapshot date).
+
+    Args:
+        datasource: Datasource slug, e.g. 'market_csgo'.
+        feed: Feed name, e.g. 'item_listing_details'.
+
+    Returns:
+        ParquetSnapshot | None: The newest snapshot's date and job ID, or
+        None when the feed has no Parquet snapshot.
+
+    Raises:
+        ValueError: If S3_BRONZE_BUCKET is not configured.
+    """
+    bucket = get_s3_bronze_bucket()
+    prefix = f"{datasource.strip('/')}/{feed.strip('/')}{PARQUET_FEED_SUFFIX}/"
+    latest = None
+    paginator = boto3.client('s3').get_paginator('list_objects_v2')
+    for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+        for obj in page.get('Contents', []):
+            if obj['Key'].endswith('.parquet') and (latest is None or obj['LastModified'] > latest['LastModified']):
+                latest = obj
+    if latest is None:
+        return None
+    partition, filename = latest['Key'][len(prefix):].split('/', 1)
+    return ParquetSnapshot(
+        snapshot_date=date.fromisoformat(partition.removeprefix('snapshot_date=')),
+        job_id=filename.removesuffix('.parquet'),
+    )

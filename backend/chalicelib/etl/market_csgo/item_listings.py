@@ -21,7 +21,7 @@ from chalicelib.connectors.market_csgo.client import get_prices
 from chalicelib.connectors.market_csgo.schemas import PriceSummary
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
-from chalicelib.etl.market_csgo.full_export import (
+from chalicelib.etl.market_csgo.item_listing_details import (
     DATASOURCE,
     MARKET_CSGO_DATASOURCE_ID,
     MARKET_CSGO_DATASOURCE_NAME,

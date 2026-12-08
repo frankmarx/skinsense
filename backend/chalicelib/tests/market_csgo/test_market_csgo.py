@@ -160,10 +160,10 @@ def _run_full_export_event(db_session, chunks: dict[str, list[list]], market_has
     event_logger.create_event()
 
     with patch(
-        'chalicelib.etl.market_csgo.full_export.get_full_export_index',
+        'chalicelib.etl.market_csgo.item_listing_details.get_full_export_index',
         return_value=_index(),
     ), patch(
-        'chalicelib.etl.market_csgo.full_export.get_full_export_chunk',
+        'chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk',
         side_effect=lambda chunk_name: chunks.get(chunk_name, []),
     ):
         if market_hash_names is None:
@@ -327,7 +327,7 @@ def test_market_csgo_bronze_load_writes_chunk_objects(mock_s3):
     loader = MarketCsgoListingDetailETL(datasource_id="3")
 
     with patch(
-        'chalicelib.etl.market_csgo.full_export.get_full_export_chunk',
+        'chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk',
         side_effect=lambda chunk_name: chunks[chunk_name],
     ):
         rows_written = loader.bronze_load(_index(), job_id=job_id)
@@ -364,7 +364,7 @@ def test_market_csgo_bronze_load_writes_sorted_parquet_snapshot(mock_s3):
     loader = MarketCsgoListingDetailETL(datasource_id="3")
 
     with patch(
-        'chalicelib.etl.market_csgo.full_export.get_full_export_chunk',
+        'chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk',
         side_effect=lambda chunk_name: chunks[chunk_name],
     ):
         loader.bronze_load(_index(), job_id=job_id)
@@ -399,7 +399,7 @@ def _bronze_then_silver(db_session, mock_s3, chunks, job_id, keep: str) -> int:
     """
     loader = MarketCsgoListingDetailETL(datasource_id="3")
     with patch(
-        'chalicelib.etl.market_csgo.full_export.get_full_export_chunk',
+        'chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk',
         side_effect=lambda chunk_name: chunks.get(chunk_name, []),
     ):
         loader.bronze_load(_index(), job_id=job_id)
@@ -638,13 +638,15 @@ def test_market_csgo_silver_with_no_tracked_items_loads_nothing(db_session, mock
 
 def test_event_etl_market_csgo_item_master(db_session, mock_s3):
     """
-    Tests the etl_market_csgo_item_master event end to end: the full
-    export lands in bronze under market_csgo/item_master/<job_id>/ (JSON +
-    Parquet), and silver loads one item_master row per distinct name with
-    market.csgo.com's ``type`` as item_type (Sticker Slab -> "Charm"; a
-    null type stays null). A rerun with a changed type overwrites the
-    stored category (market.csgo.com is the preferred source), and a null
-    type never erases one. The market.csgo.com API is mocked.
+    Tests the etl_market_csgo_item_master event end to end: it downloads
+    nothing itself, but loads the latest item_listing_details Parquet
+    snapshot (written by a listing-detail event) through a bronze pointer
+    at market_csgo/item_master/<job_id>.json.gz. Silver loads one
+    item_master row per distinct name with market.csgo.com's ``type`` as
+    item_type (Sticker Slab -> "Charm"; a null type stays null). A rerun
+    against a newer export (pinned with ``source_job_id``) with a changed
+    type overwrites the stored category (market.csgo.com is the preferred
+    source), and a null type never erases one.
     """
     suffix = uuid.uuid4().hex[:8]
     awp = f"AWP | MC IM {suffix} (Field-Tested)"
@@ -661,16 +663,14 @@ def test_event_etl_market_csgo_item_master(db_session, mock_s3):
         ]
         return {CHUNK_NAMES[0]: [_project(r) for r in rows[:2]], CHUNK_NAMES[1]: [_project(r) for r in rows[2:]]}
 
-    def run(chunk_map):
+    def run(**params):
         event_logger = EventLogger(event_type='etl_market_csgo_item_master', source='test')
         event_logger.create_event()
-        with patch(
-            'chalicelib.etl.market_csgo.full_export.get_full_export_index', return_value=_index(),
-        ), patch(
-            'chalicelib.etl.market_csgo.full_export.get_full_export_chunk',
-            side_effect=lambda chunk_name: chunk_map.get(chunk_name, []),
-        ):
-            result = run_event(event_logger, 'etl_market_csgo_item_master')
+        with patch('chalicelib.etl.market_csgo.item_listing_details.get_full_export_index') as index, \
+                patch('chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk') as chunk:
+            result = run_event(event_logger, 'etl_market_csgo_item_master', **params)
+        index.assert_not_called()
+        chunk.assert_not_called()
         jobs = db_session.query(JobLogDetails).filter(
             JobLogDetails.event_id == event_logger.event_id
         ).order_by(JobLogDetails.start_time, JobLogDetails.id).all()
@@ -681,18 +681,24 @@ def test_event_etl_market_csgo_item_master(db_session, mock_s3):
         return {r.full_name: r.item_type for r in db_session.query(ItemMaster).filter(ItemMaster.full_name.in_(names))}
 
     try:
-        result, jobs = run(chunks("Sniper Rifle", "Music Kit"))
-        assert result['stages'] == {'extract': 2, 'bronze_load': 4, 'silver_transform': 3}
+        with pytest.raises(FileNotFoundError, match='run etl_market_csgo_item_listing_details first'):
+            run()
+
+        _, listing_jobs = _run_full_export_event(db_session, chunks("Sniper Rifle", "Music Kit"))
+        result, jobs = run()
+        assert result['stages'] == {'extract': 1, 'bronze_load': 1, 'silver_transform': 3}
         assert [j.stage for j in jobs] == ['extract', 'bronze_load', 'silver_transform']
         assert jobs[2].error_message == 'bad_rows=0'
-        bronze_job_id = jobs[1].job_id
+        assert get_bronze(f"market_csgo/item_master/{jobs[1].job_id}.json.gz") == {
+            'source_feed': 'item_listing_details', 'source_job_id': str(listing_jobs[1].job_id),
+        }
         keys = {o['Key'] for o in boto3.client('s3').list_objects_v2(Bucket=mock_s3)['Contents']}
-        assert f"market_csgo/item_master/{bronze_job_id}/index.json.gz" in keys
-        assert any(k.startswith('market_csgo/item_master_parquet/') and str(bronze_job_id) in k for k in keys)
+        assert not any(k.startswith('market_csgo/item_master_parquet/') for k in keys)
         assert item_types() == {awp: "Sniper Rifle", slab: "Charm", kit: "Music Kit"}
 
         # market.csgo.com overwrites a changed type; a null type erases nothing.
-        result, _ = run(chunks("Rifle", None))
+        _, listing_jobs = _run_full_export_event(db_session, chunks("Rifle", None))
+        result, _ = run(source_job_id=str(listing_jobs[1].job_id))
         assert result['stages']['silver_transform'] == 1
         assert item_types() == {awp: "Rifle", slab: "Charm", kit: "Music Kit"}
     finally:

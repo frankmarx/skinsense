@@ -107,7 +107,7 @@ EVENT_DEFINITIONS: dict[str, EventDefinition] = {
         datasource_id=3,
         etl_cls=MarketCsgoItemMasterETL,
         required_params=(),
-        description='market.csgo.com full export into item_master (preferred item_type source).',
+        description='market.csgo.com item_master (preferred item_type source) from the latest item_listing_details snapshot.',
     ),
     'etl_market_csgo_test_connection': EventDefinition(
         event_type='etl_market_csgo_test_connection',
