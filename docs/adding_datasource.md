@@ -24,7 +24,7 @@ Endpoints whose payload is naturally a set of files (e.g. market.csgo.com's full
 
 - `put_bronze_file(datasource, feed, job_id, filename, payload) -> str` and `list_bronze_files(datasource, feed, job_id) -> list[str]`, with key format `<datasource>/<feed>/<job_id>/<filename>.json.gz` (e.g. `market_csgo/item_listing_details/<job_id>/<chunk_name>.json.gz`). `get_bronze` reads each file back by key or URI.
 
-A new feed needs only its own `<datasource>`/`<feed>` strings (the feed name, e.g. `item_listings`) — no bronze table, no migration. (The legacy Neon bronze tables still exist but are no longer written to; they will be retired separately.)
+A new feed needs only its own `<datasource>`/`<feed>` strings (the feed name, e.g. `item_listings`) — no bronze table, no migration.
 
 **Silver price units:** every datasource's silver rows store prices in **dollars**; ETLs convert from the source's native units (CSFloat cents, market.csgo.com mills, Skinport dollars) at transform time. Bronze keeps raw native units verbatim.
 
