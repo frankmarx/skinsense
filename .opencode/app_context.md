@@ -9,10 +9,7 @@ SkinSense aggregates CSGO skin data from various APIs ("Data Sources") into a Ne
 
 ## Database Model Hierarchy (Neon Postgres)
 1.  **Global Models**: Shared across the application.
-2.  **Bronze Models**: Raw data directly from APIs.
-    - Naming: `{datasource_name}_...`
-    - Mandatory column: `job_id`
-3.  **Silver Models**: Standardized data.
+2.  **Silver Models**: Standardized data.
     - Mandatory column: `datasource_id`
 
 ## Data Pipeline Lifecycle
@@ -22,10 +19,9 @@ Data ingestion is managed by `FeedETL` subclasses (one per datasource endpoint, 
 1.  **Data Pulling** (`backend/chalicelib/connectors/`)
     - Fetches data from APIs.
     - Uses **Pydantic BaseModels** for schema definition.
-2.  **Bronze Load**
-    - Inserts data into the relevant Bronze table.
-    - Includes the `job_id`.
+2.  **Bronze Load** (`backend/chalicelib/storage/bronze_s3.py`)
+    - Writes the raw API response verbatim (gzipped JSON) to S3, keyed by the loading job's `job_id`. Bronze has no Postgres tables.
 3.  **Silver Transform**
-    - Queries the Bronze table using the current `job_id`.
+    - Reads the bronze S3 object back using the loading job's `job_id`.
     - Transforms/cleans data into the standardized **Silver** format.
     - Inserts into Silver table with `datasource_id`.

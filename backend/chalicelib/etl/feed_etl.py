@@ -16,7 +16,7 @@ class FeedETL(ABC):
       each ETL. Connection-test events run a data ETL with only this stage:
       a successful extract proves the API connection.
     - ``bronze_load(raw_data, job_id)`` writes the raw records to bronze
-      (S3 object or bronze table) keyed by the job's
+      (an S3 object or prefix) keyed by the job's
       ``job_log_details.job_id`` and returns the number of records written
       (``int``), used as the job's ``record_count``.
     - ``silver_transform(job_id, **params)`` reads its input back from
