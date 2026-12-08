@@ -20,10 +20,8 @@ def test_job_csfloat_test_connection(db_session):
     event = db_session.query(EventLogDetails).filter(
         EventLogDetails.event_id == result["event_id"]
     ).one()
-    assert event.source == 'manual'
-    assert event.schedule_name is None
-    assert event.status == 'Completed'
-    assert event.end_time is not None
+    assert (event.source, event.event_name) == ('manual', 'manual_csfloat_test_connection')
+    assert event.event_time is not None
 
     manager = db_session.query(ManagerLogDetails).filter(
         ManagerLogDetails.manager_id == result["manager_id"]
@@ -41,4 +39,3 @@ def test_job_csfloat_test_connection(db_session):
     assert ops[0].record_count > 0
     assert ops[0].status == 'Completed'
     assert ops[0].end_time is not None
-    assert ops[0].datasource_id == 1

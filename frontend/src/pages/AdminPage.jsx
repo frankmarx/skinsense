@@ -57,7 +57,8 @@ const Operations = ({ operations }) => (
 
 /**
  * Admin panel: manual run buttons and the run log, nested
- * event → manager → job → operation (stage).
+ * event → manager → job → operation (stage). An event's status comes from
+ * its managers (derived by GET /logs).
  */
 export const AdminPanel = ({
   actions,
@@ -107,11 +108,10 @@ export const AdminPanel = ({
       events.map((event) => (
         <RunRow
           key={event.event_id}
-          title={event.schedule_name ? `${event.schedule_name} (${event.source})` : `manual run`}
+          title={`${event.event_name} (${event.source})`}
           status={event.status}
-          start={event.start_time}
+          start={event.event_time}
           end={event.end_time}
-          error={event.error_message}
           open={event.status !== 'Completed'}
         >
           {event.managers.map((manager) => (

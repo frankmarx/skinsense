@@ -4,8 +4,7 @@ Tests for the Skinport jobs. skinport_item_sales_history
 not implemented yet, so the job deliberately fails at the
 silver_transform operation (see docs/pipeline.md): extract and bronze_load
 complete and keep their bronze data, the silver operation is Failed with
-the NotImplementedError, and the job, its manager and its event end
-'Failed'.
+the NotImplementedError, and the job and its manager end 'Failed'.
 
 Jobs are driven through the real dispatch + SQS consumer flow
 (pipeline_test_utils) so the final statuses are asserted too.
@@ -60,7 +59,7 @@ def test_job_skinport_item_sales_history(db_session, mock_s3):
     exactly one gzipped bronze object at
     skinport/item_sales_history/<op_id>.json.gz holding the raw API response;
     silver_transform fails with NotImplementedError, ending the job
-    'Failed' with an error message. The SkinPort API is mocked.
+    and its manager 'Failed' with an error message. The SkinPort API is mocked.
     """
     with patch(
         'chalicelib.etl.skinport.item_sales_history.get_sales_history',
@@ -78,9 +77,7 @@ def test_job_skinport_item_sales_history(db_session, mock_s3):
     event = db_session.query(EventLogDetails).filter(
         EventLogDetails.event_id == result['event_id']
     ).one()
-    assert event.status == 'Failed'
-    assert event.end_time is not None
-    assert event.error_message == 'failed managers: manual_skinport_item_sales_history'
+    assert event.event_name == 'manual_skinport_item_sales_history'
 
     assert [op.stage for op in ops] == [
         'extract',
@@ -89,7 +86,6 @@ def test_job_skinport_item_sales_history(db_session, mock_s3):
     ]
     assert [op.status for op in ops] == ['Completed', 'Completed', 'Failed']
     assert [op.record_count for op in ops] == [2, 2, None]
-    assert all(op.datasource_id == 2 for op in ops)
     assert ops[0].error_message is None
     assert ops[1].error_message is None
     assert 'NotImplementedError' in ops[2].error_message

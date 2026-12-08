@@ -296,7 +296,7 @@ Runs are organized in four levels, all declared in `backend/chalicelib/orchestra
 
 The **`once_daily`** schedule (06:00 UTC) dispatches `load_market_csgo` (listing details → item master → listings), `load_skinport` (item master → listings) and `load_csfloat` (listings → listing details for tracked items). Connection tests are manual-only.
 
-The `sqs-consumer` Lambda runs one manager at a time (reserved concurrency 1), so no two datasources write silver at once. Within a manager, jobs run in order; a failed job marks the rest `Skipped` and fails the manager, while other managers still run. Every level ends `Completed` or `Failed` with an error message. Failures are never re-raised to SQS (no automatic retries); re-run from the admin panel or `POST /events/sync`. Silver rows carry `ins_op_id`/`upd_op_id` lineage back to the `bronze_load` operation. See [docs/pipeline.md](docs/pipeline.md) for the full model.
+The `sqs-consumer` Lambda runs one manager at a time (reserved concurrency 1), so no two datasources write silver at once. Within a manager, jobs run in order; a failed job marks the rest `Skipped` and fails the manager, while other managers still run. Managers, jobs and operations each end `Completed` or `Failed` with an error message; an event only records what fired, and its status is derived from its managers. Failures are never re-raised to SQS (no automatic retries); re-run from the admin panel or `POST /events/sync`. Silver rows carry `ins_op_id`/`upd_op_id` lineage back to the `bronze_load` operation. See [docs/pipeline.md](docs/pipeline.md) for the full model.
 
 ### 📡 REST API Endpoints
 Access levels are declared in `ROUTE_ACCESS` (`backend/chalicelib/routes/access.py`). Admin routes need a Cognito ID token for a user in the `admin` group (see [Admin Login](#-admin-login-cognito)).
@@ -309,7 +309,7 @@ Access levels are declared in `ROUTE_ACCESS` (`backend/chalicelib/routes/access.
   {"job": "csfloat_item_listing_details", "params": {"market_hash_names": ["AWP | Asiimov (Field-Tested)"]}}
   ```
   Only a job takes `params`; it runs inside a one-job manager named `manual_<job>`. Without `market_hash_names`, both listing-details jobs use every item with `item_master.track_listings = true` (for market.csgo.com the names narrow the silver load; the full export always lands in bronze, JSON + Parquet).
-- **`GET /logs`** (admin) — returns the 50 most recent events, each with its managers, their jobs and the jobs' operations nested (`{"events": [...]}`).
+- **`GET /logs`** (admin) — returns the 50 most recent events, each with its managers, their jobs and the jobs' operations nested (`{"events": [...]}`). Each event's `status` is derived from its managers.
 - **`GET /config`** (public) — returns frontend auth configuration (Cognito user pool and app client IDs — public identifiers).
 
 ### 📦 Listing-Level Data (S3 bronze + Neon silver)

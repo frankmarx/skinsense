@@ -141,7 +141,7 @@ carried over: `job_log_details` changes meaning.
 
 | Table | Columns |
 |---|---|
-| `event_log_details` | `id` PK, `event_id` UUID **unique**, `schedule_name` (NULL for manual), `source` (`scheduled`/`manual`), `status`, `error_message`, `start_time`, `end_time` |
+| `event_log_details` | `id` PK, `event_id` UUID **unique**, `event_name` (schedule, or what a manual run ran), `source` (`scheduled`/`manual`), `event_time`. No status: derived from its managers (changed after review). |
 | `manager_log_details` | `id` PK, `manager_id` UUID unique, `event_id` FK, `manager_name`, `position`, `status`, `error_message`, `start_time`, `end_time` |
 | `job_log_details` | `id` PK, `job_id` UUID unique, `manager_id` FK, `job_name`, `datasource_id`, `position`, `params` (JSONB, as run), `status`, `error_message`, `start_time`, `end_time` |
 | `operation_log_details` | `id` PK, `op_id` UUID unique, `job_id` FK, `stage`, `action`, `datasource_id`, `status`, `record_count`, `error_message` (failures and `bad_rows=` notes), `start_time`, `end_time` |

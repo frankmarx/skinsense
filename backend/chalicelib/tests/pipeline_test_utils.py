@@ -5,7 +5,7 @@ flow, without touching real SQS.
 ``dispatch_for_test`` runs the real dispatch path (event and manager rows,
 one message per manager) with ``send_to_queue`` patched to capture the
 messages; ``consume_for_test`` feeds them to ``sqs_consumer_logic``, which
-runs each manager and closes the event out. ``run_test_job`` does both for
+runs each manager. ``run_test_job`` does both for
 one job and returns its operations, the usual way ETL tests run a feed.
 """
 import json

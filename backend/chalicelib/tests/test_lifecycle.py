@@ -32,6 +32,8 @@ from chalicelib.orchestration.definitions import (
 from chalicelib.orchestration.enqueue import _dispatch, dispatch_manager
 from chalicelib.tests.pipeline_test_utils import consume_for_test, dispatch_for_test
 
+_real_create_event = run_logger.create_event
+
 # Jobs run, in order, across a test (reset by the fixture).
 RUN_ORDER: list[str] = []
 # op_id each fake silver_transform was handed.
@@ -90,6 +92,10 @@ def fake_definitions():
         yield
 
 
+def _status(managers):
+    return run_logger.event_status([m.status for m in managers])
+
+
 def _rows(db_session, event_id):
     """(event, managers, {manager_id: jobs}, {job_id: operations}) for an event."""
     db_session.expire_all()
@@ -116,8 +122,8 @@ def test_manager_runs_jobs_in_order_and_completes(db_session):
     consume_for_test(messages)
 
     event, managers, jobs, operations = _rows(db_session, event_id)
-    assert (event.status, event.source, event.schedule_name) == ('Completed', 'manual', None)
-    assert event.end_time is not None
+    assert (event.source, event.event_name) == ('manual', 'load_fake_ok')
+    assert _status(managers) == 'Completed'
     assert [(m.manager_name, m.status) for m in managers] == [('load_fake_ok', 'Completed')]
     manager_jobs = jobs[managers[0].manager_id]
     assert [(j.job_name, j.position, j.status, j.datasource_id) for j in manager_jobs] == [
@@ -127,10 +133,10 @@ def test_manager_runs_jobs_in_order_and_completes(db_session):
     assert RUN_ORDER == ['fake_full', 'fake_second']
 
     first_ops = operations[manager_jobs[0].job_id]
-    assert [(o.stage, o.status, o.record_count, o.error_message, o.datasource_id) for o in first_ops] == [
-        ('extract', 'Completed', 3, None, 1),
-        ('bronze_load', 'Completed', 3, None, 1),
-        ('silver_transform', 'Completed', 2, 'bad_rows=0', 1),
+    assert [(o.stage, o.status, o.record_count, o.error_message) for o in first_ops] == [
+        ('extract', 'Completed', 3, None),
+        ('bronze_load', 'Completed', 3, None),
+        ('silver_transform', 'Completed', 2, 'bad_rows=0'),
     ]
     # Silver gets the bronze_load operation's ID (lineage).
     assert SILVER_OP_IDS[0] == str(first_ops[1].op_id)
@@ -139,15 +145,15 @@ def test_manager_runs_jobs_in_order_and_completes(db_session):
 def test_failed_job_skips_the_rest_of_its_manager_only(db_session):
     """
     A failed job stops its manager (later jobs Skipped, manager Failed);
-    another manager in the same event still runs; the event ends Failed
-    naming only the failed manager.
+    another manager in the same event still runs; the event's derived
+    status is Failed.
     """
     messages = []
     with patch('chalicelib.orchestration.enqueue.send_to_queue', side_effect=messages.append):
         event_id = _dispatch(
             [('load_fake_broken', list(FAKE_MANAGERS['load_fake_broken'])),
              ('load_fake_ok', list(FAKE_MANAGERS['load_fake_ok']))],
-            source='manual',
+            source='manual', event_name='test_two_managers',
         )
     consume_for_test(messages)
 
@@ -164,25 +170,25 @@ def test_failed_job_skips_the_rest_of_its_manager_only(db_session):
     assert [o.stage for o in operations[broken_jobs[1].job_id]] == []
     assert [(o.stage, o.status) for o in operations[broken_jobs[0].job_id]] == [('extract', 'Failed')]
     assert RUN_ORDER == ['fake_failing', 'fake_full', 'fake_second']  # second manager ran
-    assert event.status == 'Failed'
-    assert event.error_message == 'failed managers: load_fake_broken'
+    assert _status(managers) == 'Failed'
 
 
-def test_event_closes_only_after_its_last_manager(db_session):
+def test_event_status_is_running_until_its_last_manager_ends(db_session):
     messages = []
     with patch('chalicelib.orchestration.enqueue.send_to_queue', side_effect=messages.append):
         event_id = _dispatch(
-            [('load_fake_ok', ['fake_full']), ('load_fake_ok', ['fake_second'])], source='manual',
+            [('load_fake_ok', ['fake_full']), ('load_fake_ok', ['fake_second'])],
+            source='manual', event_name='test_two_managers',
         )
 
     consume_for_test(messages[:1])
-    event, managers, _, _ = _rows(db_session, event_id)
-    assert event.status == 'Running' and event.end_time is None
+    _, managers, _, _ = _rows(db_session, event_id)
     assert [m.status for m in managers] == ['Completed', 'Queued']
+    assert _status(managers) == 'Running'
 
     consume_for_test(messages[1:])
-    event, _, _, _ = _rows(db_session, event_id)
-    assert event.status == 'Completed' and event.end_time is not None
+    _, managers, _, _ = _rows(db_session, event_id)
+    assert _status(managers) == 'Completed'
 
 
 def test_duplicate_eventbridge_trigger_dispatches_nothing(db_session):
@@ -195,7 +201,7 @@ def test_duplicate_eventbridge_trigger_dispatches_nothing(db_session):
     assert len(first_messages) == 1
     assert (second_id, second_messages) == (None, [])
     event, managers, _, _ = _rows(db_session, eventbridge_id)
-    assert (event.source, event.schedule_name) == ('scheduled', 'fake_daily')
+    assert (event.source, event.event_name) == ('scheduled', 'fake_daily')
     assert len(managers) == 1
 
 
@@ -212,7 +218,6 @@ def test_once_daily_dispatches_each_manager_with_its_jobs(db_session):
     # Not consumed: close the rows so they don't linger as Queued.
     for manager in managers:
         run_logger.finish_manager(str(manager.manager_id), success=False, error_message='test: not consumed')
-    run_logger.finish_event_if_done(event_id)
 
 
 def test_redelivered_finished_manager_is_skipped(db_session):
@@ -234,9 +239,9 @@ def test_redelivered_running_manager_is_marked_interrupted_not_rerun(db_session)
     event_id, messages = dispatch_for_test('manager', 'load_fake_ok')
     manager_id = messages[0]['manager_id']
     # Simulate a Lambda that died inside the first job's extract.
-    assert run_logger.claim_manager(manager_id) == ('claimed', event_id)
+    assert run_logger.claim_manager(manager_id) == 'claimed'
     job_id = run_logger.create_job(manager_id, 'fake_full', 0, datasource_id=1)
-    run_logger.create_operation(job_id, 'extract', 'Extracting raw records', datasource_id=1)
+    run_logger.create_operation(job_id, 'extract', 'Extracting raw records')
 
     consume_for_test(messages)
 
@@ -246,7 +251,7 @@ def test_redelivered_running_manager_is_marked_interrupted_not_rerun(db_session)
     assert [(j.job_name, j.status) for j in jobs[managers[0].manager_id]] == [('fake_full', 'Failed')]
     assert [(o.stage, o.status) for o in operations[jobs[managers[0].manager_id][0].job_id]] == [('extract', 'Failed')]
     assert RUN_ORDER == []
-    assert event.status == 'Failed'
+    assert _status(managers) == 'Failed'
 
 
 def test_unknown_manager_message_is_dropped(db_session):
@@ -264,7 +269,7 @@ def test_missing_required_param_fails_the_job_before_any_operation(db_session):
     assert job.status == 'Failed'
     assert "Missing required param(s) for job 'fake_needs_names': market_hash_names" in job.error_message
     assert operations[job.job_id] == []
-    assert event.status == 'Failed'
+    assert _status(managers) == 'Failed'
 
 
 def test_manual_job_params_are_passed_and_logged(db_session):
@@ -275,7 +280,7 @@ def test_manual_job_params_are_passed_and_logged(db_session):
     event, managers, jobs, _ = _rows(db_session, event_id)
     job = jobs[managers[0].manager_id][0]
     assert (job.status, job.params) == ('Completed', {'market_hash_names': ['A']})
-    assert event.status == 'Completed'
+    assert _status(managers) == 'Completed'
 
 
 def test_unknown_job_in_message_fails_the_manager(db_session):
@@ -290,15 +295,17 @@ def test_unknown_job_in_message_fails_the_manager(db_session):
     assert managers[0].status == 'Failed'
 
 
-def test_failed_send_marks_the_event_and_managers_failed(db_session):
+def test_failed_send_marks_the_managers_failed(db_session):
+    """The event row stays (it records what fired); the failure is on its managers."""
+    event_ids = []
     with patch('chalicelib.orchestration.enqueue.send_to_queue', side_effect=RuntimeError('SQS down')), \
+            patch('chalicelib.orchestration.run_logger.create_event',
+                  side_effect=lambda **kw: event_ids.append(_real_create_event(**kw)) or event_ids[-1]), \
             pytest.raises(RuntimeError, match='SQS down'):
         dispatch_manager('load_fake_ok')
 
-    db_session.expire_all()
-    event = db_session.query(EventLogDetails).filter(
-        EventLogDetails.status == 'Failed', EventLogDetails.error_message.like('%SQS down%')
-    ).order_by(EventLogDetails.id.desc()).first()
-    assert event is not None
-    managers = db_session.query(ManagerLogDetails).filter(ManagerLogDetails.event_id == event.event_id).all()
+    event, managers, _, _ = _rows(db_session, event_ids[0])
+    assert event.event_name == 'load_fake_ok'
     assert [m.status for m in managers] == ['Failed']
+    assert 'dispatch failed: SQS down' in managers[0].error_message
+    assert _status(managers) == 'Failed'

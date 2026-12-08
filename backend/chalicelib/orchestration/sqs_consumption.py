@@ -3,9 +3,8 @@ Consumer side of the queue: the ``sqs-consumer`` Lambda's logic.
 
 Each SQS message is one manager run (see chalicelib.orchestration.enqueue
 for the format). The consumer claims the manager row, runs its jobs in
-order, finishes the manager, and closes the event once its last manager
-is done. The Lambda has reserved concurrency 1, so managers never run in
-parallel.
+order, and finishes the manager. The Lambda has reserved concurrency 1,
+so managers never run in parallel.
 
 Failures are recorded, never re-raised to SQS: the queue has no automatic
 retry or dead-letter queue, and re-delivery would re-run a partially
@@ -36,7 +35,7 @@ def consume_manager_message(message: dict) -> dict | None:
     """
     manager_id = message.get('manager_id')
     manager_name = message.get('manager_name')
-    outcome, event_id = run_logger.claim_manager(manager_id)
+    outcome = run_logger.claim_manager(manager_id)
 
     if outcome == 'missing':
         logger.error(f"Dropping message for unknown manager {manager_id} ({manager_name})")
@@ -46,11 +45,10 @@ def consume_manager_message(message: dict) -> dict | None:
         return None
     if outcome == 'interrupted':
         logger.error(f"Manager {manager_id} ({manager_name}) was interrupted on a previous delivery; marked Failed")
-        run_logger.finish_event_if_done(event_id)
         return None
 
     started_at = time.monotonic()
-    logger.info(f"Running manager {manager_name} (manager {manager_id}, event {event_id})")
+    logger.info(f"Running manager {manager_name} (manager {manager_id}, event {message.get('event_id')})")
     try:
         result = run_manager(manager_id, manager_name, message.get('jobs') or [], message.get('params') or {})
     except Exception as e:
@@ -62,6 +60,5 @@ def consume_manager_message(message: dict) -> dict | None:
         except RuntimeError as finish_error:
             logger.error(f"Could not mark manager {manager_id} as Failed: {finish_error}")
         result = {'status': 'Failed', 'manager': manager_name, 'jobs': {}}
-    run_logger.finish_event_if_done(event_id)
     logger.info(f"Manager {manager_id} ({manager_name}) finished in {time.monotonic() - started_at:.2f}s")
     return result

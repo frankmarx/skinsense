@@ -9,9 +9,9 @@ Lifecycle logging for the four run levels (see docs/pipeline.md):
 Every function opens its own short session and commits, so each row
 change is visible immediately and survives a failure later in the run.
 
-Statuses: events and managers go ``Queued`` -> ``Running`` ->
-``Completed``/``Failed`` (events start ``Running``: they are dispatching
-from the moment they exist). Jobs and operations go ``Running`` ->
+Statuses: events have none (they only record what fired; see
+``event_status``). Managers go ``Queued`` -> ``Running`` ->
+``Completed``/``Failed``. Jobs and operations go ``Running`` ->
 ``Completed``/``Failed``; a job that never ran because an earlier job in
 its manager failed is ``Skipped``.
 """
@@ -61,14 +61,15 @@ def _now() -> datetime.datetime:
 # Events
 # --------------------------------------------------------------------------
 
-def create_event(source: str, schedule_name: str | None = None, event_id: str | None = None) -> str | None:
+def create_event(source: str, event_name: str, event_id: str | None = None) -> str | None:
     """
-    Inserts an event row with status 'Running'.
+    Inserts an event row. Events have no status: an event's outcome is its
+    managers' (``event_status`` derives one for display).
 
     Args:
         source: 'scheduled' or 'manual'.
-        schedule_name: The SCHEDULES key that fired the event (None for
-            manual runs).
+        event_name: What fired: the SCHEDULES key for a schedule; for a
+            manual run, the schedule, manager or ``manual_<job>`` run.
         event_id: The EventBridge event ID for scheduled events; generated
             when None.
 
@@ -80,10 +81,9 @@ def create_event(source: str, schedule_name: str | None = None, event_id: str | 
     with SessionLocal() as db:
         db.add(EventLogDetails(
             event_id=event_id,
-            schedule_name=schedule_name,
+            event_name=event_name,
             source=source,
-            status='Running',
-            start_time=_now(),
+            event_time=_now(),
         ))
         try:
             db.commit()
@@ -93,50 +93,16 @@ def create_event(source: str, schedule_name: str | None = None, event_id: str | 
     return event_id
 
 
-def fail_event(event_id: str, error_message: BaseException | str) -> None:
-    """Marks an event Failed immediately (e.g. its dispatch failed)."""
-    with SessionLocal() as db:
-        event = db.query(EventLogDetails).filter(EventLogDetails.event_id == event_id).first()
-        if event is None or event.end_time is not None:
-            return
-        event.status = 'Failed'
-        event.end_time = _now()
-        event.error_message = format_error_message(error_message)
-        db.commit()
-
-
-def finish_event_if_done(event_id: str) -> str | None:
+def event_status(manager_statuses: list[str]) -> str:
     """
-    Finishes the event once none of its managers is still Queued or
-    Running: 'Completed', or 'Failed' listing the managers that failed.
-
-    The event row is locked (``SELECT ... FOR UPDATE``) while checking, so
-    two managers finishing at once cannot both close it.
-
-    Returns:
-        str | None: The event's final status when this call finished it,
-        else None (still running, already finished, or not found).
+    An event's status, derived from its managers' statuses: 'Running' while
+    any is Queued or Running, else 'Failed' if any failed, else 'Completed'.
     """
-    with SessionLocal() as db:
-        event = db.query(EventLogDetails).filter(
-            EventLogDetails.event_id == event_id
-        ).with_for_update().first()
-        if event is None or event.end_time is not None:
-            return None
-        managers = db.query(ManagerLogDetails).filter(
-            ManagerLogDetails.event_id == event_id
-        ).order_by(ManagerLogDetails.position).all()
-        if any(m.end_time is None for m in managers):
-            db.commit()
-            return None
-        failed = [m.manager_name for m in managers if m.status == 'Failed']
-        event.status = 'Failed' if failed else 'Completed'
-        event.error_message = (
-            format_error_message(f"failed managers: {', '.join(failed)}") if failed else None
-        )
-        event.end_time = _now()
-        db.commit()
-        return event.status
+    if any(status in ('Queued', 'Running') for status in manager_statuses):
+        return 'Running'
+    if any(status == 'Failed' for status in manager_statuses):
+        return 'Failed'
+    return 'Completed'
 
 
 # --------------------------------------------------------------------------
@@ -159,37 +125,36 @@ def create_manager(event_id: str, manager_name: str, position: int) -> str:
     return manager_id
 
 
-def claim_manager(manager_id: str) -> tuple[str, str | None]:
+def claim_manager(manager_id: str) -> str:
     """
     Moves a Queued manager to Running, just before the consumer runs it.
 
     Returns:
-        tuple[str, str | None]: (outcome, event_id), where outcome is:
+        str: The outcome:
 
         - 'claimed': it was Queued and is now Running; run it.
         - 'finished': it already ended (an SQS redelivery); skip it.
         - 'interrupted': it was already Running, so an earlier delivery's
           Lambda ended mid-run (timeout or crash). It is marked Failed
           with its unfinished jobs and operations, and must not be re-run.
-        - 'missing': no such manager row (event_id is None).
+        - 'missing': no such manager row.
     """
     with SessionLocal() as db:
         manager = db.query(ManagerLogDetails).filter(
             ManagerLogDetails.manager_id == manager_id
         ).with_for_update().first()
         if manager is None:
-            return 'missing', None
-        event_id = str(manager.event_id)
+            return 'missing'
         if manager.end_time is not None:
-            return 'finished', event_id
+            return 'finished'
         if manager.status == 'Running':
             _interrupt_manager(db, manager)
             db.commit()
-            return 'interrupted', event_id
+            return 'interrupted'
         manager.status = 'Running'
         manager.start_time = _now()
         db.commit()
-        return 'claimed', event_id
+        return 'claimed'
 
 
 def _interrupt_manager(db, manager: ManagerLogDetails) -> None:
@@ -310,7 +275,7 @@ class OperationHandle:
         self.error_message: str | None = None
 
 
-def create_operation(job_id: str, stage: str, action: str, datasource_id: int | None = None) -> str:
+def create_operation(job_id: str, stage: str, action: str) -> str:
     """
     Inserts an operation row with status 'Running'. Returns its op ID.
 
@@ -334,7 +299,6 @@ def create_operation(job_id: str, stage: str, action: str, datasource_id: int | 
             job_id=job_id,
             stage=stage,
             action=action,
-            datasource_id=datasource_id,
             status='Running',
             start_time=_now(),
         ))
@@ -360,7 +324,7 @@ def finish_operation(op_id: str, success: bool, record_count: int | None = None,
 
 
 @contextmanager
-def operation(job_id: str, stage: str, action: str | None = None, datasource_id: int | None = None):
+def operation(job_id: str, stage: str, action: str | None = None):
     """
     Runs a block of work as one operation of a job.
 
@@ -372,7 +336,7 @@ def operation(job_id: str, stage: str, action: str | None = None, datasource_id:
         OperationHandle: exposes ``op_id`` and settable ``record_count``
         and ``error_message``.
     """
-    op_id = create_operation(job_id, stage, action or stage, datasource_id)
+    op_id = create_operation(job_id, stage, action or stage)
     handle = OperationHandle(op_id)
     try:
         yield handle

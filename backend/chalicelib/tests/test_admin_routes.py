@@ -95,8 +95,9 @@ def test_logs_nest_managers_jobs_and_operations(db_session):
 
     body = get_logs_handler(_app()).body
     event = next(e for e in body['events'] if e['event_id'] == response.body['event_id'])
-    assert event['status'] == 'Completed'
-    assert event['source'] == 'manual'
+    assert event['status'] == 'Completed'  # derived from its manager
+    assert event['end_time'] is not None
+    assert (event['source'], event['event_name']) == ('manual', 'manual_csfloat_test_connection')
     [manager] = event['managers']
     assert manager['manager_name'] == 'manual_csfloat_test_connection'
     [job] = manager['jobs']

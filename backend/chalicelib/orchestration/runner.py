@@ -169,7 +169,7 @@ def run_job(job_id: str, job_name: str, definition: JobDefinition, **params) -> 
 
     def stage(name):
         return run_logger.operation(
-            job_id, stage=name, action=STAGE_ACTIONS[name], datasource_id=definition.datasource_id
+            job_id, stage=name, action=STAGE_ACTIONS[name]
         )
 
     with stage('extract') as extract_op:

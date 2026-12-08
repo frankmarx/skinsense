@@ -108,7 +108,7 @@ API endpoints we do not pull yet — candidates for new feeds. Suggested feed na
 Find the bronze object behind a silver row:
 
 ```sql
-SELECT d.listing_id, o.op_id, j.job_name, o.datasource_id, o.record_count, o.end_time
+SELECT d.listing_id, o.op_id, j.job_name, j.datasource_id, o.record_count, o.end_time
 FROM skinsense.item_listing_detail d
 JOIN skinsense.operation_log_details o ON o.op_id = d.ins_op_id
 JOIN skinsense.job_log_details j ON j.job_id = o.job_id

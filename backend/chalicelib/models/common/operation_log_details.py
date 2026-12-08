@@ -4,13 +4,12 @@ from sqlalchemy.sql import func
 
 from chalicelib.db import Base
 
-
 class OperationLogDetails(Base):
     """
     One row per operation: one stage of a job ('extract', 'bronze_load',
     'silver_transform'). The bronze_load operation's ``op_id`` keys its
     bronze objects and is the lineage stamped on silver rows
-    (``ins_op_id``/``upd_op_id``).
+    (``ins_op_id``/``upd_op_id``). Its datasource and params are its job's.
     """
     __tablename__ = 'operation_log_details'
 
@@ -23,8 +22,6 @@ class OperationLogDetails(Base):
     stage = Column(String, nullable=False)
     # Free-text description of the work (e.g. 'Loading raw records to bronze').
     action = Column(String, nullable=False)
-    # Datasource the operation ran for, inherited from its job.
-    datasource_id = Column(Integer, nullable=True)
     # 'Running' | 'Completed' | 'Failed'.
     status = Column(String, nullable=False)
     # Records processed: extracted, written to bronze, or silver rows

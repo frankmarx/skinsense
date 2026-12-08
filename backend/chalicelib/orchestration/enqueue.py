@@ -73,14 +73,14 @@ def dispatch_schedule(schedule_name: str, eventbridge_id: str | None = None,
     if schedule_name not in SCHEDULES:
         raise KeyError(f"Unknown schedule: {schedule_name}")
     managers = [(name, list(MANAGERS[name])) for name in SCHEDULES[schedule_name].managers]
-    return _dispatch(managers, source=source, schedule_name=schedule_name, event_id=eventbridge_id)
+    return _dispatch(managers, source=source, event_name=schedule_name, event_id=eventbridge_id)
 
 
 def dispatch_manager(manager_name: str) -> str:
     """Dispatches one manager now, as a manual event. Returns the event ID."""
     if manager_name not in MANAGERS:
         raise KeyError(f"Unknown manager: {manager_name}")
-    return _dispatch([(manager_name, list(MANAGERS[manager_name]))], source='manual')
+    return _dispatch([(manager_name, list(MANAGERS[manager_name]))], source='manual', event_name=manager_name)
 
 
 def dispatch_job(job_name: str, params: dict | None = None) -> str:
@@ -90,20 +90,22 @@ def dispatch_job(job_name: str, params: dict | None = None) -> str:
     """
     if job_name not in JOB_DEFINITIONS:
         raise KeyError(f"Unknown job: {job_name}")
-    return _dispatch([(f'{MANUAL_MANAGER_PREFIX}{job_name}', [job_name])], source='manual', params=params)
+    manager_name = f'{MANUAL_MANAGER_PREFIX}{job_name}'
+    return _dispatch([(manager_name, [job_name])], source='manual', event_name=manager_name, params=params)
 
 
-def _dispatch(managers: list[tuple[str, list[str]]], source: str, schedule_name: str | None = None,
+def _dispatch(managers: list[tuple[str, list[str]]], source: str, event_name: str,
               event_id: str | None = None, params: dict | None = None) -> str | None:
     """
-    Creates the event and every manager row (Queued) before sending any
-    message, so the event cannot be closed while managers are still being
-    queued. A send failure marks the event Failed and re-raises.
+    Creates the event and every manager row (Queued), then sends one
+    message per manager. A send failure marks every manager not yet run
+    Failed (that is where the failure is recorded) and re-raises.
     """
-    event_id = run_logger.create_event(source=source, schedule_name=schedule_name, event_id=event_id)
-    if event_id is None:
-        logger.warning(f"Duplicate trigger for schedule '{schedule_name}'; nothing dispatched")
+    created_id = run_logger.create_event(source=source, event_name=event_name, event_id=event_id)
+    if created_id is None:
+        logger.warning(f"Duplicate trigger for '{event_name}' (event {event_id}); nothing dispatched")
         return None
+    event_id = created_id
     queued = [
         (run_logger.create_manager(event_id, manager_name, position), manager_name, jobs)
         for position, (manager_name, jobs) in enumerate(managers)
@@ -123,7 +125,6 @@ def _dispatch(managers: list[tuple[str, list[str]]], source: str, schedule_name:
                 run_logger.finish_manager(manager_id, success=False, error_message=f"dispatch failed: {e}")
             except RuntimeError:
                 pass  # already sent and finished by the consumer
-        run_logger.fail_event(event_id, f"dispatch failed: {run_logger.format_error_message(e)}")
         raise
     logger.info(f"Dispatched event {event_id} ({source}): {[name for _, name, _ in queued]}")
     return event_id

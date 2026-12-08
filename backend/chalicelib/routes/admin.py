@@ -7,6 +7,7 @@ from chalicelib.models import (
     ManagerLogDetails,
     OperationLogDetails,
 )
+from chalicelib.orchestration import run_logger
 from chalicelib.orchestration.definitions import JOB_DEFINITIONS, MANAGERS, SCHEDULES
 from chalicelib.orchestration.enqueue import dispatch_job, dispatch_manager, dispatch_schedule
 from chalicelib.routes.access import require_admin_group
@@ -186,11 +187,13 @@ def get_logs_handler(app):
     """
     Returns the newest events (up to LOG_EVENT_LIMIT), each with its
     managers, each manager with its jobs, each job with its operations,
-    in run order.
+    in run order. Events store no status: each event's ``status`` is
+    derived from its managers (``run_logger.event_status``), and its
+    ``end_time`` is its last manager's once none is still running.
     """
     with SessionLocal() as db:
         events = db.query(EventLogDetails).order_by(
-            EventLogDetails.start_time.desc(), EventLogDetails.id.desc()
+            EventLogDetails.event_time.desc(), EventLogDetails.id.desc()
         ).limit(LOG_EVENT_LIMIT).all()
         event_ids = [event.event_id for event in events]
         managers = db.query(ManagerLogDetails).filter(
@@ -241,16 +244,20 @@ def get_logs_handler(app):
                 "end_time": _iso(manager.end_time),
                 "jobs": jobs_by_manager.get(manager.manager_id, []),
             })
-        log_data = [{
-            "event_id": str(event.event_id),
-            "schedule_name": event.schedule_name,
-            "source": event.source,
-            "status": event.status,
-            "error_message": event.error_message,
-            "start_time": _iso(event.start_time),
-            "end_time": _iso(event.end_time),
-            "managers": managers_by_event.get(event.event_id, []),
-        } for event in events]
+        log_data = []
+        for event in events:
+            event_managers = managers_by_event.get(event.event_id, [])
+            status = run_logger.event_status([m["status"] for m in event_managers])
+            end_times = [m["end_time"] for m in event_managers if m["end_time"]]
+            log_data.append({
+                "event_id": str(event.event_id),
+                "event_name": event.event_name,
+                "source": event.source,
+                "event_time": _iso(event.event_time),
+                "status": status,
+                "end_time": max(end_times) if status != 'Running' and end_times else None,
+                "managers": event_managers,
+            })
 
         return Response(
             body={"events": log_data},

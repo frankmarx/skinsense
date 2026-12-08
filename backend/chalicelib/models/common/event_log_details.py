@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, Index, Integer, String, Text
+from sqlalchemy import Column, DateTime, Index, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
@@ -8,7 +8,9 @@ from chalicelib.db import Base
 class EventLogDetails(Base):
     """
     One row per event: an EventBridge schedule trigger, or one manual run
-    from the admin panel. An event dispatches one or more managers.
+    from the admin panel. An event only records what fired; it has no
+    status of its own. Its outcome is its managers' (``/logs`` derives an
+    event status from them).
     """
     __tablename__ = 'event_log_details'
 
@@ -16,18 +18,15 @@ class EventLogDetails(Base):
     # The EventBridge event ID for scheduled events (unique, so a duplicate
     # delivery of the same trigger is detected); generated for manual runs.
     event_id = Column(UUID(as_uuid=True), nullable=False, unique=True)
-    # SCHEDULES key that fired the event; NULL for manual runs.
-    schedule_name = Column(String, nullable=True)
+    # What fired: the SCHEDULES key ('once_daily') for a schedule; for a
+    # manual run, what was run ('once_daily', 'load_skinport' or
+    # 'manual_<job>').
+    event_name = Column(String, nullable=False)
     # 'scheduled' | 'manual'.
     source = Column(String, nullable=False)
-    # 'Queued' | 'Running' | 'Completed' | 'Failed'.
-    status = Column(String, nullable=False)
-    # Why the event failed (e.g. which managers failed), truncated to 2000 chars.
-    error_message = Column(Text, nullable=True)
-    start_time = Column(DateTime, server_default=func.now())
-    end_time = Column(DateTime, nullable=True)
+    event_time = Column(DateTime, nullable=False, server_default=func.now())
 
     __table_args__ = (
-        Index('idx_event_log_start_time', 'start_time'),
+        Index('idx_event_log_event_time', 'event_time'),
         {'schema': 'skinsense'}
     )

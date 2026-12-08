@@ -3,7 +3,9 @@
 Replaces the event/job log tables with four levels (see
 docs/pipeline.md):
 
-- event_log_details: one row per EventBridge trigger or manual run.
+- event_log_details: one row per EventBridge trigger or manual run (no
+  status: an event's outcome is its managers').
+
 - manager_log_details: one row per manager run (one SQS message).
 - job_log_details: one row per ETL run inside a manager (new meaning).
 - operation_log_details: one row per ETL stage (what job_log_details
@@ -52,17 +54,14 @@ def upgrade() -> None:
         'event_log_details',
         sa.Column('id', sa.Integer(), autoincrement=True, nullable=False),
         sa.Column('event_id', postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column('schedule_name', sa.String(), nullable=True),
+        sa.Column('event_name', sa.String(), nullable=False),
         sa.Column('source', sa.String(), nullable=False),
-        sa.Column('status', sa.String(), nullable=False),
-        sa.Column('error_message', sa.Text(), nullable=True),
-        sa.Column('start_time', sa.DateTime(), server_default=sa.text('now()'), nullable=True),
-        sa.Column('end_time', sa.DateTime(), nullable=True),
+        sa.Column('event_time', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
         sa.PrimaryKeyConstraint('id'),
         sa.UniqueConstraint('event_id'),
         schema=SCHEMA,
     )
-    op.create_index('idx_event_log_start_time', 'event_log_details', ['start_time'], schema=SCHEMA)
+    op.create_index('idx_event_log_event_time', 'event_log_details', ['event_time'], schema=SCHEMA)
 
     op.create_table(
         'manager_log_details',
@@ -109,7 +108,6 @@ def upgrade() -> None:
         sa.Column('job_id', postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column('stage', sa.String(), nullable=False),
         sa.Column('action', sa.String(), nullable=False),
-        sa.Column('datasource_id', sa.Integer(), nullable=True),
         sa.Column('status', sa.String(), nullable=False),
         sa.Column('record_count', sa.Integer(), nullable=True),
         sa.Column('error_message', sa.Text(), nullable=True),

@@ -49,10 +49,12 @@ All names are lowercase snake_case. IDs are `event_id`, `manager_id`,
    `chalice deploy` creates the rules.
 2. The scheduler creates the **event** row with the EventBridge event ID as
    `event_id` (unique: a duplicate delivery of the same trigger is detected
-   and dispatches nothing), `schedule_name`, `source = 'scheduled'`,
-   status `Running`.
-3. It creates every **manager** row (`Queued`, with its `position`) before
-   sending one SQS message per manager:
+   and dispatches nothing), `event_name` (the schedule), `source =
+   'scheduled'` and `event_time`. The event row only records what fired;
+   it has no status of its own.
+3. It creates every **manager** row (`Queued`, with its `position`), then
+   sends one SQS message per manager. If a send fails, every manager not
+   yet run is marked `Failed` with `dispatch failed: ...`:
 
    ```json
    {"event_id": "...", "manager_id": "...", "manager_name": "load_skinport",
@@ -80,9 +82,7 @@ All names are lowercase snake_case. IDs are `event_id`, `manager_id`,
 3. **A failed job stops its manager.** The remaining jobs get `Skipped` rows
    (`error_message = 'skipped: <job> failed'`), and the manager ends `Failed`
    with `job <name> failed: <error>`.
-4. Finishes the manager, then closes the event once none of its managers is
-   still `Queued` or `Running` (the event row is locked while checking):
-   `Completed`, or `Failed` with `failed managers: <names>`.
+4. Finishes the manager (`Completed` or `Failed`).
 
 Failures are recorded, never re-raised to SQS (the queue has no automatic
 retry or dead-letter queue). Re-runs are manual.
@@ -97,7 +97,9 @@ one of:
 - a **job**: `{"job": "csfloat_item_listing_details", "params": {...}}` —
   wrapped in a one-job manager named `manual_<job>`. Only a job takes params.
 
-Manual events have `source = 'manual'` and a generated `event_id`.
+Manual events have `source = 'manual'`, a generated `event_id`, and as
+`event_name` whatever was run (`once_daily`, `load_skinport`,
+`manual_<job>`).
 
 ## Operations (stages)
 
@@ -137,13 +139,22 @@ through `operation_log_details` → `job_log_details` →
 
 ## Statuses
 
+Managers, jobs and operations each store a status:
+
 | status | used by | meaning |
 |---|---|---|
 | `Queued` | manager | dispatched, waiting in SQS |
-| `Running` | all | in progress (an event is `Running` from dispatch until its last manager ends) |
+| `Running` | all | in progress |
 | `Completed` | all | finished without error |
-| `Failed` | all | raised (or was interrupted); `error_message` stamped |
+| `Failed` | all | raised (or was interrupted, or its dispatch failed); `error_message` stamped |
 | `Skipped` | job | never ran because an earlier job in its manager failed |
+
+Events store none. `GET /logs` derives one from the event's managers
+(`run_logger.event_status`): `Running` while any is `Queued` or `Running`,
+else `Failed` if any failed, else `Completed`.
+
+Datasource and params are recorded on the job only (`job_log_details`);
+its operations share them.
 
 ## Datasource isolation
 

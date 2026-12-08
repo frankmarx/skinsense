@@ -4,11 +4,11 @@ from sqlalchemy.sql import func
 
 from chalicelib.db import Base
 
-
 class JobLogDetails(Base):
     """
     One row per job: one ETL run inside a manager, in the manager's order.
-    A job's stages are logged as operations.
+    A job's stages are logged as operations. Params and datasource live
+    here only: every operation of a job shares them.
     """
     __tablename__ = 'job_log_details'
 
@@ -19,7 +19,8 @@ class JobLogDetails(Base):
     )
     # JOB_DEFINITIONS key, e.g. 'skinport_item_master'.
     job_name = Column(String, nullable=False)
-    # Datasource the job ran for (Integer ID).
+    # Datasource the job ran for (Integer ID); NULL for a job that isn't
+    # tied to one datasource.
     datasource_id = Column(Integer, nullable=True)
     # Position in the manager's job list (0-based).
     position = Column(Integer, nullable=False)
