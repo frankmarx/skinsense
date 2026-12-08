@@ -99,7 +99,7 @@ def _find_rows_by_name(db, names, columns) -> list:
     return rows
 
 
-def _new_item_row(full_name: str, attributes: dict, job_id) -> dict:
+def _new_item_row(full_name: str, attributes: dict, op_id) -> dict:
     return {
         'item_id': uuid.uuid4(),
         'full_name': full_name,
@@ -109,21 +109,21 @@ def _new_item_row(full_name: str, attributes: dict, job_id) -> dict:
         'wear': attributes.get('wear'),
         'stat_track': attributes.get('stat_track'),
         'souvenir': bool(attributes.get('souvenir', False)),
-        'ins_job_id': job_id,
-        'upd_job_id': job_id,
+        'ins_op_id': op_id,
+        'upd_op_id': op_id,
     }
 
 
 def get_or_create_item(db, full_name: str, item_type: str = None, wear: str = None,
                         stat_track: bool = None, souvenir: bool = False,
-                        job_id: uuid.UUID = None):
+                        op_id: uuid.UUID = None):
     """
     Generic helper to retrieve an existing ItemMaster record or create a new one.
     Used for single-item operations. Returns the ORM record; its item_id is
     a uuid.UUID object. base_item and finish are parsed from the name.
 
-    When creating a row, the lineage columns ins_job_id/upd_job_id are
-    stamped with ``job_id`` (the loading job's UUID); when ``job_id`` is
+    When creating a row, the lineage columns ins_op_id/upd_op_id are
+    stamped with ``op_id`` (the loading operation's UUID); when ``op_id`` is
     omitted, fresh UUIDs are generated so the insert satisfies the NOT NULL
     lineage columns.
     """
@@ -138,7 +138,7 @@ def get_or_create_item(db, full_name: str, item_type: str = None, wear: str = No
         item = find()
 
     if not item:
-        lineage_id = job_id if job_id is not None else uuid.uuid4()
+        lineage_id = op_id if op_id is not None else uuid.uuid4()
         parsed = item_attributes_from_name(full_name)
         item = ItemMaster(
             item_id=uuid.uuid4(),
@@ -149,8 +149,8 @@ def get_or_create_item(db, full_name: str, item_type: str = None, wear: str = No
             wear=wear,
             stat_track=stat_track,
             souvenir=souvenir,
-            ins_job_id=lineage_id,
-            upd_job_id=lineage_id,
+            ins_op_id=lineage_id,
+            upd_op_id=lineage_id,
         )
         db.add(item)
         db.flush()
@@ -158,7 +158,7 @@ def get_or_create_item(db, full_name: str, item_type: str = None, wear: str = No
     return item
 
 
-def bulk_get_or_create_items(db, items_data: list[dict], job_id=None):
+def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
     """
     Resolves a batch of names to item_ids, inserting the missing ones.
     Existing rows are never modified (the item master ETLs do that).
@@ -167,8 +167,8 @@ def bulk_get_or_create_items(db, items_data: list[dict], job_id=None):
         columns to set on insert (typically ``item_attributes_from_name``,
         optionally 'item_type'). Entries are deduplicated by full_name, so
         callers may pass one entry per listing.
-    :param job_id: Optional job UUID. When provided, newly created ItemMaster
-        rows get it stamped into their NOT NULL ins_job_id/upd_job_id lineage
+    :param op_id: Optional operation UUID. When provided, newly created ItemMaster
+        rows get it stamped into their NOT NULL ins_op_id/upd_op_id lineage
         columns; call sites that don't pass it will fail on insert against
         the migrated schema.
     :return: A dictionary mapping {full_name: item_id} where every item_id is
@@ -192,7 +192,7 @@ def bulk_get_or_create_items(db, items_data: list[dict], job_id=None):
         lock_item_master(db)
         item_map = existing_map()
         new_records = [
-            _new_item_row(name, item, job_id)
+            _new_item_row(name, item, op_id)
             for name, item in unique_items.items()
             if name not in item_map
         ]
@@ -205,7 +205,7 @@ def bulk_get_or_create_items(db, items_data: list[dict], job_id=None):
     return item_map
 
 
-def sync_item_master(db, items: dict[str, str | None], job_id, update_item_type: bool) -> dict:
+def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: bool) -> dict:
     """
     Loads a source's item list into item_master: finds each name's item_id
     by full_name, updates the matched rows whose values changed, and inserts
@@ -213,7 +213,7 @@ def sync_item_master(db, items: dict[str, str | None], job_id, update_item_type:
 
     Columns written: item_type (the category given per name) and the
     columns parsed from the name (``NAME_COLUMNS``). track_listings is never
-    touched. Updated rows get ``upd_job_id = job_id``; inserted rows get
+    touched. Updated rows get ``upd_op_id = op_id``; inserted rows get
     both lineage columns set to it; unchanged rows are left as they are.
 
     item_type rules:
@@ -227,7 +227,7 @@ def sync_item_master(db, items: dict[str, str | None], job_id, update_item_type:
     Args:
         db: SQLAlchemy session (inside the ETL's transaction).
         items: {market_hash_name: item_type or None}, one entry per name.
-        job_id: The loading job's UUID (lineage).
+        op_id: The loading operation's UUID (lineage).
         update_item_type: Whether this source may overwrite item_type.
 
     Returns:
@@ -260,19 +260,19 @@ def sync_item_master(db, items: dict[str, str | None], job_id, update_item_type:
                 desired[column] != getattr(row, column) for column in NAME_COLUMNS
             )
             if changed:
-                updates.append({'b_item_id': row.item_id, 'item_type': new_type, **desired, 'upd_job_id': job_id})
+                updates.append({'b_item_id': row.item_id, 'item_type': new_type, **desired, 'upd_op_id': op_id})
 
     if updates:
         stmt = (
             update(ItemMaster.__table__)
             .where(ItemMaster.__table__.c.item_id == bindparam('b_item_id'))
-            .values({column: bindparam(column) for column in ['item_type', *NAME_COLUMNS, 'upd_job_id']})
+            .values({column: bindparam(column) for column in ['item_type', *NAME_COLUMNS, 'upd_op_id']})
         )
         for batch in _batches(updates, WRITE_BATCH_SIZE):
             db.execute(stmt, batch)
 
     new_records = [
-        _new_item_row(name, {'item_type': item_type, **item_attributes_from_name(name)}, job_id)
+        _new_item_row(name, {'item_type': item_type, **item_attributes_from_name(name)}, op_id)
         for name, item_type in items.items()
         if name not in rows_by_name
     ]
@@ -312,7 +312,8 @@ def get_tracked_market_hash_names(db) -> list[str]:
     """
     Returns the full_names of items marked for individual-listing pulls
     (item_master.track_listings = true), as a sorted list. Used by the
-    market.csgo.com silver transform to load only tracked items.
+    market.csgo.com listing-detail silver transform (to load only tracked
+    items) and by the CSFloat listing-detail extract (to pull them).
 
     Args:
         db: SQLAlchemy session.

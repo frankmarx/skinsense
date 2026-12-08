@@ -1,33 +1,41 @@
 from chalice import Response
-from chalicelib.orchestration.enqueue import enqueue_event
-from chalicelib.orchestration.event_definitions import EVENT_DEFINITIONS
-from chalicelib.routes.access import require_admin_group
-from chalicelib.models import JobLogDetails
+
 from chalicelib.db import SessionLocal
+from chalicelib.models import (
+    EventLogDetails,
+    JobLogDetails,
+    ManagerLogDetails,
+    OperationLogDetails,
+)
+from chalicelib.orchestration.definitions import JOB_DEFINITIONS, MANAGERS, SCHEDULES
+from chalicelib.orchestration.enqueue import dispatch_job, dispatch_manager, dispatch_schedule
+from chalicelib.routes.access import require_admin_group
 
 # Input limits for POST /events/sync (see docs/security.md).
 MAX_BODY_BYTES = 10 * 1024
 MAX_MARKET_HASH_NAMES = 25
 MAX_NAME_LENGTH = 200
 
-# Params accepted by any event handler: every event definition's required_params
-# (from EVENT_DEFINITIONS, the single source of truth) plus the optional params in
-# use. Optional today: 'market_hash_names' on etl_market_csgo_item_listing_details
-# (narrows silver to those names; silver only ever loads items with
-# item_master.track_listings = true, and omitting it loads every tracked item).
+# Events returned by GET /logs (newest first), each with its managers,
+# jobs and operations.
+LOG_EVENT_LIMIT = 50
+
+# Params accepted by a single-job run: every job's required_params (from
+# JOB_DEFINITIONS, the single source of truth) plus the optional params in
+# use. Optional today: 'market_hash_names' on csfloat_item_listing_details
+# (which items to pull; every tracked item when omitted) and on
+# market_csgo_item_listing_details (narrows silver to those names; silver
+# only ever loads items with item_master.track_listings = true).
 OPTIONAL_PARAMS = {'market_hash_names'}
 _KNOWN_PARAM_KEYS = (
-    {name for definition in EVENT_DEFINITIONS.values() for name in definition.required_params}
+    {name for definition in JOB_DEFINITIONS.values() for name in definition.required_params}
     | OPTIONAL_PARAMS
 )
 
-# Event params that must be present (and well-formed) when the event is
-# triggered. Derived from the definitions' required_params so the event
-# definitions stay the single source of truth; events not listed here accept
-# params optionally.
-REQUIRED_EVENT_PARAMS = {
-    event_type: list(definition.required_params)
-    for event_type, definition in EVENT_DEFINITIONS.items()
+# Job params that must be present (and well-formed) when a job is run.
+REQUIRED_JOB_PARAMS = {
+    job_name: list(definition.required_params)
+    for job_name, definition in JOB_DEFINITIONS.items()
     if definition.required_params
 }
 
@@ -64,16 +72,16 @@ def _validate_market_hash_names(names) -> tuple[list[str] | None, str | None]:
     return deduplicated, None
 
 
-def _validate_params(event_type: str, params) -> str | None:
+def _validate_params(job_name: str, params) -> str | None:
     """
-    Validates request params for an event. Returns an error message when
-    invalid, or None when valid. Mutates ``params`` in place with the
+    Validates request params for a single job. Returns an error message
+    when invalid, or None when valid. Mutates ``params`` in place with the
     deduplicated market_hash_names.
     """
     if params is None:
-        missing = REQUIRED_EVENT_PARAMS.get(event_type, [])
+        missing = REQUIRED_JOB_PARAMS.get(job_name, [])
         if missing:
-            return f"params with {', '.join(missing)} is required for event type {event_type}"
+            return f"params with {', '.join(missing)} is required for job {job_name}"
         return None
 
     if not isinstance(params, dict) or not params:
@@ -91,9 +99,9 @@ def _validate_params(event_type: str, params) -> str | None:
             return error
         params['market_hash_names'] = deduplicated
 
-    for key in REQUIRED_EVENT_PARAMS.get(event_type, []):
+    for key in REQUIRED_JOB_PARAMS.get(job_name, []):
         if key not in params:
-            return f"params.{key} is required for event type {event_type}"
+            return f"params.{key} is required for job {job_name}"
 
     return None
 
@@ -109,7 +117,14 @@ def _error_response(message: str, status_code: int = 400) -> Response:
 @require_admin_group
 def trigger_sync_handler(app):
     """
-    Enqueues a pipeline event. Admin only (Cognito token + 'admin' group).
+    Dispatches a manual event. Admin only (Cognito token + 'admin' group).
+
+    The body names exactly one of:
+
+    - ``{"schedule": "once_daily"}``: every manager in a schedule, now;
+    - ``{"manager": "load_skinport"}``: one manager;
+    - ``{"job": "csfloat_item_listing_details", "params": {...}}``: one
+      job, with optional params (only a job takes params).
 
     Body limits (see docs/security.md): max 10 KB; params limited to known
     keys; market_hash_names is a deduplicated list of 1–25 strings of
@@ -122,26 +137,39 @@ def trigger_sync_handler(app):
         )
 
     data = app.current_request.json_body or {}
-    event_type = data.get('event_type')
+    if not isinstance(data, dict):
+        return _error_response("Body must be a JSON object")
+    targets = [key for key in ('schedule', 'manager', 'job') if key in data]
+    if len(targets) != 1:
+        return _error_response("Body must name exactly one of schedule, manager or job")
+    kind = targets[0]
+    name = data[kind]
     params = data.get('params')
 
-    if not isinstance(event_type, str) or not event_type:
-        return _error_response("event_type must be a non-empty string")
-    if event_type not in EVENT_DEFINITIONS:
-        return _error_response(
-            f"Unknown event type: {event_type}", status_code=400
-        )
+    if not isinstance(name, str) or not name:
+        return _error_response(f"{kind} must be a non-empty string")
+    known = {'schedule': SCHEDULES, 'manager': MANAGERS, 'job': JOB_DEFINITIONS}[kind]
+    if name not in known:
+        return _error_response(f"Unknown {kind}: {name}")
+    if kind != 'job' and params is not None:
+        return _error_response("params are only accepted with a job")
 
-    error = _validate_params(event_type, params)
-    if error:
-        return _error_response(error)
+    if kind == 'job':
+        error = _validate_params(name, params)
+        if error:
+            return _error_response(error)
+        event_id = dispatch_job(name, params=params)
+    elif kind == 'manager':
+        event_id = dispatch_manager(name)
+    else:
+        event_id = dispatch_schedule(name, source='manual')
 
-    event_id = enqueue_event(event_type, source='custom', params=params)
     return Response(
         body={
-            "status": f"Event {event_type} queued",
+            "status": f"{kind.capitalize()} {name} queued",
             "event_id": event_id,
-            "source": "custom",
+            "source": "manual",
+            kind: name,
             "params": params,
         },
         status_code=202,
@@ -149,29 +177,83 @@ def trigger_sync_handler(app):
     )
 
 
+def _iso(value):
+    return value.isoformat() if value else None
+
+
 @require_admin_group
 def get_logs_handler(app):
+    """
+    Returns the newest events (up to LOG_EVENT_LIMIT), each with its
+    managers, each manager with its jobs, each job with its operations,
+    in run order.
+    """
     with SessionLocal() as db:
-        logs = db.query(JobLogDetails).order_by(JobLogDetails.start_time.desc()).limit(100).all()
+        events = db.query(EventLogDetails).order_by(
+            EventLogDetails.start_time.desc(), EventLogDetails.id.desc()
+        ).limit(LOG_EVENT_LIMIT).all()
+        event_ids = [event.event_id for event in events]
+        managers = db.query(ManagerLogDetails).filter(
+            ManagerLogDetails.event_id.in_(event_ids)
+        ).order_by(ManagerLogDetails.position).all() if event_ids else []
+        manager_ids = [manager.manager_id for manager in managers]
+        jobs = db.query(JobLogDetails).filter(
+            JobLogDetails.manager_id.in_(manager_ids)
+        ).order_by(JobLogDetails.position).all() if manager_ids else []
+        job_ids = [job.job_id for job in jobs]
+        operations = db.query(OperationLogDetails).filter(
+            OperationLogDetails.job_id.in_(job_ids)
+        ).order_by(OperationLogDetails.start_time, OperationLogDetails.id).all() if job_ids else []
 
-        log_data = []
-        for log in logs:
-            log_data.append({
-                "id": log.id,
-                "job_id": str(log.job_id),
-                "event_id": str(log.event_id),
-                "action": log.action,
-                "stage": log.stage,
-                "datasource_id": log.datasource_id,
-                "record_count": log.record_count,
-                "status": log.status,
-                "error_message": log.error_message,
-                "start_time": log.start_time.isoformat() if log.start_time else None,
-                "end_time": log.end_time.isoformat() if log.end_time else None
+        operations_by_job = {}
+        for operation in operations:
+            operations_by_job.setdefault(operation.job_id, []).append({
+                "op_id": str(operation.op_id),
+                "stage": operation.stage,
+                "action": operation.action,
+                "status": operation.status,
+                "record_count": operation.record_count,
+                "error_message": operation.error_message,
+                "start_time": _iso(operation.start_time),
+                "end_time": _iso(operation.end_time),
             })
+        jobs_by_manager = {}
+        for job in jobs:
+            jobs_by_manager.setdefault(job.manager_id, []).append({
+                "job_id": str(job.job_id),
+                "job_name": job.job_name,
+                "datasource_id": job.datasource_id,
+                "params": job.params,
+                "status": job.status,
+                "error_message": job.error_message,
+                "start_time": _iso(job.start_time),
+                "end_time": _iso(job.end_time),
+                "operations": operations_by_job.get(job.job_id, []),
+            })
+        managers_by_event = {}
+        for manager in managers:
+            managers_by_event.setdefault(manager.event_id, []).append({
+                "manager_id": str(manager.manager_id),
+                "manager_name": manager.manager_name,
+                "status": manager.status,
+                "error_message": manager.error_message,
+                "start_time": _iso(manager.start_time),
+                "end_time": _iso(manager.end_time),
+                "jobs": jobs_by_manager.get(manager.manager_id, []),
+            })
+        log_data = [{
+            "event_id": str(event.event_id),
+            "schedule_name": event.schedule_name,
+            "source": event.source,
+            "status": event.status,
+            "error_message": event.error_message,
+            "start_time": _iso(event.start_time),
+            "end_time": _iso(event.end_time),
+            "managers": managers_by_event.get(event.event_id, []),
+        } for event in events]
 
         return Response(
-            body={"logs": log_data},
+            body={"events": log_data},
             status_code=200,
-            headers={"Content-Type": "application/json"}
+            headers={"Content-Type": "application/json"},
         )

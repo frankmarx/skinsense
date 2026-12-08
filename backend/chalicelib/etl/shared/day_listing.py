@@ -6,11 +6,11 @@ Each datasource's listing ETL turns its source records into one summary
 per market_hash_name (dollars; columns the source lacks are None) and
 calls ``upsert_item_day_listings``. That resolves item_ids by name
 (inserting missing item_master rows, without a category; the item master
-ETLs fill that) and upserts with job-lineage semantics (see
+ETLs fill that) and upserts with operation-lineage semantics (see
 chalicelib.etl.shared.upsert.conditional_upsert):
 
 - ``day`` is the UTC date of the source snapshot, so re-running silver for
-  the same bronze job always lands on the same day.
+  the same bronze operation always lands on the same day.
 - Price and count columns are compared; a row only changes when one of
   them does.
 - ``snapshot_ts`` is written with any change but never compared: it is the
@@ -23,7 +23,7 @@ from chalicelib.etl.shared.item_master import (
     item_attributes_from_name,
 )
 from chalicelib.etl.shared.upsert import conditional_upsert
-from chalicelib.models import ItemDayListing, JobLogDetails
+from chalicelib.models import ItemDayListing, OperationLogDetails
 
 # Rows per upsert statement.
 BATCH_SIZE = 500
@@ -41,24 +41,24 @@ DATA_COLUMNS = [
 REFRESH_COLUMNS = ['snapshot_ts']
 
 
-def job_snapshot_ts(db, job_id) -> datetime:
+def op_snapshot_ts(db, op_id) -> datetime:
     """
-    The start time (UTC) of a job, for sources whose snapshot carries no
+    The start time (UTC) of an operation, for sources whose snapshot carries no
     time of its own (the CSFloat price list). Stable for re-runs of the
-    same bronze job. Falls back to now when the job row is missing.
+    same bronze operation. Falls back to now when the operation row is missing.
     """
-    start_time = db.query(JobLogDetails.start_time).filter(
-        JobLogDetails.job_id == job_id
-    ).order_by(JobLogDetails.start_time).limit(1).scalar()
+    start_time = db.query(OperationLogDetails.start_time).filter(
+        OperationLogDetails.op_id == op_id
+    ).order_by(OperationLogDetails.start_time).limit(1).scalar()
     if start_time is None:
         return datetime.now(timezone.utc).replace(microsecond=0)
     if start_time.tzinfo is None:
-        # job_log_details.start_time is a naive server timestamp (UTC).
+        # operation_log_details.start_time is a naive server timestamp (UTC).
         start_time = start_time.replace(tzinfo=timezone.utc)
     return start_time.astimezone(timezone.utc)
 
 
-def upsert_item_day_listings(db, datasource_id: str, job_id, snapshot_ts: datetime,
+def upsert_item_day_listings(db, datasource_id: str, op_id, snapshot_ts: datetime,
                              summaries: dict[str, dict]) -> dict:
     """
     Upserts one item_day_listing row per name in ``summaries``.
@@ -66,7 +66,7 @@ def upsert_item_day_listings(db, datasource_id: str, job_id, snapshot_ts: dateti
     Args:
         db: SQLAlchemy session (inside the ETL's transaction).
         datasource_id: The datasource's id ('1', '2', '3').
-        job_id: The bronze_load job's UUID (lineage).
+        op_id: The bronze_load operation's UUID (lineage).
         snapshot_ts: Timezone-aware time of the source snapshot; its UTC
             date is the row's ``day``.
         summaries: {market_hash_name: {column: value}} with any of
@@ -82,7 +82,7 @@ def upsert_item_day_listings(db, datasource_id: str, job_id, snapshot_ts: dateti
     item_map = bulk_get_or_create_items(
         db=db,
         items_data=[{'full_name': name, **item_attributes_from_name(name)} for name in summaries],
-        job_id=job_id,
+        op_id=op_id,
     )
 
     values = []
@@ -98,8 +98,8 @@ def upsert_item_day_listings(db, datasource_id: str, job_id, snapshot_ts: dateti
             'day': day,
             **{column: summary.get(column) for column in DATA_COLUMNS},
             'snapshot_ts': snapshot_ts,
-            'ins_job_id': job_id,
-            'upd_job_id': job_id,
+            'ins_op_id': op_id,
+            'upd_op_id': op_id,
         })
 
     counts = conditional_upsert(

@@ -21,8 +21,8 @@ class ItemListingDetail(Base):
     float_value = Column(Float)
     is_stattrak = Column(Boolean)
     is_souvenir = Column(Boolean)
-    ins_job_id = Column(UUID(as_uuid=True), nullable=False)
-    upd_job_id = Column(UUID(as_uuid=True), nullable=False)
+    ins_op_id = Column(UUID(as_uuid=True), nullable=False)
+    upd_op_id = Column(UUID(as_uuid=True), nullable=False)
 
     __table_args__ = (
         ForeignKeyConstraint(

@@ -1,85 +1,67 @@
 """
-Consumer side of the event queue: the ``sqs-consumer`` Lambda's logic.
+Consumer side of the queue: the ``sqs-consumer`` Lambda's logic.
 
-Each SQS message names an event type and an existing event row; the
-consumer looks up the event's ``EventDefinition`` and runs it, finishing the
-event row exactly once.
+Each SQS message is one manager run (see chalicelib.orchestration.enqueue
+for the format). The consumer claims the manager row, runs its jobs in
+order, finishes the manager, and closes the event once its last manager
+is done. The Lambda has reserved concurrency 1, so managers never run in
+parallel.
+
+Failures are recorded, never re-raised to SQS: the queue has no automatic
+retry or dead-letter queue, and re-delivery would re-run a partially
+completed manager. A redelivered manager that is already Running means the
+previous attempt's Lambda ended mid-run; it is marked Failed
+('interrupted') and not re-run. Re-runs are manual (POST /events/sync).
 """
 import json
 import logging
 import time
 
-from chalicelib.orchestration.event_definitions import EVENT_DEFINITIONS
-from chalicelib.orchestration.event_logger import EventLogger
-from chalicelib.orchestration.runner import run_etl_event
+from chalicelib.orchestration import run_logger
+from chalicelib.orchestration.runner import run_manager
 
 logger = logging.getLogger('chalice')
-
-
-def _fail_event_row(event_id, error_message):
-    """
-    Marks an existing event row Failed when the consumer cannot run it
-    (e.g. no definition for its event type). Events with no row at all
-    (unknown event_id) are only logged.
-    """
-    try:
-        event_logger = EventLogger(event_id=event_id)
-        event_logger.finish_event(success=False, error_message=error_message)
-    except (ValueError, RuntimeError) as e:
-        logger.error(f"Could not mark event {event_id} as Failed: {e}")
 
 
 def sqs_consumer_logic(event):
     for record in event:
         message = json.loads(record.body)
-        event_type = message.get('event_type')
-        event_id = message.get('event_id')
-        source = message.get('source', 'scheduled')
-        params = message.get('params') or {}
+        consume_manager_message(message)
 
-        definition = EVENT_DEFINITIONS.get(event_type)
 
-        if not definition:
-            logger.error(f"No event definition found for event type: {event_type}")
-            _fail_event_row(event_id, f"No event definition for event type '{event_type}'")
-            continue
+def consume_manager_message(message: dict) -> dict | None:
+    """
+    Runs one manager message. Returns run_manager's result, or None when
+    the manager was skipped (missing, already finished, or interrupted).
+    """
+    manager_id = message.get('manager_id')
+    manager_name = message.get('manager_name')
+    outcome, event_id = run_logger.claim_manager(manager_id)
 
+    if outcome == 'missing':
+        logger.error(f"Dropping message for unknown manager {manager_id} ({manager_name})")
+        return None
+    if outcome == 'finished':
+        logger.warning(f"Skipping already-finished manager {manager_id} ({manager_name})")
+        return None
+    if outcome == 'interrupted':
+        logger.error(f"Manager {manager_id} ({manager_name}) was interrupted on a previous delivery; marked Failed")
+        run_logger.finish_event_if_done(event_id)
+        return None
+
+    started_at = time.monotonic()
+    logger.info(f"Running manager {manager_name} (manager {manager_id}, event {event_id})")
+    try:
+        result = run_manager(manager_id, manager_name, message.get('jobs') or [], message.get('params') or {})
+    except Exception as e:
+        # run_manager records job failures itself; this only catches a
+        # failure of the logging around them.
+        logger.error(f"Manager {manager_id} ({manager_name}) failed: {e}")
         try:
-            event_logger = EventLogger(event_id=event_id)
-        except ValueError as e:
-            # No event_log_details row exists for this ID: nothing to mark
-            # Failed, so the message is dropped after logging.
-            logger.error(f"Dropping event {event_id} ({event_type}): {e}")
-            continue
-
-        started_at = time.monotonic()
-        try:
-            event_logger.start_event()
-        except RuntimeError as e:
-            # Already finished — e.g. an SQS redelivery of an event that ran
-            # to completion. Skip it; manual retries enqueue a new event.
-            logger.warning(f"Skipping already-finished event {event_id} ({event_type}): {e}")
-            continue
-
-        logger.info(f"Executing event: {event_type} ({source}, event_id: {event_id})")
-
-        try:
-            run_etl_event(event_logger, definition, **params)
-            event_logger.finish_event(success=True)
-        except Exception as e:
-            # Deliberately NOT re-raised to SQS: the queue has no automatic
-            # retry or dead-letter queue, and re-delivery would re-run a
-            # partially completed event. Instead the failure is recorded
-            # on the event (status 'Failed' + error_message) and retries are
-            # manual: POST /events/sync enqueues a fresh event. See
-            # docs/pipeline.md.
-            logger.error(f"Event {event_id} ({event_type}) failed: {e}")
-            try:
-                event_logger.finish_event(success=False, error_message=e)
-            except RuntimeError as finish_error:
-                logger.error(
-                    f"Could not mark event {event_id} as Failed: {finish_error}"
-                )
-
-        duration = time.monotonic() - started_at
-        logger.info(f"Event {event_id} ({event_type}) finished in {duration:.2f}s")
+            run_logger.finish_manager(manager_id, success=False, error_message=e)
+        except RuntimeError as finish_error:
+            logger.error(f"Could not mark manager {manager_id} as Failed: {finish_error}")
+        result = {'status': 'Failed', 'manager': manager_name, 'jobs': {}}
+    run_logger.finish_event_if_done(event_id)
+    logger.info(f"Manager {manager_id} ({manager_name}) finished in {time.monotonic() - started_at:.2f}s")
+    return result

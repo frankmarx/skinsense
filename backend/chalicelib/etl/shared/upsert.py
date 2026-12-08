@@ -1,13 +1,13 @@
 """
 Shared silver upsert helper for ETLs.
 
-Implements the job-lineage upsert contract used by all silver writes:
+Implements the operation-lineage upsert contract used by all silver writes:
 
-- Insert: data columns plus ins_job_id and upd_job_id set to the loading
-  job's ID.
-- Conflict, values changed: data columns and upd_job_id refreshed;
-  ins_job_id never modified.
-- Conflict, values unchanged: the row (including upd_job_id) is left
+- Insert: data columns plus ins_op_id and upd_op_id set to the loading
+  operation's ID.
+- Conflict, values changed: data columns and upd_op_id refreshed;
+  ins_op_id never modified.
+- Conflict, values unchanged: the row (including upd_op_id) is left
   exactly as it was.
 
 Change detection and the write happen in one PostgreSQL statement per
@@ -28,11 +28,11 @@ def conditional_upsert(db, model, values: list[dict], conflict_columns: list[str
                        data_columns: list[str], batch_size: int = DEFAULT_BATCH_SIZE,
                        refresh_columns: list[str] | None = None) -> dict:
     """
-    Batched conditional upsert with job-lineage semantics.
+    Batched conditional upsert with operation-lineage semantics.
 
     ``values`` rows must contain: the conflict columns, the data columns,
-    and the lineage columns ``ins_job_id``/``upd_job_id`` (both set to the
-    loading job's ID; upd_job_id is refreshed only when a row changes).
+    and the lineage columns ``ins_op_id``/``upd_op_id`` (both set to the
+    loading operation's ID; upd_op_id is refreshed only when a row changes).
     Any other columns (e.g. a natural-key ``day``) are written on insert
     only and never compared.
 
@@ -70,7 +70,7 @@ def conditional_upsert(db, model, values: list[dict], conflict_columns: list[str
             set_={
                 **{column: stmt.excluded[column] for column in data_columns},
                 **{column: stmt.excluded[column] for column in (refresh_columns or [])},
-                'upd_job_id': stmt.excluded.upd_job_id,
+                'upd_op_id': stmt.excluded.upd_op_id,
             },
             where=or_(*[
                 table.c[column].is_distinct_from(stmt.excluded[column])

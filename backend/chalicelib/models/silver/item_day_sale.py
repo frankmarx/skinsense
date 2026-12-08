@@ -12,8 +12,8 @@ class ItemDaySales(Base):
     
     sell_count = Column(Integer, default=0)
     min_price = Column(Float)
-    ins_job_id = Column(UUID(as_uuid=True), nullable=False)
-    upd_job_id = Column(UUID(as_uuid=True), nullable=False)
+    ins_op_id = Column(UUID(as_uuid=True), nullable=False)
+    upd_op_id = Column(UUID(as_uuid=True), nullable=False)
 
     __table_args__ = (
         ForeignKeyConstraint(

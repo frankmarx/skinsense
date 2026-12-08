@@ -3,10 +3,10 @@ Columnar (Parquet) copies of bronze snapshots, for cheap history queries.
 
 The gzipped JSON written by ``chalicelib.storage.bronze_s3`` stays the
 source of truth. Feeds whose bronze is a large full snapshot (e.g.
-market.csgo.com's full export) also write one Parquet file per job,
+market.csgo.com's full export) also write one Parquet file per operation,
 under a separate ``<feed>_parquet`` prefix partitioned by snapshot date:
 
-    s3://<S3_BRONZE_BUCKET>/<datasource>/<feed>_parquet/snapshot_date=<YYYY-MM-DD>/<job_id>.parquet
+    s3://<S3_BRONZE_BUCKET>/<datasource>/<feed>_parquet/snapshot_date=<YYYY-MM-DD>/<op_id>.parquet
 
 The Parquet file is derived data: it can be deleted and rebuilt from the
 JSON at any time. Rows are sorted (e.g. by ``market_hash_name``) and
@@ -26,10 +26,10 @@ imported lazily inside the functions below so the API and scheduler Lambdas
 Callers describe column types by name ('int64', 'float64', 'string',
 'category', 'bool', 'timestamp') so they never import pyarrow themselves.
 'category' is a dictionary-encoded string: use it for repetitive values
-(constants such as job_id, or a handful of distinct values) to keep the
+(constants such as op_id, or a handful of distinct values) to keep the
 in-memory table small. Readers see it as an ordinary string column.
 
-``get_bronze_parquet`` reads a job's file back (e.g. for silver), with
+``get_bronze_parquet`` reads an operation's file back (e.g. for silver), with
 column projection and row-group filtering; ``latest_bronze_parquet`` finds
 a feed's most recently written snapshot (e.g. for a feed that reuses
 another feed's bronze).
@@ -82,16 +82,16 @@ class ArrowConversion(NamedTuple):
     problems: Counter
 
 
-def bronze_parquet_key(datasource: str, feed: str, snapshot_date: date, job_id: str) -> str:
+def bronze_parquet_key(datasource: str, feed: str, snapshot_date: date, op_id: str) -> str:
     """
     Builds the S3 key for a bronze Parquet snapshot.
 
     Returns:
-        str: '<datasource>/<feed>_parquet/snapshot_date=<YYYY-MM-DD>/<job_id>.parquet'.
+        str: '<datasource>/<feed>_parquet/snapshot_date=<YYYY-MM-DD>/<op_id>.parquet'.
     """
     return (
         f"{datasource.strip('/')}/{feed.strip('/')}{PARQUET_FEED_SUFFIX}/"
-        f"snapshot_date={snapshot_date.isoformat()}/{str(job_id).strip('/')}.parquet"
+        f"snapshot_date={snapshot_date.isoformat()}/{str(op_id).strip('/')}.parquet"
     )
 
 
@@ -160,7 +160,7 @@ def rows_to_arrow_table(
     Rows may be positional arrays (zipped with ``columns``, e.g.
     market.csgo.com's index ``format``) or dicts. Every column in
     ``schema`` is always present with its declared type (null where the
-    source lacks it), so files from different jobs share one schema even
+    source lacks it), so files from different operations share one schema even
     when the provider adds or drops columns. Source columns missing from
     ``schema`` are kept as strings unless listed in ``drop``. Values that cannot
     be converted to their column type are stored as null and logged once
@@ -175,7 +175,7 @@ def rows_to_arrow_table(
         schema: Column name -> type name ('int64', 'float64', 'string',
             'category', 'bool', 'timestamp'), in output column order.
         constants: Column name -> value repeated on every row (e.g.
-            job_id, snapshot_ts). Each name must be in ``schema``.
+            op_id, snapshot_ts). Each name must be in ``schema``.
         drop: Source columns to leave out of the Parquet copy entirely
             (they remain in the bronze JSON). Must not be in ``schema``.
 
@@ -251,7 +251,7 @@ def rows_to_arrow_table(
 def put_bronze_parquet(
     datasource: str,
     feed: str,
-    job_id: str,
+    op_id: str,
     snapshot_date: date,
     tables: list['pa.Table'],
     sort_by: str | None = None,
@@ -259,10 +259,10 @@ def put_bronze_parquet(
     compression: str = DEFAULT_COMPRESSION,
 ) -> str | None:
     """
-    Concatenates one job's tables, sorts them, and uploads a single
+    Concatenates one operation's tables, sorts them, and uploads a single
     Parquet file to the bronze bucket.
 
-    Re-running the same job overwrites the same key, so SQS retries are
+    Re-running the same operation overwrites the same key, so SQS retries are
     idempotent. Tables with differing extra (string) columns are unified
     by name; missing columns become null.
 
@@ -270,7 +270,7 @@ def put_bronze_parquet(
         datasource: Datasource slug, e.g. 'market_csgo'.
         feed: Feed name, e.g. 'item_listing_details' (stored under
             '<feed>_parquet').
-        job_id: The bronze-load job's job_log_details.job_id.
+        op_id: The bronze-load operation's operation_log_details.op_id.
         snapshot_date: UTC date of the snapshot (the partition value).
         tables: Arrow tables (``rows_to_arrow_table(...).table``).
         sort_by: Column to sort rows by before writing (enables row-group
@@ -291,7 +291,7 @@ def put_bronze_parquet(
 
     bucket = get_s3_bronze_bucket()
     if not tables:
-        logger.warning("No tables to write for %s/%s job %s; skipping Parquet", datasource, feed, job_id)
+        logger.warning("No tables to write for %s/%s operation %s; skipping Parquet", datasource, feed, op_id)
         return None
 
     # Zero-copy concat; unify so every chunk's dictionary columns share one
@@ -310,7 +310,7 @@ def put_bronze_parquet(
             writer.write_table(table, row_group_size=row_group_size)
     body = sink.getvalue().to_pybytes()
 
-    key = bronze_parquet_key(datasource, feed, snapshot_date, job_id)
+    key = bronze_parquet_key(datasource, feed, snapshot_date, op_id)
     boto3.client('s3').put_object(
         Bucket=bucket,
         Key=key,
@@ -323,13 +323,13 @@ def put_bronze_parquet(
 def get_bronze_parquet(
     datasource: str,
     feed: str,
-    job_id: str,
+    op_id: str,
     snapshot_date: date,
     columns: list[str] | None = None,
     filters=None,
 ) -> 'pa.Table | None':
     """
-    Reads one job's bronze Parquet snapshot, optionally projected to
+    Reads one operation's bronze Parquet snapshot, optionally projected to
     ``columns`` and filtered with pyarrow ``filters`` (e.g.
     ``[('market_hash_name', 'in', names)]``).
 
@@ -340,13 +340,13 @@ def get_bronze_parquet(
     Args:
         datasource: Datasource slug, e.g. 'market_csgo'.
         feed: Feed name, e.g. 'item_listing_details'.
-        job_id: The bronze-load job's job_log_details.job_id.
+        op_id: The bronze-load operation's operation_log_details.op_id.
         snapshot_date: The partition date the file was written under.
         columns: Columns to read; None reads all.
         filters: pyarrow.parquet filter expression; None reads all rows.
 
     Returns:
-        pyarrow.Table | None: The rows, or None when the job has no Parquet
+        pyarrow.Table | None: The rows, or None when the operation has no Parquet
         snapshot (e.g. it was written before Parquet existed).
 
     Raises:
@@ -357,7 +357,7 @@ def get_bronze_parquet(
     from botocore.exceptions import ClientError
 
     bucket = get_s3_bronze_bucket()
-    key = bronze_parquet_key(datasource, feed, snapshot_date, job_id)
+    key = bronze_parquet_key(datasource, feed, snapshot_date, op_id)
     try:
         obj = boto3.client('s3').get_object(Bucket=bucket, Key=key)
     except ClientError as e:
@@ -370,20 +370,20 @@ def get_bronze_parquet(
 class ParquetSnapshot(NamedTuple):
     """One bronze Parquet snapshot's location (see ``bronze_parquet_key``)."""
     snapshot_date: date
-    job_id: str
+    op_id: str
 
 
 def latest_bronze_parquet(datasource: str, feed: str) -> ParquetSnapshot | None:
     """
     Finds the most recently written Parquet snapshot of a feed, by the
-    object's S3 LastModified time (several jobs can share a snapshot date).
+    object's S3 LastModified time (several operations can share a snapshot date).
 
     Args:
         datasource: Datasource slug, e.g. 'market_csgo'.
         feed: Feed name, e.g. 'item_listing_details'.
 
     Returns:
-        ParquetSnapshot | None: The newest snapshot's date and job ID, or
+        ParquetSnapshot | None: The newest snapshot's date and operation ID, or
         None when the feed has no Parquet snapshot.
 
     Raises:
@@ -402,5 +402,5 @@ def latest_bronze_parquet(datasource: str, feed: str) -> ParquetSnapshot | None:
     partition, filename = latest['Key'][len(prefix):].split('/', 1)
     return ParquetSnapshot(
         snapshot_date=date.fromisoformat(partition.removeprefix('snapshot_date=')),
-        job_id=filename.removesuffix('.parquet'),
+        op_id=filename.removesuffix('.parquet'),
     )

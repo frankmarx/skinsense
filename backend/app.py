@@ -12,7 +12,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), '.env'), override=True)
 
 # 2. Now import everything else that depends on DB
 from chalicelib.db import init_db
-from chalicelib.orchestration.enqueue import register_events
+from chalicelib.orchestration.enqueue import register_schedules
 from chalicelib.routes.route_registry import register_all_routes
 from chalicelib.utils.config import (
     ALLOWED_ORIGIN_PLACEHOLDER,
@@ -49,8 +49,10 @@ app.api.cors = CORSConfig(
 # Initialize database tables
 init_db()
 
-# Register schedules and queues
-register_events(app)
+# Register one EventBridge schedule per SCHEDULES entry. Each handler must be
+# a module-level name here: Chalice's Lambda handler string is
+# 'app.<function name>' (e.g. app.scheduler_once_daily).
+globals().update(register_schedules(app))
 
 from chalicelib.utils.config import get_sqs_queue_name
 from chalicelib.orchestration.sqs_consumption import sqs_consumer_logic

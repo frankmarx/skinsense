@@ -1,35 +1,38 @@
-from sqlalchemy import Column, String, DateTime, Integer, Index, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.sql import func
+
 from chalicelib.db import Base
 
+
 class JobLogDetails(Base):
+    """
+    One row per job: one ETL run inside a manager, in the manager's order.
+    A job's stages are logged as operations.
+    """
     __tablename__ = 'job_log_details'
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    job_id = Column(UUID(as_uuid=True), nullable=False)
-    event_id = Column(UUID(as_uuid=True), nullable=False)
-    action = Column(String, nullable=False)
-    # Structured stage of the job: 'extract' | 'bronze_load' |
-    # 'silver_transform' ('check' on historical rows from the retired
-    # test_api_connectors check). Nullable for rows that predate the column.
-    stage = Column(String, nullable=True)
-    # Datasource the job ran for, inherited from the event's pipeline
-    # (Integer ID; NULL for cross-source pipelines and historical rows).
+    job_id = Column(UUID(as_uuid=True), nullable=False, unique=True)
+    manager_id = Column(
+        UUID(as_uuid=True), ForeignKey('skinsense.manager_log_details.manager_id'), nullable=False
+    )
+    # JOB_DEFINITIONS key, e.g. 'skinport_item_master'.
+    job_name = Column(String, nullable=False)
+    # Datasource the job ran for (Integer ID).
     datasource_id = Column(Integer, nullable=True)
+    # Position in the manager's job list (0-based).
+    position = Column(Integer, nullable=False)
+    # Params the job ran with (manual runs only; {} on a schedule).
+    params = Column(JSONB, nullable=True)
+    # 'Running' | 'Completed' | 'Failed' | 'Skipped' (an earlier job in the
+    # manager failed, so this one never ran).
     status = Column(String, nullable=False)
-    # Records processed by the job: extracted, written to bronze, or silver
-    # rows inserted or updated, depending on the stage.
-    record_count = Column(Integer, nullable=True)
-    # Exception type + message (truncated to 2000 chars) when the job failed.
-    # A successful job may carry a note instead, e.g. 'bad_rows=0' from
-    # stages that count source rows they could not read cleanly.
     error_message = Column(Text, nullable=True)
     start_time = Column(DateTime, server_default=func.now())
     end_time = Column(DateTime, nullable=True)
 
     __table_args__ = (
-        Index('idx_job_log_job_id', 'job_id'),
-        Index('idx_job_log_event_id', 'event_id'),
+        Index('idx_job_log_manager_id', 'manager_id'),
         {'schema': 'skinsense'}
     )

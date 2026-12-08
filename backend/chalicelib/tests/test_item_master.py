@@ -34,8 +34,8 @@ def _get_or_seed_item(db_session):
             full_name=TRACKED_NAME,
             item_type="P250",
             wear="Field-Tested",
-            ins_job_id=uuid.uuid4(),
-            upd_job_id=uuid.uuid4(),
+            ins_op_id=uuid.uuid4(),
+            upd_op_id=uuid.uuid4(),
         )
         db_session.add(item)
         db_session.commit()
@@ -79,13 +79,13 @@ def test_bulk_get_or_create_items_returns_uuid_objects(db_session):
     existed already or was created by the call.
     """
     unique_name = "AK-47 | UUID Helper Test (Field-Tested)"
-    job_id = uuid.uuid4()
+    op_id = uuid.uuid4()
 
     try:
         first = bulk_get_or_create_items(db_session, [
             {"full_name": unique_name, "item_type": "AK-47",
              "wear": "Field-Tested", "stat_track": False, "souvenir": False},
-        ], job_id=job_id)
+        ], op_id=op_id)
         assert isinstance(first[unique_name], uuid.UUID)
 
         # Duplicate entries resolve to the same single row/UUID.
@@ -94,7 +94,7 @@ def test_bulk_get_or_create_items_returns_uuid_objects(db_session):
              "wear": "Field-Tested", "stat_track": False, "souvenir": False},
             {"full_name": unique_name, "item_type": "AK-47",
              "wear": "Field-Tested", "stat_track": False, "souvenir": False},
-        ], job_id=job_id)
+        ], op_id=op_id)
         assert second[unique_name] == first[unique_name]
         rows = db_session.query(ItemMaster).filter(
             ItemMaster.full_name == unique_name
@@ -162,13 +162,13 @@ def test_sync_item_master_inserts_then_matches(db_session):
         row = _rows(db_session, awp)[0]
         assert (row.item_type, row.base_item, row.finish, row.wear, row.stat_track, row.souvenir) == \
             ("Sniper Rifle", "AWP", f"Sync {suffix}", "Field-Tested", True, False)
-        assert row.ins_job_id == job1 and row.upd_job_id == job1
+        assert row.ins_op_id == job1 and row.upd_op_id == job1
 
         counts = sync_item_master(db_session, {awp: "Sniper Rifle", case: "Container"}, job2, update_item_type=True)
         db_session.commit()
         assert (counts['matched'], counts['updated'], counts['unchanged'], counts['inserted']) == (2, 0, 2, 0)
         db_session.expire_all()
-        assert _rows(db_session, awp)[0].upd_job_id == job1
+        assert _rows(db_session, awp)[0].upd_op_id == job1
         assert "found 2 matched items in item_master; updated 0 of the matched items; inserted 0 new items" \
             in format_sync_counts(counts)
     finally:
@@ -180,7 +180,7 @@ def test_sync_item_master_item_type_rules(db_session):
     update_item_type=True (market.csgo.com) replaces the category;
     update_item_type=False (Skinport) is insert-only and never changes a
     matched row's category, not even a NULL one; a None category never
-    erases a stored one. Changed rows get the new upd_job_id.
+    erases a stored one. Changed rows get the new upd_op_id.
     """
     suffix = uuid.uuid4().hex[:8]
     a = f"AWP | Rules A {suffix} (Field-Tested)"
@@ -205,7 +205,7 @@ def test_sync_item_master_item_type_rules(db_session):
         db_session.expire_all()
         assert _rows(db_session, a)[0].item_type == "Sniper Rifle"
         assert _rows(db_session, b)[0].item_type == "Sniper Rifle"
-        assert _rows(db_session, b)[0].upd_job_id == mc_job
+        assert _rows(db_session, b)[0].upd_op_id == mc_job
         assert (counts['updated'], counts['unchanged']) == (2, 0)
 
         counts = sync_item_master(db_session, {a: None, b: None}, uuid.uuid4(), update_item_type=True)
@@ -227,7 +227,7 @@ def test_sync_item_master_updates_every_duplicate_row(db_session):
         for _ in range(2):
             db_session.add(ItemMaster(
                 item_id=uuid.uuid4(), full_name=name, item_type="AK-47",
-                ins_job_id=uuid.uuid4(), upd_job_id=uuid.uuid4(),
+                ins_op_id=uuid.uuid4(), upd_op_id=uuid.uuid4(),
             ))
         db_session.commit()
 
