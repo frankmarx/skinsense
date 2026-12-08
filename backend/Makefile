@@ -1,14 +1,19 @@
 .PHONY: update-test-database update-prod-database deploy-dev deploy-prod
 
-# Deploy a stage, then re-apply API Gateway stage throttling (Chalice does
-# not manage method settings, and a chalice delete + redeploy drops them).
+# Deploy a stage, then re-apply what Chalice doesn't manage:
+# - API Gateway stage throttling (a chalice delete + redeploy drops it);
+# - CORS headers on API Gateway's own 4XX/5XX responses (e.g. the Cognito
+#   authorizer's 401), so the browser sees their status codes. Chalice
+#   re-imports the API on every deploy, which resets these.
 deploy-dev:
 	chalice deploy --stage dev
 	./venv/bin/python dev-scripts/apply-api-throttling.py --stage dev
+	./venv/bin/python dev-scripts/apply-gateway-responses.py --stage dev
 
 deploy-prod:
 	chalice deploy --stage prod
 	./venv/bin/python dev-scripts/apply-api-throttling.py --stage prod
+	./venv/bin/python dev-scripts/apply-gateway-responses.py --stage prod
 
 # Prompt for a migration message, then autogenerate + apply a migration
 # against the TEST branch database (DB_URL from chalicelib/tests/.env.test).
