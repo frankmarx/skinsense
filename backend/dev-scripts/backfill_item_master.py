@@ -76,7 +76,7 @@ def main() -> None:
             return
 
     from sqlalchemy import create_engine, text
-    from chalicelib.event_definition.helpers.csfloat_helpers import parse_market_hash_name
+    from chalicelib.etl.shared.market_hash_name import parse_market_hash_name
 
     engine = create_engine(db_url)
     with engine.begin() as conn:

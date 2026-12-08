@@ -1,4 +1,14 @@
-.PHONY: update-test-database update-prod-database
+.PHONY: update-test-database update-prod-database deploy-dev deploy-prod
+
+# Deploy a stage, then re-apply API Gateway stage throttling (Chalice does
+# not manage method settings, and a chalice delete + redeploy drops them).
+deploy-dev:
+	chalice deploy --stage dev
+	./venv/bin/python dev-scripts/apply-api-throttling.py --stage dev
+
+deploy-prod:
+	chalice deploy --stage prod
+	./venv/bin/python dev-scripts/apply-api-throttling.py --stage prod
 
 # Prompt for a migration message, then autogenerate + apply a migration
 # against the TEST branch database (DB_URL from chalicelib/tests/.env.test).

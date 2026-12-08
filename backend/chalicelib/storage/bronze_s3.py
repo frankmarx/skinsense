@@ -3,22 +3,22 @@ S3-backed bronze-layer storage for raw marketplace API responses.
 
 Most bronze-load jobs write exactly one gzipped JSON object:
 
-    s3://<S3_BRONZE_BUCKET>/<datasource>/<endpoint>/<job_id>.json.gz
+    s3://<S3_BRONZE_BUCKET>/<datasource>/<feed>/<job_id>.json.gz
 
-e.g. ``s3://skinsense-raw-data-dev/csfloat/listing_detail/<job_id>.json.gz``
+e.g. ``s3://skinsense-raw-data-dev/csfloat/item_listing_details/<job_id>.json.gz``
 
 Endpoints whose payload is naturally a set of files (e.g. market.csgo.com's
 full-export chunks) write a multi-object job instead, one gzipped JSON file
 per API file under a per-job prefix:
 
-    s3://<S3_BRONZE_BUCKET>/<datasource>/<endpoint>/<job_id>/<filename>.json.gz
+    s3://<S3_BRONZE_BUCKET>/<datasource>/<feed>/<job_id>/<filename>.json.gz
 
 ``job_id`` is always the ``job_log_details.job_id`` of the bronze-load job
 that fetched the data, so a silver row's ``ins_job_id`` points back to the
 exact bronze objects the row was first built from.
 
 The helpers are marketplace-agnostic: a new datasource only needs its own
-``<datasource>`` and ``<endpoint>`` strings (e.g. ``skinport``/``sales_history``).
+``<datasource>`` and ``<feed>`` strings (e.g. ``skinport``/``item_sales_history``).
 Writes are idempotent — re-putting the same key safely overwrites the object,
 which keeps SQS retries harmless.
 """
@@ -32,50 +32,50 @@ import boto3
 from chalicelib.utils.config import get_s3_bronze_bucket
 
 
-def bronze_key(datasource: str, endpoint: str, job_id: str) -> str:
+def bronze_key(datasource: str, feed: str, job_id: str) -> str:
     """
     Builds the S3 key for a bronze object.
 
     Args:
         datasource (str): Datasource slug, e.g. 'csfloat'.
-        endpoint (str): Endpoint slug, e.g. 'listing_detail'.
+        feed (str): Feed name, e.g. 'item_listing_details'.
         job_id (str): The bronze-load job's job_log_details.job_id.
 
     Returns:
-        str: Key in the form '<datasource>/<endpoint>/<job_id>.json.gz'.
+        str: Key in the form '<datasource>/<feed>/<job_id>.json.gz'.
     """
-    return f"{datasource.strip('/')}/{endpoint.strip('/')}/{job_id}.json.gz"
+    return f"{datasource.strip('/')}/{feed.strip('/')}/{job_id}.json.gz"
 
 
-def bronze_file_key(datasource: str, endpoint: str, job_id: str, filename: str) -> str:
+def bronze_file_key(datasource: str, feed: str, job_id: str, filename: str) -> str:
     """
     Builds the S3 key for one file of a multi-object bronze job.
 
     Multi-object bronze jobs (e.g. market.csgo.com's full-export chunks)
     store several files under a per-job prefix instead of one object:
 
-        <datasource>/<endpoint>/<job_id>/<filename>.json.gz
+        <datasource>/<feed>/<job_id>/<filename>.json.gz
 
     Args:
         datasource (str): Datasource slug, e.g. 'market_csgo'.
-        endpoint (str): Endpoint slug, e.g. 'full_export'.
+        feed (str): Feed name, e.g. 'item_listing_details'.
         job_id (str): The bronze-load job's job_log_details.job_id.
         filename (str): File slug within the job, e.g. the chunk name
             ('17961602224942') or 'index'. A trailing '.json' is stripped
             so callers can pass chunk names verbatim from the API index.
 
     Returns:
-        str: Key in the form '<datasource>/<endpoint>/<job_id>/<filename>.json.gz'.
+        str: Key in the form '<datasource>/<feed>/<job_id>/<filename>.json.gz'.
     """
     filename = filename.strip('/').removesuffix('.json')
-    return f"{datasource.strip('/')}/{endpoint.strip('/')}/{job_id.strip('/')}/{filename}.json.gz"
+    return f"{datasource.strip('/')}/{feed.strip('/')}/{job_id.strip('/')}/{filename}.json.gz"
 
 
-def bronze_job_prefix(datasource: str, endpoint: str, job_id: str) -> str:
+def bronze_job_prefix(datasource: str, feed: str, job_id: str) -> str:
     """
     Builds the S3 key prefix shared by all files of a multi-object bronze job.
     """
-    return f"{datasource.strip('/')}/{endpoint.strip('/')}/{job_id.strip('/')}"
+    return f"{datasource.strip('/')}/{feed.strip('/')}/{job_id.strip('/')}"
 
 
 def _put_bronze_object(bucket: str, key: str, payload) -> str:
@@ -90,47 +90,47 @@ def _put_bronze_object(bucket: str, key: str, payload) -> str:
     return f"s3://{bucket}/{key}"
 
 
-def put_bronze(datasource: str, endpoint: str, job_id: str, payload) -> str:
+def put_bronze(datasource: str, feed: str, job_id: str, payload) -> str:
     """
     Uploads a raw API payload to the bronze bucket as gzipped JSON.
 
     Serializes ``payload`` to JSON, gzips it, and stores it under
-    ``<datasource>/<endpoint>/<job_id>.json.gz`` with
+    ``<datasource>/<feed>/<job_id>.json.gz`` with
     ``ContentType=application/json`` and ``ContentEncoding=gzip``.
     Re-putting the same key overwrites the object in place, so SQS retries
     are safe (idempotent).
 
     Args:
         datasource (str): Datasource slug, e.g. 'csfloat'.
-        endpoint (str): Endpoint slug, e.g. 'listing_detail'.
+        feed (str): Feed name, e.g. 'item_listing_details'.
         job_id (str): The bronze-load job's job_log_details.job_id. Reused
             verbatim; no ID is generated here.
         payload (dict | list): The parsed API response to persist.
 
     Returns:
-        str: The full object URI, 's3://<bucket>/<datasource>/<endpoint>/<job_id>.json.gz'.
+        str: The full object URI, 's3://<bucket>/<datasource>/<feed>/<job_id>.json.gz'.
 
     Raises:
         ValueError: If S3_BRONZE_BUCKET is not configured.
     """
     bucket = get_s3_bronze_bucket()
-    key = bronze_key(datasource, endpoint, job_id)
+    key = bronze_key(datasource, feed, job_id)
     return _put_bronze_object(bucket, key, payload)
 
 
-def put_bronze_file(datasource: str, endpoint: str, job_id: str, filename: str, payload) -> str:
+def put_bronze_file(datasource: str, feed: str, job_id: str, filename: str, payload) -> str:
     """
     Uploads one file of a multi-object bronze job as gzipped JSON.
 
-    Companion to ``put_bronze`` for endpoints whose payload is naturally a
+    Companion to ``put_bronze`` for feeds whose payload is naturally a
     set of files (e.g. market.csgo.com full-export chunks): each file is
-    stored verbatim under ``<datasource>/<endpoint>/<job_id>/<filename>.json.gz``
+    stored verbatim under ``<datasource>/<feed>/<job_id>/<filename>.json.gz``
     (see ``bronze_file_key``). Re-putting the same key overwrites the object
     in place, so SQS retries are safe (idempotent).
 
     Args:
         datasource (str): Datasource slug, e.g. 'market_csgo'.
-        endpoint (str): Endpoint slug, e.g. 'full_export'.
+        feed (str): Feed name, e.g. 'item_listing_details'.
         job_id (str): The bronze-load job's job_log_details.job_id.
         filename (str): File slug within the job (e.g. chunk name or
             'index'). A trailing '.json' is stripped.
@@ -138,27 +138,27 @@ def put_bronze_file(datasource: str, endpoint: str, job_id: str, filename: str, 
 
     Returns:
         str: The full object URI,
-        's3://<bucket>/<datasource>/<endpoint>/<job_id>/<filename>.json.gz'.
+        's3://<bucket>/<datasource>/<feed>/<job_id>/<filename>.json.gz'.
 
     Raises:
         ValueError: If S3_BRONZE_BUCKET is not configured.
     """
     bucket = get_s3_bronze_bucket()
-    key = bronze_file_key(datasource, endpoint, job_id, filename)
+    key = bronze_file_key(datasource, feed, job_id, filename)
     return _put_bronze_object(bucket, key, payload)
 
 
-def list_bronze_files(datasource: str, endpoint: str, job_id: str) -> list[str]:
+def list_bronze_files(datasource: str, feed: str, job_id: str) -> list[str]:
     """
     Lists the object keys of every file in a multi-object bronze job.
 
     Companion to ``put_bronze_file``: returns the S3 keys (not full URIs)
-    under ``<datasource>/<endpoint>/<job_id>/``, sorted lexically. Each key
+    under ``<datasource>/<feed>/<job_id>/``, sorted lexically. Each key
     can be read with ``get_bronze``.
 
     Args:
         datasource (str): Datasource slug, e.g. 'market_csgo'.
-        endpoint (str): Endpoint slug, e.g. 'full_export'.
+        feed (str): Feed name, e.g. 'item_listing_details'.
         job_id (str): The bronze-load job's job_log_details.job_id.
 
     Returns:
@@ -168,7 +168,7 @@ def list_bronze_files(datasource: str, endpoint: str, job_id: str) -> list[str]:
     Raises:
         ValueError: If S3_BRONZE_BUCKET is not configured.
     """
-    return list_bronze_prefix(bronze_job_prefix(datasource, endpoint, job_id))
+    return list_bronze_prefix(bronze_job_prefix(datasource, feed, job_id))
 
 
 def list_bronze_prefix(uri_or_prefix: str) -> list[str]:

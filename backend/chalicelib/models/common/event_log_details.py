@@ -14,8 +14,8 @@ class EventLogDetails(Base):
     # Nullable for historical rows that predate the column.
     status = Column(String, nullable=True)
     # Datasource the event ran for, from the pipeline definition (Integer
-    # ID; NULL for cross-source pipelines such as test_api_connectors and
-    # historical rows).
+    # ID; NULL for historical rows, including the retired cross-source
+    # test_api_connectors check).
     datasource_id = Column(Integer, nullable=True)
     # Error (type + message, truncated to 2000 chars) when status 'Failed'.
     error_message = Column(Text, nullable=True)

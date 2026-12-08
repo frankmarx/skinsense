@@ -4,7 +4,7 @@ API, persist the raw response to the S3 bronze layer, and transform it into
 silver ``item_day_listing`` rows (one daily snapshot per item).
 
 Bronze is one gzipped JSON object per job at
-``csfloat/price_list/<job_id>.json.gz`` (see chalicelib.storage.bronze_s3),
+``csfloat/item_listings/<job_id>.json.gz`` (see chalicelib.storage.bronze_s3),
 where ``<job_id>`` is the 'Loading Bronze' job's job_log_details.job_id.
 Silver rows carry that job ID in ``ins_job_id``/``upd_job_id`` so every row
 points back to the bronze object it came from. Bronze keeps prices in the
@@ -18,20 +18,20 @@ from datetime import date
 from chalicelib.connectors.csfloat.client import get_item_listings
 from chalicelib.connectors.csfloat.schemas import Listing
 from chalicelib.db import db_transaction
-from chalicelib.event_definition.helpers.csfloat_helpers import parse_market_hash_name
-from chalicelib.event_definition.helpers.generic_helpers import (
+from chalicelib.etl.feed_etl import FeedETL
+from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
     ensure_datasource_row,
 )
-from chalicelib.loaders.feed_loader import FeedLoader
-from chalicelib.loaders.upsert import conditional_upsert
+from chalicelib.etl.shared.market_hash_name import parse_market_hash_name
+from chalicelib.etl.shared.upsert import conditional_upsert
 from chalicelib.models import ItemDayListing
 from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
 logger = logging.getLogger('chalice')
 
 DATASOURCE = 'csfloat'
-ENDPOINT = 'price_list'
+FEED = 'item_listings'
 
 # CSFloat prices are integer USD cents; silver stores dollars.
 CENTS_PER_DOLLAR = 100
@@ -50,7 +50,7 @@ BATCH_SIZE = 500
 DATA_COLUMNS = ['listings_count', 'min_price']
 
 
-class CSFloatListingLoader(FeedLoader):
+class CSFloatListingETL(FeedETL):
     """Extract -> S3 bronze -> silver upsert pipeline for the CSFloat price list."""
 
     def extract(self) -> list[dict]:
@@ -69,14 +69,14 @@ class CSFloatListingLoader(FeedLoader):
         Writes the raw extract to the S3 bronze layer for this job.
 
         The payload is stored verbatim (gzipped JSON) at
-        ``csfloat/price_list/<job_id>.json.gz``; re-running the same job
+        ``csfloat/item_listings/<job_id>.json.gz``; re-running the same job
         overwrites the same key, so SQS retries are idempotent.
 
         Returns:
             int: The number of raw records written to bronze.
         """
         self.log(f"Writing {len(raw_data)} raw record(s) to bronze S3 for job {job_id}")
-        bronze_uri = put_bronze(DATASOURCE, ENDPOINT, job_id, raw_data)
+        bronze_uri = put_bronze(DATASOURCE, FEED, job_id, raw_data)
         self.log(f"Bronze object written: {bronze_uri}")
         return len(raw_data)
 
@@ -88,11 +88,11 @@ class CSFloatListingLoader(FeedLoader):
         snapshot.
 
         The input is read back from bronze by the bronze_load job's ID
-        (``csfloat/price_list/<job_id>.json.gz``), never from the in-memory
+        (``csfloat/item_listings/<job_id>.json.gz``), never from the in-memory
         extract payload, so silver can re-run against any job's bronze
         object. Malformed records are skipped and logged instead of failing
         the batch. The upsert (see
-        chalicelib.loaders.upsert.conditional_upsert) conflicts on the
+        chalicelib.etl.shared.upsert.conditional_upsert) conflicts on the
         natural key (item_id, datasource_id, day) with job-lineage
         semantics: unchanged rows are left untouched (including
         upd_job_id), changed rows get their data columns and upd_job_id
@@ -101,7 +101,7 @@ class CSFloatListingLoader(FeedLoader):
         Returns:
             int: The number of silver rows inserted or updated.
         """
-        records = get_bronze(bronze_key(DATASOURCE, ENDPOINT, job_id))
+        records = get_bronze(bronze_key(DATASOURCE, FEED, job_id))
         if not isinstance(records, list) or not records:
             logger.warning("No bronze records found for job %s", job_id)
             return 0

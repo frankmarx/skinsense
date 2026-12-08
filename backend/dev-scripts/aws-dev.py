@@ -1,15 +1,24 @@
 """
-AWS dev utility: add an event to the SQS job queue defined in .chalice/config.json.
+AWS dev utility: add an event to a stage's SQS job queue defined in
+.chalice/config.json.
 
 The event is first registered in event_log_details (the SQS consumer drops
 messages whose event_id it does not recognize), then sent to the queue.
 
 Usage (from the backend folder):
-    venv/bin/python dev-scripts/aws-dev.py <event_type> [key=value ...]
+    venv/bin/python dev-scripts/aws-dev.py [--stage {dev,prod}] <event_type> [key=value ...]
 
 Examples:
-    venv/bin/python dev-scripts/aws-dev.py test_api_connectors
-    venv/bin/python dev-scripts/aws-dev.py cs_float_test_connection
+    venv/bin/python dev-scripts/aws-dev.py etl_market_csgo_test_connection
+    venv/bin/python dev-scripts/aws-dev.py --stage prod etl_csfloat_test_connection
+    venv/bin/python dev-scripts/aws-dev.py etl_csfloat_item_listing_details market_hash_names=AK-47
+
+Stage notes:
+- The stage selects the SQS queue URL (and env vars) from
+  .chalice/config.json; credentials come from your normal AWS chain.
+- Enqueuing for 'prod' requires typing the stage name to confirm.
+- Local .env values still take precedence for the local database write —
+  see the note in load_chalice_config().
 """
 import json
 import os
@@ -48,9 +57,23 @@ def load_chalice_config(stage='dev'):
     return env_vars
 
 
+def confirm_prod(stage):
+    """Requires typing the stage name to confirm when enqueuing for prod."""
+    if stage != 'prod':
+        return
+    print(
+        "You are about to enqueue an event on the PRODUCTION queue "
+        f"({os.environ.get('SQS_QUEUE_URL')})."
+    )
+    answer = input("Type 'prod' to confirm: ")
+    if answer.strip() != 'prod':
+        print("Aborted.")
+        sys.exit(1)
+
+
 def add_event_to_queue(event_type, source='custom', params=None):
     """Registers the event in the database and adds it to the SQS queue."""
-    from chalicelib.orchestration.event_registry import enqueue_event
+    from chalicelib.orchestration.enqueue import enqueue_event
 
     print("Event description")
     print(f"  event_type: {event_type}")
@@ -71,23 +94,59 @@ def add_event_to_queue(event_type, source='custom', params=None):
     return event_id
 
 
-if __name__ == '__main__':
+def _parse_args(argv):
     usage = (
-        "Usage: venv/bin/python dev-scripts/aws-dev.py <event_type> [key=value ...]\n"
-        "  e.g. venv/bin/python dev-scripts/aws-dev.py test_api_connectors"
+        "Usage: venv/bin/python dev-scripts/aws-dev.py "
+        "[--stage {dev,prod}] <event_type> [key=value ...]\n"
+        "  e.g. venv/bin/python dev-scripts/aws-dev.py --stage dev etl_csfloat_test_connection"
     )
-    if len(sys.argv) < 2:
+    stage = 'dev'
+    positional = []
+
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg == '--stage':
+            index += 1
+            if index >= len(argv):
+                print("--stage requires a value (dev or prod)", file=sys.stderr)
+                sys.exit(2)
+            stage = argv[index]
+            if stage not in ('dev', 'prod'):
+                print(f"Unknown stage {stage!r} (expected dev or prod)", file=sys.stderr)
+                sys.exit(2)
+        elif arg.startswith('--stage='):
+            stage = arg.split('=', 1)[1]
+            if stage not in ('dev', 'prod'):
+                print(f"Unknown stage {stage!r} (expected dev or prod)", file=sys.stderr)
+                sys.exit(2)
+        elif arg.startswith('-'):
+            print(f"Unknown option {arg!r}", file=sys.stderr)
+            print(usage, file=sys.stderr)
+            sys.exit(2)
+        else:
+            positional.append(arg)
+        index += 1
+
+    if not positional:
         print(usage, file=sys.stderr)
         sys.exit(2)
 
-    event_type = sys.argv[1]
+    event_type = positional[0]
     params = {}
-    for arg in sys.argv[2:]:
+    for arg in positional[1:]:
         key, sep, value = arg.partition('=')
         if not sep:
             print(f"Invalid param {arg!r}, expected key=value", file=sys.stderr)
             sys.exit(2)
         params[key] = value
 
-    load_chalice_config()
+    return stage, event_type, params
+
+
+if __name__ == '__main__':
+    stage, event_type, params = _parse_args(sys.argv[1:])
+
+    load_chalice_config(stage)
+    confirm_prod(stage)
     add_event_to_queue(event_type, params=params or None)

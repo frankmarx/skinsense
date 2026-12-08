@@ -1,5 +1,5 @@
 """
-Tests for the cs_float_item_listing_details pipeline (CSFloatListingDetailLoader):
+Tests for the etl_csfloat_item_listing_details pipeline (CSFloatListingDetailETL):
 extract -> S3 bronze (moto-mocked) -> silver upsert into the test database.
 
 The CSFloat API is always mocked (no network/API key). S3 is mocked with
@@ -14,9 +14,9 @@ import boto3
 import uuid
 from unittest.mock import patch
 
-from chalicelib.orchestration.sqs_registry import EVENT_REGISTRY
-from chalicelib.orchestration.logging import EventLogger
-from chalicelib.loaders.csfloat.load_item_listing_details import CSFloatListingDetailLoader
+from chalicelib.orchestration.runner import run_event
+from chalicelib.orchestration.event_logger import EventLogger
+from chalicelib.etl.csfloat.item_listing_details import CSFloatListingDetailETL
 from chalicelib.storage.bronze_s3 import get_bronze
 from chalicelib.models import (
     ItemListingDetail,
@@ -77,19 +77,18 @@ def _cleanup_listing_rows(db_session, listing_ids):
 
 def _run_listing_details_event(db_session, listings_by_name: dict):
     """
-    Runs one full cs_float_item_listing_details event (extract -> bronze ->
+    Runs one full etl_csfloat_item_listing_details event (extract -> bronze ->
     silver) with the CSFloat API mocked, mimicking the SQS consumer.
     Returns (result, jobs) for the event.
     """
-    handler = EVENT_REGISTRY['cs_float_item_listing_details']
-    event_logger = EventLogger(event_type='cs_float_item_listing_details', source='test')
+    event_logger = EventLogger(event_type='etl_csfloat_item_listing_details', source='test')
     event_logger.create_event()
 
     with patch(
-        'chalicelib.loaders.csfloat.load_item_listing_details.get_item_listing_details',
+        'chalicelib.etl.csfloat.item_listing_details.get_item_listing_details',
         side_effect=lambda name: listings_by_name.get(name, []),
     ):
-        result = handler(event_logger, market_hash_names=list(listings_by_name))
+        result = run_event(event_logger, 'etl_csfloat_item_listing_details', market_hash_names=list(listings_by_name))
 
     jobs = db_session.query(JobLogDetails).filter(
         JobLogDetails.event_id == event_logger.event_id
@@ -97,9 +96,9 @@ def _run_listing_details_event(db_session, listings_by_name: dict):
     return result, jobs
 
 
-def test_event_cs_float_item_listing_details(db_session, mock_s3):
+def test_event_etl_csfloat_item_listing_details(db_session, mock_s3):
     """
-    Tests the full cs_float_item_listing_details event end to end with S3
+    Tests the full etl_csfloat_item_listing_details event end to end with S3
     bronze (moto) and the real test database: exactly one gzipped bronze
     object keyed by the 'Loading Bronze' job ID, and silver rows stamped
     with that same job ID. The CSFloat API is mocked.
@@ -132,10 +131,10 @@ def test_event_cs_float_item_listing_details(db_session, mock_s3):
     bronze_job_id = jobs[1].job_id
     s3 = boto3.client("s3")
     objects = s3.list_objects_v2(
-        Bucket=mock_s3, Prefix=f"csfloat/listing_detail/{bronze_job_id}"
+        Bucket=mock_s3, Prefix=f"csfloat/item_listing_details/{bronze_job_id}"
     )["Contents"]
     assert len(objects) == 1
-    assert objects[0]["Key"] == f"csfloat/listing_detail/{bronze_job_id}.json.gz"
+    assert objects[0]["Key"] == f"csfloat/item_listing_details/{bronze_job_id}.json.gz"
 
     head = s3.head_object(Bucket=mock_s3, Key=objects[0]["Key"])
     assert head["ContentType"] == "application/json"
@@ -162,16 +161,16 @@ def test_event_cs_float_item_listing_details(db_session, mock_s3):
 def test_listing_details_bronze_load_writes_gzip_object(mock_s3):
     """
     bronze_load writes exactly one gzipped JSON object at
-    csfloat/listing_detail/<job_id>.json.gz and returns the count written.
+    csfloat/item_listing_details/<job_id>.json.gz and returns the count written.
     """
     job_id = "22222222-2222-2222-2222-222222222222"
     payload = [_raw_listing("900000000000000010", AK_NAME, 0.234)]
-    loader = CSFloatListingDetailLoader(datasource_id="1")
+    loader = CSFloatListingDetailETL(datasource_id="1")
 
     count = loader.bronze_load(payload, job_id=job_id)
 
     assert count == 1
-    key = f"csfloat/listing_detail/{job_id}.json.gz"
+    key = f"csfloat/item_listing_details/{job_id}.json.gz"
     head = boto3.client("s3").head_object(Bucket=mock_s3, Key=key)
     assert head["ContentType"] == "application/json"
     assert head["ContentEncoding"] == "gzip"
@@ -319,7 +318,7 @@ def test_listing_details_upserts_in_batches(db_session, mock_s3, monkeypatch):
     _cleanup_listing_rows(db_session, ids)
 
     monkeypatch.setattr(
-        'chalicelib.loaders.csfloat.load_item_listing_details.BATCH_SIZE', 2
+        'chalicelib.etl.csfloat.item_listing_details.BATCH_SIZE', 2
     )
     listings_by_name = {AK_NAME: [_raw_listing(i, AK_NAME, 0.1) for i in ids]}
 

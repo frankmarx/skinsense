@@ -1,6 +1,6 @@
 """
 Tests for parse_market_hash_name: the shared market hash name parser used
-by every silver loader to build item_master rows.
+by every silver ETL to build item_master rows.
 
 Steam market hash name conventions covered (no database):
 - Plain weapons: "AK-47 | Redline (Field-Tested)"
@@ -9,7 +9,7 @@ Steam market hash name conventions covered (no database):
 - Souvenirs: "Souvenir AWP | Asiimov (Field-Tested)"
 - No-wear / no-skin items such as cases and stickers
 """
-from chalicelib.event_definition.helpers.csfloat_helpers import parse_market_hash_name
+from chalicelib.etl.shared.market_hash_name import parse_market_hash_name
 
 
 def test_plain_weapon():

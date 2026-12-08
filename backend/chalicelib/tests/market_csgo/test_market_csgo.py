@@ -1,5 +1,5 @@
 """
-Tests for the market_csgo_full_export pipeline (MarketCsgoFullExportLoader):
+Tests for the etl_market_csgo_item_listing_details pipeline (MarketCsgoListingDetailETL):
 extract -> S3 bronze (moto-mocked, one object per API file under a per-job
 prefix) -> silver upsert into the test database.
 
@@ -14,9 +14,9 @@ Run just this suite:
 import boto3
 from unittest.mock import patch
 
-from chalicelib.orchestration.sqs_registry import EVENT_REGISTRY
-from chalicelib.orchestration.logging import EventLogger
-from chalicelib.loaders.market_csgo.load_full_export import MarketCsgoFullExportLoader
+from chalicelib.orchestration.runner import run_event
+from chalicelib.orchestration.event_logger import EventLogger
+from chalicelib.etl.market_csgo.item_listing_details import MarketCsgoListingDetailETL
 from chalicelib.storage.bronze_s3 import get_bronze
 from chalicelib.models import (
     ItemListingDetail,
@@ -140,25 +140,24 @@ def _simple_chunks(rows_by_name: dict[str, list[dict]]) -> dict[str, list[list]]
 
 def _run_full_export_event(db_session, chunks: dict[str, list[list]], market_hash_names=None):
     """
-    Runs one full market_csgo_full_export event (extract -> bronze ->
+    Runs one full etl_market_csgo_item_listing_details event (extract -> bronze ->
     silver) with the market.csgo.com API mocked, mimicking the SQS
     consumer. Returns (result, jobs) for the event.
     """
-    handler = EVENT_REGISTRY['market_csgo_full_export']
-    event_logger = EventLogger(event_type='market_csgo_full_export', source='test')
+    event_logger = EventLogger(event_type='etl_market_csgo_item_listing_details', source='test')
     event_logger.create_event()
 
     with patch(
-        'chalicelib.loaders.market_csgo.load_full_export.get_full_export_index',
+        'chalicelib.etl.market_csgo.item_listing_details.get_full_export_index',
         return_value=_index(),
     ), patch(
-        'chalicelib.loaders.market_csgo.load_full_export.get_full_export_chunk',
+        'chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk',
         side_effect=lambda chunk_name: chunks.get(chunk_name, []),
     ):
         if market_hash_names is None:
-            result = handler(event_logger)
+            result = run_event(event_logger, 'etl_market_csgo_item_listing_details')
         else:
-            result = handler(event_logger, market_hash_names=market_hash_names)
+            result = run_event(event_logger, 'etl_market_csgo_item_listing_details', market_hash_names=market_hash_names)
 
     jobs = db_session.query(JobLogDetails).filter(
         JobLogDetails.event_id == event_logger.event_id
@@ -182,9 +181,9 @@ def _silver_rows(db_session):
     ).all()
 
 
-def test_event_market_csgo_full_export(db_session, mock_s3):
+def test_event_etl_market_csgo_item_listing_details(db_session, mock_s3):
     """
-    Tests the full market_csgo_full_export event end to end with S3 bronze
+    Tests the full etl_market_csgo_item_listing_details event end to end with S3 bronze
     (moto) and the real test database: one gzipped bronze object per API
     file (index + chunks) under the 'Loading Bronze' job's prefix, and
     silver rows keyed by classid_instanceid with prices converted from
@@ -217,13 +216,13 @@ def test_event_market_csgo_full_export(db_session, mock_s3):
     bronze_job_id = jobs[1].job_id
     s3 = boto3.client("s3")
     objects = s3.list_objects_v2(
-        Bucket=mock_s3, Prefix=f"market_csgo/full_export/{bronze_job_id}/"
+        Bucket=mock_s3, Prefix=f"market_csgo/item_listing_details/{bronze_job_id}/"
     )["Contents"]
     keys = sorted(obj["Key"] for obj in objects)
     assert keys == [
-        f"market_csgo/full_export/{bronze_job_id}/{CHUNK_NAMES[0]}.json.gz",
-        f"market_csgo/full_export/{bronze_job_id}/{CHUNK_NAMES[1]}.json.gz",
-        f"market_csgo/full_export/{bronze_job_id}/index.json.gz",
+        f"market_csgo/item_listing_details/{bronze_job_id}/{CHUNK_NAMES[0]}.json.gz",
+        f"market_csgo/item_listing_details/{bronze_job_id}/{CHUNK_NAMES[1]}.json.gz",
+        f"market_csgo/item_listing_details/{bronze_job_id}/index.json.gz",
     ]
 
     head = s3.head_object(Bucket=mock_s3, Key=keys[0])
@@ -282,15 +281,15 @@ def test_event_market_csgo_full_export(db_session, mock_s3):
 def test_market_csgo_bronze_load_writes_chunk_objects(mock_s3):
     """
     bronze_load writes one gzipped JSON object per API file (index + each
-    chunk) under market_csgo/full_export/<job_id>/ and returns the number
+    chunk) under market_csgo/item_listing_details/<job_id>/ and returns the number
     of raw chunk rows written.
     """
     job_id = "33333333-3333-3333-3333-333333333333"
     chunks = _simple_chunks(_rows_by_name())
-    loader = MarketCsgoFullExportLoader(datasource_id="3")
+    loader = MarketCsgoListingDetailETL(datasource_id="3")
 
     with patch(
-        'chalicelib.loaders.market_csgo.load_full_export.get_full_export_chunk',
+        'chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk',
         side_effect=lambda chunk_name: chunks[chunk_name],
     ):
         rows_written = loader.bronze_load(_index(), job_id=job_id)
@@ -299,23 +298,23 @@ def test_market_csgo_bronze_load_writes_chunk_objects(mock_s3):
     s3 = boto3.client("s3")
     keys = sorted(
         obj["Key"] for obj in s3.list_objects_v2(
-            Bucket=mock_s3, Prefix=f"market_csgo/full_export/{job_id}/"
+            Bucket=mock_s3, Prefix=f"market_csgo/item_listing_details/{job_id}/"
         )["Contents"]
     )
     assert keys == [
-        f"market_csgo/full_export/{job_id}/{CHUNK_NAMES[0]}.json.gz",
-        f"market_csgo/full_export/{job_id}/{CHUNK_NAMES[1]}.json.gz",
-        f"market_csgo/full_export/{job_id}/index.json.gz",
+        f"market_csgo/item_listing_details/{job_id}/{CHUNK_NAMES[0]}.json.gz",
+        f"market_csgo/item_listing_details/{job_id}/{CHUNK_NAMES[1]}.json.gz",
+        f"market_csgo/item_listing_details/{job_id}/index.json.gz",
     ]
     for key in keys:
         head = s3.head_object(Bucket=mock_s3, Key=key)
         assert head["ContentType"] == "application/json"
         assert head["ContentEncoding"] == "gzip"
-    assert get_bronze(f"s3://{mock_s3}/market_csgo/full_export/{job_id}/index.json.gz") == _index()
-    assert get_bronze(f"s3://{mock_s3}/market_csgo/full_export/{job_id}/{CHUNK_NAMES[0]}.json.gz") == chunks[CHUNK_NAMES[0]]
+    assert get_bronze(f"s3://{mock_s3}/market_csgo/item_listing_details/{job_id}/index.json.gz") == _index()
+    assert get_bronze(f"s3://{mock_s3}/market_csgo/item_listing_details/{job_id}/{CHUNK_NAMES[0]}.json.gz") == chunks[CHUNK_NAMES[0]]
 
 
-def test_market_csgo_full_export_without_names_loads_everything(db_session, mock_s3):
+def test_market_csgo_item_listing_details_without_names_loads_everything(db_session, mock_s3):
     """
     Without market_hash_names, every row in the export is loaded into
     silver — not just the ones a filtered run would target.

@@ -11,8 +11,8 @@ class JobLogDetails(Base):
     event_id = Column(UUID(as_uuid=True), nullable=False)
     action = Column(String, nullable=False)
     # Structured stage of the job: 'extract' | 'bronze_load' |
-    # 'silver_transform' | 'check'. Nullable for historical rows that
-    # predate the column.
+    # 'silver_transform' ('check' on historical rows from the retired
+    # test_api_connectors check). Nullable for rows that predate the column.
     stage = Column(String, nullable=True)
     # Datasource the job ran for, inherited from the event's pipeline
     # (Integer ID; NULL for cross-source pipelines and historical rows).

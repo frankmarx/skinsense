@@ -5,13 +5,13 @@ S3 bronze layer, and transform the requested rows into silver
 ``item_listing_detail`` rows.
 
 Bronze is multi-object: one gzipped JSON file per API file under a per-job
-prefix ``market_csgo/full_export/<job_id>/`` (see
+prefix ``market_csgo/item_listing_details/<job_id>/`` (see
 chalicelib.storage.bronze_s3), where ``<job_id>`` is the 'Loading Bronze'
 job's job_log_details.job_id:
 
-- ``market_csgo/full_export/<job_id>/index.json.gz`` — the raw index
+- ``market_csgo/item_listing_details/<job_id>/index.json.gz`` — the raw index
   (current chunk list + column order).
-- ``market_csgo/full_export/<job_id>/<chunk_name>.json.gz`` — each chunk's
+- ``market_csgo/item_listing_details/<job_id>/<chunk_name>.json.gz`` — each chunk's
   raw positional-array rows, verbatim.
 
 Chunk rows are positional arrays in the index ``format`` order; the silver
@@ -35,13 +35,13 @@ from chalicelib.connectors.market_csgo.client import (
 )
 from chalicelib.connectors.market_csgo.schemas import FullExportListing
 from chalicelib.db import db_transaction
-from chalicelib.event_definition.helpers.csfloat_helpers import parse_market_hash_name
-from chalicelib.event_definition.helpers.generic_helpers import (
+from chalicelib.etl.feed_etl import FeedETL
+from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
     ensure_datasource_row,
 )
-from chalicelib.loaders.feed_loader import FeedLoader
-from chalicelib.loaders.upsert import conditional_upsert
+from chalicelib.etl.shared.market_hash_name import parse_market_hash_name
+from chalicelib.etl.shared.upsert import conditional_upsert
 from chalicelib.models import ItemListingDetail
 from chalicelib.storage.bronze_s3 import (
     bronze_file_key,
@@ -55,7 +55,7 @@ from chalicelib.utils.config import get_s3_bronze_bucket
 logger = logging.getLogger('chalice')
 
 DATASOURCE = 'market_csgo'
-ENDPOINT = 'full_export'
+FEED = 'item_listing_details'
 INDEX_FILENAME = 'index'
 
 # market.csgo.com datasource row (FK target for silver rows).
@@ -70,7 +70,7 @@ MILLS_PER_DOLLAR = 1000
 BATCH_SIZE = 500
 
 # Marketplace data columns compared/updated on conflict. Same contract as
-# the CSFloat listing-detail loader: excludes the conflict key
+# the CSFloat listing-detail ETL: excludes the conflict key
 # (datasource_id, listing_id), ins_job_id, upd_job_id, and the deprecated
 # 'day' column.
 DATA_COLUMNS = [
@@ -104,7 +104,7 @@ STAMP_TIMEZONE = timezone(timedelta(hours=3))
 def _parse_stamp(stamp) -> datetime | None:
     """
     Parses a market.csgo.com listing timestamp (UTC+3 server time) into a
-    timezone-aware UTC datetime, matching the CSFloat loader's storage
+    timezone-aware UTC datetime, matching the CSFloat ETL's storage
     convention.
     """
     if not stamp:
@@ -128,7 +128,7 @@ def _parse_float(value) -> float | None:
         return None
 
 
-class MarketCsgoFullExportLoader(FeedLoader):
+class MarketCsgoListingDetailETL(FeedETL):
     """Full-export index + chunks -> S3 bronze -> silver upsert pipeline for
     market.csgo.com listing details."""
 
@@ -164,12 +164,12 @@ class MarketCsgoFullExportLoader(FeedLoader):
         """
         Writes the index and every chunk to the S3 bronze layer for this job.
 
-        The index goes to ``market_csgo/full_export/<job_id>/index.json.gz``
+        The index goes to ``market_csgo/item_listing_details/<job_id>/index.json.gz``
         and each chunk's rows verbatim to
-        ``market_csgo/full_export/<job_id>/<chunk_name>.json.gz``; re-running
+        ``market_csgo/item_listing_details/<job_id>/<chunk_name>.json.gz``; re-running
         the same job overwrites the same keys, so SQS retries are
         idempotent. The job prefix URI is derivable from the job ID via
-        ``bronze_job_prefix(DATASOURCE, ENDPOINT, job_id)``, which
+        ``bronze_job_prefix(DATASOURCE, FEED, job_id)``, which
         ``silver_transform`` uses to read the objects back.
 
         Returns:
@@ -178,13 +178,13 @@ class MarketCsgoFullExportLoader(FeedLoader):
         """
         chunk_names = raw_data.get('items', [])
         self.log(f"Writing full-export index and {len(chunk_names)} chunk(s) to bronze S3 for job {job_id}")
-        put_bronze_file(DATASOURCE, ENDPOINT, job_id, INDEX_FILENAME, raw_data)
+        put_bronze_file(DATASOURCE, FEED, job_id, INDEX_FILENAME, raw_data)
         rows_written = 0
         for chunk_name in chunk_names:
             rows = get_full_export_chunk(chunk_name)
             rows_written += len(rows)
-            put_bronze_file(DATASOURCE, ENDPOINT, job_id, chunk_name, rows)
-        prefix_uri = f"s3://{get_s3_bronze_bucket()}/{DATASOURCE}/{ENDPOINT}/{job_id}"
+            put_bronze_file(DATASOURCE, FEED, job_id, chunk_name, rows)
+        prefix_uri = f"s3://{get_s3_bronze_bucket()}/{DATASOURCE}/{FEED}/{job_id}"
         self.log(f"Bronze objects written under: {prefix_uri}")
         return rows_written
 
@@ -196,7 +196,7 @@ class MarketCsgoFullExportLoader(FeedLoader):
         datasource_id '3'.
 
         Everything is resolved from the bronze prefix for this job's ID
-        (``market_csgo/full_export/<job_id>/``), never from the in-memory
+        (``market_csgo/item_listing_details/<job_id>/``), never from the in-memory
         extract payload, so silver can re-run against any job's bronze
         export regardless of which job wrote it. When
         ``market_hash_names`` is given, only rows for those names are
@@ -206,7 +206,7 @@ class MarketCsgoFullExportLoader(FeedLoader):
         format -> filter -> validate -> upsert) so memory stays bounded.
         Malformed records are skipped and logged instead of failing the
         batch. The upsert (see
-        chalicelib.loaders.upsert.conditional_upsert) runs in batches with
+        chalicelib.etl.shared.upsert.conditional_upsert) runs in batches with
         job-lineage semantics: unchanged rows are left untouched (including
         upd_job_id), changed rows get their data columns and upd_job_id
         refreshed, and ins_job_id is never modified.
@@ -214,8 +214,8 @@ class MarketCsgoFullExportLoader(FeedLoader):
         Returns:
             int: The number of silver rows inserted or updated.
         """
-        bronze_prefix = bronze_job_prefix(DATASOURCE, ENDPOINT, job_id)
-        index = get_bronze(bronze_file_key(DATASOURCE, ENDPOINT, job_id, INDEX_FILENAME))
+        bronze_prefix = bronze_job_prefix(DATASOURCE, FEED, job_id)
+        index = get_bronze(bronze_file_key(DATASOURCE, FEED, job_id, INDEX_FILENAME))
         columns = index.get('format', [])
 
         chunk_keys = [

@@ -8,18 +8,24 @@
       "iam_policy_file": "dev-policy.json",
       "environment_variables": {
         "DB_URL": "",
-        "COGNITO_CLIENT_ID": "",
-        "COGNITO_USER_POOL_ID": "",
+        "COGNITO_CLIENT_ID": "3qlie073apo3stn0hj9h12af9p",
+        "COGNITO_USER_POOL_ID": "us-east-1_ultPRXTvR",
         "CSFLOAT_API_KEY": "",
         "MARKET_CSGO_API_KEY": "",
         "SQS_QUEUE_NAME": "skinsense-job-queue",
         "SQS_QUEUE_URL": "https://sqs.us-east-1.amazonaws.com/538712952225/skinsense-job-queue",
-        "S3_BRONZE_BUCKET": "skinsense-raw-data-dev"
+        "S3_BRONZE_BUCKET": "skinsense-raw-data-dev",
+        "SECRETS_SECRET_NAME": "skinsense/dev/config",
+        "AWS_ACCOUNT_ID": "538712952225",
+        "ALLOWED_ORIGIN": "http://localhost:3000"
       },
       "lambda_functions": {
         "sqs-consumer": {
           "timeout": 900,
           "memory_size": 512
+        },
+        "api_handler": {
+          "reserved_concurrency": 5
         }
       }
     },
@@ -32,14 +38,20 @@
         "COGNITO_USER_POOL_ID": "",
         "CSFLOAT_API_KEY": "",
         "MARKET_CSGO_API_KEY": "",
-        "SQS_QUEUE_NAME": "skinsense-job-queue",
-        "SQS_QUEUE_URL": "https://sqs.us-east-1.amazonaws.com/538712952225/skinsense-job-queue",
-        "S3_BRONZE_BUCKET": "skinsense-raw-data"
+        "SQS_QUEUE_NAME": "skinsense-job-queue-prod",
+        "SQS_QUEUE_URL": "https://sqs.us-east-1.amazonaws.com/538712952225/skinsense-job-queue-prod",
+        "S3_BRONZE_BUCKET": "skinsense-raw-data",
+        "SECRETS_SECRET_NAME": "skinsense/production/config",
+        "AWS_ACCOUNT_ID": "538712952225",
+        "ALLOWED_ORIGIN": "REPLACE_WITH_FRONTEND_ORIGIN"
       },
       "lambda_functions": {
         "sqs-consumer": {
           "timeout": 900,
           "memory_size": 512
+        },
+        "api_handler": {
+          "reserved_concurrency": 5
         }
       }
     }

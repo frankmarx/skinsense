@@ -1,5 +1,5 @@
 """
-Tests for the cs_float_item_listings pipeline (CSFloatListingLoader):
+Tests for the etl_csfloat_item_listings pipeline (CSFloatListingETL):
 extract -> S3 bronze (moto-mocked) -> silver upsert into the test database
 as daily item_day_listing snapshots.
 
@@ -15,8 +15,8 @@ import boto3
 from datetime import date
 from unittest.mock import patch
 
-from chalicelib.orchestration.sqs_registry import EVENT_REGISTRY
-from chalicelib.orchestration.logging import EventLogger
+from chalicelib.orchestration.runner import run_event
+from chalicelib.orchestration.event_logger import EventLogger
 from chalicelib.storage.bronze_s3 import get_bronze
 from chalicelib.models import (
     ItemMaster,
@@ -72,19 +72,18 @@ def _cleanup_day_rows(db_session):
 
 def _run_item_listings_event(db_session, raw_listings: list[dict]):
     """
-    Runs one full cs_float_item_listings event (extract -> bronze ->
+    Runs one full etl_csfloat_item_listings event (extract -> bronze ->
     silver) with the CSFloat API mocked, mimicking the SQS consumer.
     Returns (result, jobs) for the event.
     """
-    handler = EVENT_REGISTRY['cs_float_item_listings']
-    event_logger = EventLogger(event_type='cs_float_item_listings', source='test')
+    event_logger = EventLogger(event_type='etl_csfloat_item_listings', source='test')
     event_logger.create_event()
 
     with patch(
-        'chalicelib.loaders.csfloat.load_item_listings.get_item_listings',
+        'chalicelib.etl.csfloat.item_listings.get_item_listings',
         return_value=raw_listings,
     ):
-        result = handler(event_logger)
+        result = run_event(event_logger, 'etl_csfloat_item_listings')
 
     jobs = db_session.query(JobLogDetails).filter(
         JobLogDetails.event_id == event_logger.event_id
@@ -103,9 +102,9 @@ def _today_rows(db_session):
     ).all()
 
 
-def test_event_cs_float_item_listings(db_session, mock_s3):
+def test_event_etl_csfloat_item_listings(db_session, mock_s3):
     """
-    Tests the full cs_float_item_listings event end to end with S3 bronze
+    Tests the full etl_csfloat_item_listings event end to end with S3 bronze
     (moto) and the real test database: exactly one gzipped bronze object
     keyed by the 'Loading Bronze' job ID, and today's item_day_listing rows
     stamped with that same job ID. The CSFloat API is mocked.
@@ -137,10 +136,10 @@ def test_event_cs_float_item_listings(db_session, mock_s3):
     bronze_job_id = jobs[1].job_id
     s3 = boto3.client("s3")
     objects = s3.list_objects_v2(
-        Bucket=mock_s3, Prefix=f"csfloat/price_list/{bronze_job_id}"
+        Bucket=mock_s3, Prefix=f"csfloat/item_listings/{bronze_job_id}"
     )["Contents"]
     assert len(objects) == 1
-    assert objects[0]["Key"] == f"csfloat/price_list/{bronze_job_id}.json.gz"
+    assert objects[0]["Key"] == f"csfloat/item_listings/{bronze_job_id}.json.gz"
 
     head = s3.head_object(Bucket=mock_s3, Key=objects[0]["Key"])
     assert head["ContentType"] == "application/json"

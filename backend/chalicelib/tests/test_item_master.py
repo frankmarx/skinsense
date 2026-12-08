@@ -1,13 +1,13 @@
 """
-Tests for the generic helper get_tracked_market_hash_names (DB-backed but
+Tests for the item_master helpers (DB-backed but
 scoped to rows the test owns; no table creation or truncation).
 
 Run just this suite:
-    ./venv/bin/python -m pytest chalicelib/tests/test_generic_helpers.py -v
+    ./venv/bin/python -m pytest chalicelib/tests/test_item_master.py -v
 """
 import uuid
 
-from chalicelib.event_definition.helpers.generic_helpers import (
+from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
     get_or_create_item,
     get_tracked_market_hash_names,

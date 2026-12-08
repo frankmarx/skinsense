@@ -18,12 +18,12 @@
         "sqs:GetQueueAttributes",
         "sqs:SendMessage"
       ],
-      "Resource": "*"
+      "Resource": "arn:aws:sqs:us-east-1:538712952225:skinsense-job-queue"
     },
     {
       "Effect": "Allow",
       "Action": "secretsmanager:GetSecretValue",
-      "Resource": "arn:aws:secretsmanager:us-east-1:538712952225:secret:skinsense/production/config*"
+      "Resource": "arn:aws:secretsmanager:us-east-1:538712952225:secret:skinsense/dev/config*"
     },
     {
       "Effect": "Allow",

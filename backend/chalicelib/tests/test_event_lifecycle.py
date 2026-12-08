@@ -20,8 +20,8 @@ from unittest.mock import patch
 
 import boto3
 
-from chalicelib.orchestration.event_registry import SCHEDULE_GROUPS
-from chalicelib.orchestration.pipeline_registry import validate_schedule_groups
+from chalicelib.orchestration.event_definitions import SCHEDULE_GROUPS
+from chalicelib.orchestration.runner import validate_schedule_groups
 from chalicelib.tests.pipeline_test_utils import (
     consume_test_event,
     enqueue_test_event,
@@ -101,7 +101,7 @@ def test_successful_feed_event_completes_with_stages_and_counts(db_session, mock
         _raw_price_list_entry(AK_NAME, min_price=125000, quantity=142),
         _raw_price_list_entry(AWP_NAME, min_price=650000, quantity=48),
     ]
-    event_id = enqueue_test_event('cs_float_item_listings')
+    event_id = enqueue_test_event('etl_csfloat_item_listings')
 
     # Enqueued events start 'Queued' with the pipeline's datasource_id.
     event = _event_row(db_session, event_id)
@@ -110,10 +110,10 @@ def test_successful_feed_event_completes_with_stages_and_counts(db_session, mock
     assert event.end_time is None
 
     with patch(
-        'chalicelib.loaders.csfloat.load_item_listings.get_item_listings',
+        'chalicelib.etl.csfloat.item_listings.get_item_listings',
         return_value=payload,
     ):
-        consume_test_event(event_id, 'cs_float_item_listings')
+        consume_test_event(event_id, 'etl_csfloat_item_listings')
 
     event = _event_row(db_session, event_id)
     assert event.status == 'Completed'
@@ -134,10 +134,10 @@ def test_successful_feed_event_completes_with_stages_and_counts(db_session, mock
     bronze_job_id = jobs[1].job_id
     s3 = boto3.client("s3")
     objects = s3.list_objects_v2(
-        Bucket=mock_s3, Prefix=f"csfloat/price_list/{bronze_job_id}"
+        Bucket=mock_s3, Prefix=f"csfloat/item_listings/{bronze_job_id}"
     )["Contents"]
     assert [obj["Key"] for obj in objects] == [
-        f"csfloat/price_list/{bronze_job_id}.json.gz"
+        f"csfloat/item_listings/{bronze_job_id}.json.gz"
     ]
     assert get_bronze(f"s3://{mock_s3}/{objects[0]['Key']}") == payload
 
@@ -160,13 +160,13 @@ def test_failing_extract_fails_event_and_stops_later_jobs(db_session, mock_s3):
     extract job is 'Failed' with its own error_message and no record count,
     and no later jobs (bronze/silver) or bronze objects are created.
     """
-    event_id = enqueue_test_event('cs_float_item_listings')
+    event_id = enqueue_test_event('etl_csfloat_item_listings')
 
     with patch(
-        'chalicelib.loaders.csfloat.load_item_listings.get_item_listings',
+        'chalicelib.etl.csfloat.item_listings.get_item_listings',
         side_effect=RuntimeError("simulated extract failure"),
     ):
-        consume_test_event(event_id, 'cs_float_item_listings')
+        consume_test_event(event_id, 'etl_csfloat_item_listings')
 
     event = _event_row(db_session, event_id)
     assert event.status == 'Failed'
@@ -185,7 +185,7 @@ def test_failing_extract_fails_event_and_stops_later_jobs(db_session, mock_s3):
     s3 = boto3.client("s3")
     for job in jobs:
         listing = s3.list_objects_v2(
-            Bucket=mock_s3, Prefix=f"csfloat/price_list/{job.job_id}"
+            Bucket=mock_s3, Prefix=f"csfloat/item_listings/{job.job_id}"
         ).get("Contents", [])
         assert listing == []
 
@@ -196,9 +196,9 @@ def test_missing_required_param_fails_event_without_jobs(db_session):
     job is created, so the event ends 'Failed' with an error_message and
     job_log_details has no rows for it.
     """
-    event_id = enqueue_test_event('cs_float_item_listing_details', params={})
+    event_id = enqueue_test_event('etl_csfloat_item_listing_details', params={})
 
-    consume_test_event(event_id, 'cs_float_item_listing_details', params={})
+    consume_test_event(event_id, 'etl_csfloat_item_listing_details', params={})
 
     event = _event_row(db_session, event_id)
     assert event.status == 'Failed'
@@ -210,7 +210,7 @@ def test_missing_required_param_fails_event_without_jobs(db_session):
 
 def test_unknown_event_type_marks_event_failed(db_session):
     """
-    An event whose type has no handler: the consumer logs the problem and
+    An event whose type has no event definition: the consumer logs the problem and
     marks the event row 'Failed' with a clear message (no jobs run).
     """
     event_id = enqueue_test_event('not_a_registered_event_type')
@@ -220,7 +220,7 @@ def test_unknown_event_type_marks_event_failed(db_session):
     event = _event_row(db_session, event_id)
     assert event.status == 'Failed'
     assert event.end_time is not None
-    assert 'No handler registered' in event.error_message
+    assert 'No event definition for event type' in event.error_message
     assert _jobs_for(db_session, event_id) == []
 
 
@@ -232,7 +232,7 @@ def test_unknown_event_id_is_dropped_without_row(db_session):
     import uuid
 
     missing_id = str(uuid.uuid4())
-    consume_test_event(missing_id, 'cs_float_item_listings')
+    consume_test_event(missing_id, 'etl_csfloat_item_listings')
 
     assert db_session.query(EventLogDetails).filter(
         EventLogDetails.event_id == missing_id
@@ -242,7 +242,7 @@ def test_unknown_event_id_is_dropped_without_row(db_session):
 def test_schedule_group_entry_missing_from_pipelines_fails_validation():
     """
     validate_schedule_groups raises loudly when a schedule group
-    references an event type with no PipelineDefinition, and the real
+    references an event type with no EventDefinition, and the real
     SCHEDULE_GROUPS pass validation.
     """
     with pytest.raises(RuntimeError, match="not_a_real_event"):

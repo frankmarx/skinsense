@@ -8,7 +8,7 @@ def ensure_datasource_row(db, datasource_id: str, name: str, url: str = None):
     Ensures a datasource row exists so silver rows satisfy their foreign key.
 
     Idempotent: selects first and only inserts when missing, committing with
-    the surrounding transaction. Loaders call this before their silver
+    the surrounding transaction. ETLs call this before their silver
     upserts so pipelines are self-healing on a fresh database.
     """
     ds = db.query(Datasource).filter(
@@ -66,7 +66,7 @@ def bulk_get_or_create_items(db, items_data: list[dict], job_id=None):
     :return: A dictionary mapping {full_name: item_id} where every item_id is
         a uuid.UUID object.
     """
-    # Deduplicate by full_name: callers (e.g. listing-detail loaders) pass
+    # Deduplicate by full_name: callers (e.g. listing-detail ETLs) pass
     # one entry per listing, but each distinct item must resolve to exactly
     # one ItemMaster row.
     unique_items = {}

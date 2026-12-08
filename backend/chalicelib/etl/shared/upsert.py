@@ -1,5 +1,5 @@
 """
-Shared silver upsert helper for feed loaders.
+Shared silver upsert helper for ETLs.
 
 Implements the job-lineage upsert contract used by all silver writes:
 
@@ -36,7 +36,7 @@ def conditional_upsert(db, model, values: list[dict], conflict_columns: list[str
     only and never compared.
 
     Args:
-        db: SQLAlchemy session (inside the loader's transaction).
+        db: SQLAlchemy session (inside the ETL's transaction).
         model: SQLAlchemy model class of the silver table.
         values (list[dict]): Rows to upsert, keyed by column name.
         conflict_columns (list[str]): Conflict target columns; must match a

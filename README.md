@@ -198,27 +198,27 @@ The frontend is a lightweight, responsive dashboard built with **Vite**, **React
 ## ⚙️ Architecture & Features
 
 ### 🕒 Scheduled Data Aggregation
-EventBridge scheduled triggers (defined in `backend/chalicelib/orchestration/event_registry.py`) enqueue batch jobs to an SQS queue on a recurring basis, grouped by frequency:
+EventBridge scheduled triggers (groups defined in `SCHEDULE_GROUPS`, `backend/chalicelib/orchestration/event_definitions.py`) enqueue batch jobs to an SQS queue on a recurring basis, grouped by frequency:
 - **`once_daily`**: runs the CSFloat connection test each day.
 - **`twice_daily`**: pulls the latest item listings from the **CSFloat API**.
 
-A dedicated `sqs-consumer` Lambda pulls jobs from the queue one at a time (`batch_size=1`) and dispatches each to its pipeline handler via the pipeline registry (`PIPELINES`), keeping each sync isolated per datasource. Every event is fully logged (`event_log_details`) with a final status (`Completed`/`Failed` plus error details), and every stage of every event is logged as its own job (`job_log_details`) with its stage (`extract`/`bronze_load`/`silver_transform`/`check`) and record counts. The consumer never re-raises failures to SQS (no automatic retries); a failed event is recorded and can be re-run manually by enqueuing a fresh event via `POST /events/sync`. See [docs/pipeline.md](docs/pipeline.md) for the full pipeline model.
+A dedicated `sqs-consumer` Lambda pulls jobs from the queue one at a time (`batch_size=1`) and runs each one from its event definition (`EVENT_DEFINITIONS`), keeping each sync isolated per datasource. Every event is fully logged (`event_log_details`) with a final status (`Completed`/`Failed` plus error details), and every stage of every event is logged as its own job (`job_log_details`) with its stage (`extract`/`bronze_load`/`silver_transform`/`check`) and record counts. The consumer never re-raises failures to SQS (no automatic retries); a failed event is recorded and can be re-run manually by enqueuing a fresh event via `POST /events/sync`. See [docs/pipeline.md](docs/pipeline.md) for the full pipeline model.
 
 ### 📡 REST API Endpoints
 - **`GET /skin-data/items`** — returns the current item master list from the database.
 - **`POST /events/sync`** — manually queues a sync job. Accepts `{"event_type": ...}` plus an optional `params` object forwarded to the job, e.g.:
   ```json
   {
-    "event_type": "cs_float_item_listing_details",
+    "event_type": "etl_csfloat_item_listing_details",
     "params": { "market_hash_names": ["AWP | Asiimov (Field-Tested)"] }
   }
   ```
-  The same payload works for `market_csgo_full_export` (params optional — omit `market_hash_names` to load every listing).
+  The same payload works for `etl_market_csgo_item_listing_details` (params optional — omit `market_hash_names` to load every listing).
 - **`GET /logs`** — returns recent job log entries.
 - **`GET /config`** — returns frontend auth configuration (Cognito IDs).
 
 ### 📦 Listing-Level Data (S3 bronze + Neon silver)
-Listing details (per-listing price, float, paint seed/index, StatTrak™/Souvenir flags) are pulled per item for both **CSFloat** (`cs_float_item_listing_details`) and **market.csgo.com** (`market_csgo_full_export`). CSFloat paginates its `/listings` endpoint per item; market.csgo.com's by-item search endpoint carries no float data, so its job downloads the full export (all chunks) to S3 bronze — one gzipped JSON object per API file under `market_csgo/full_export/<job_id>/` — and the silver transform reads back only the requested items. Both sources upsert into the shared `skinsense.item_listing_detail` table (keyed on `datasource_id` + listing identity). **Silver prices are stored in dollars** for every datasource (CSFloat cents and market.csgo.com mills are converted on load; bronze keeps the raw native units).
+Listing details (per-listing price, float, paint seed/index, StatTrak™/Souvenir flags) are pulled per item for both **CSFloat** (`etl_csfloat_item_listing_details`) and **market.csgo.com** (`etl_market_csgo_item_listing_details`). CSFloat paginates its `/listings` endpoint per item; market.csgo.com's by-item search endpoint carries no float data, so its job downloads the full export (all chunks) to S3 bronze — one gzipped JSON object per API file under `market_csgo/item_listing_details/<job_id>/` — and the silver transform reads back only the requested items. Both sources upsert into the shared `skinsense.item_listing_detail` table (keyed on `datasource_id` + listing identity). **Silver prices are stored in dollars** for every datasource (CSFloat cents and market.csgo.com mills are converted on load; bronze keeps the raw native units).
 
 ### 🎨 Minimalist Frontend UI Theme
 - **Dual Theme Support:** Fully reactive Dark & Light mode using standard CSS custom property injection. Responsive buttons allow quick toggle on top header.

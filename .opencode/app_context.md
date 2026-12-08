@@ -16,7 +16,7 @@ SkinSense aggregates CSGO skin data from various APIs ("Data Sources") into a Ne
     - Mandatory column: `datasource_id`
 
 ## Data Pipeline Lifecycle
-Data ingestion is managed by `FeedLoader` objects located in `backend/chalicelib/loaders/{datasourcename}/`. Each `FeedLoader` has a `job_id` (EventBridge AWS ID).
+Data ingestion is managed by `FeedETL` subclasses (one per datasource endpoint, defining its extract, load and transform) located in `backend/chalicelib/etl/{datasourcename}/`. Each `FeedETL` has a `job_id` (EventBridge AWS ID).
 
 ### Pipeline Steps
 1.  **Data Pulling** (`backend/chalicelib/connectors/`)

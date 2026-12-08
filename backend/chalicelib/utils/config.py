@@ -1,10 +1,24 @@
 import os
 import json
+import logging
 import boto3
 from functools import lru_cache
 from botocore.exceptions import ClientError
 
-SECRET_NAME = "skinsense/production/config"
+logger = logging.getLogger('chalice')
+
+# Secret name per stage. Each stage's config.json declares which secret its
+# Lambdas read via SECRETS_SECRET_NAME so dev never resolves the production
+# secret (and its database) by accident. Prod keeps the original name.
+PRODUCTION_SECRET_NAME = "skinsense/production/config"
+DEV_SECRET_NAME = "skinsense/dev/config"
+
+# Per-stage CORS origin for the API. Prod ships with a placeholder that
+# must be replaced once the frontend is hosted (a loud warning is logged
+# at startup while it is still the placeholder).
+ALLOWED_ORIGIN_PLACEHOLDER = "REPLACE_WITH_FRONTEND_ORIGIN"
+DEFAULT_ALLOWED_ORIGIN = "http://localhost:3000"
+
 
 @lru_cache(maxsize=1)
 def get_secrets():
@@ -17,12 +31,60 @@ def get_secrets():
     )
 
     try:
-        response = client.get_secret_value(SecretId=SECRET_NAME)
+        response = client.get_secret_value(SecretId=get_secret_name())
     except ClientError as e:
         print(f"Error fetching secrets: {e}")
         raise e
 
     return json.loads(response['SecretString'])
+
+
+def get_secret_name():
+    """
+    Returns the Secrets Manager secret name this stage reads.
+
+    Read only from the SECRETS_SECRET_NAME environment variable (set per
+    stage in .chalice/config.json); there is deliberately no fallback to a
+    default secret so a stage can never silently read another stage's
+    secret (previously every stage fell back to the production secret).
+
+    Returns:
+        str: The secret name, e.g. 'skinsense/dev/config'.
+
+    Raises:
+        ValueError: If SECRETS_SECRET_NAME is not set or is empty.
+    """
+    name = os.environ.get('SECRETS_SECRET_NAME')
+    if not name:
+        raise ValueError(
+            "SECRETS_SECRET_NAME is not set. Each stage must declare the "
+            "secret it reads in .chalice/config.json (dev: "
+            "'skinsense/dev/config', prod: 'skinsense/production/config')."
+        )
+    return name
+
+
+def get_allowed_origin():
+    """
+    Returns the single browser origin allowed by CORS for this stage.
+
+    Read from the ALLOWED_ORIGIN environment variable (set per stage in
+    .chalice/config.json). Defaults to the local dev origin when unset
+    (e.g. plain `chalice local` without config injection) — never '*'.
+    """
+    return os.environ.get('ALLOWED_ORIGIN') or DEFAULT_ALLOWED_ORIGIN
+
+
+def get_aws_account_id():
+    """
+    Returns the AWS account ID for this stage (non-secret identifier).
+
+    Read from the AWS_ACCOUNT_ID environment variable (set per stage in
+    .chalice/config.json); used to build resource ARNs such as the Cognito
+    user pool ARN for the admin authorizer.
+    """
+    return os.environ.get('AWS_ACCOUNT_ID')
+
 
 def get_db_url():
     return os.environ.get('DB_URL') or get_secrets().get('DB_URL')

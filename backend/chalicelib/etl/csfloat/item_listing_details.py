@@ -4,7 +4,7 @@ persist the raw response to the S3 bronze layer, and transform it into
 silver ``item_listing_detail`` rows.
 
 Bronze is one gzipped JSON object per job at
-``csfloat/listing_detail/<job_id>.json.gz`` (see chalicelib.storage.bronze_s3),
+``csfloat/item_listing_details/<job_id>.json.gz`` (see chalicelib.storage.bronze_s3),
 where ``<job_id>`` is the 'Loading Bronze' job's job_log_details.job_id.
 Silver rows carry that job ID in ``ins_job_id``/``upd_job_id`` so every row
 points back to the bronze object it came from. Bronze keeps prices in the
@@ -18,20 +18,20 @@ from datetime import datetime
 from chalicelib.connectors.csfloat.client import get_item_listing_details
 from chalicelib.connectors.csfloat.schemas import ListingDetail
 from chalicelib.db import db_transaction
-from chalicelib.event_definition.helpers.csfloat_helpers import parse_market_hash_name
-from chalicelib.event_definition.helpers.generic_helpers import (
+from chalicelib.etl.feed_etl import FeedETL
+from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
     ensure_datasource_row,
 )
-from chalicelib.loaders.feed_loader import FeedLoader
-from chalicelib.loaders.upsert import conditional_upsert
+from chalicelib.etl.shared.market_hash_name import parse_market_hash_name
+from chalicelib.etl.shared.upsert import conditional_upsert
 from chalicelib.models import ItemListingDetail
 from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
 logger = logging.getLogger('chalice')
 
 DATASOURCE = 'csfloat'
-ENDPOINT = 'listing_detail'
+FEED = 'item_listing_details'
 
 # CSFloat prices are integer USD cents; silver stores dollars.
 CENTS_PER_DOLLAR = 100
@@ -46,7 +46,7 @@ BATCH_SIZE = 500
 
 # Marketplace data columns compared/updated on conflict. Excludes the
 # conflict key (datasource_id, listing_id), ins_job_id, upd_job_id, and the
-# deprecated 'day' column (never written by this loader).
+# deprecated 'day' column (never written by this ETL).
 DATA_COLUMNS = [
     'item_id',
     'listing_created_ts',
@@ -61,7 +61,7 @@ DATA_COLUMNS = [
 ]
 
 
-class CSFloatListingDetailLoader(FeedLoader):
+class CSFloatListingDetailETL(FeedETL):
     """Extract -> S3 bronze -> silver upsert pipeline for CSFloat listing details."""
 
     def extract(self, market_hash_names: list[str]) -> list[dict]:
@@ -86,14 +86,14 @@ class CSFloatListingDetailLoader(FeedLoader):
         Writes the raw extract to the S3 bronze layer for this job.
 
         The payload is stored verbatim (gzipped JSON) at
-        ``csfloat/listing_detail/<job_id>.json.gz``; re-running the same job
+        ``csfloat/item_listing_details/<job_id>.json.gz``; re-running the same job
         overwrites the same key, so SQS retries are idempotent.
 
         Returns:
             int: The number of raw records written to bronze.
         """
         self.log(f"Writing {len(raw_data)} raw record(s) to bronze S3 for job {job_id}")
-        bronze_uri = put_bronze(DATASOURCE, ENDPOINT, job_id, raw_data)
+        bronze_uri = put_bronze(DATASOURCE, FEED, job_id, raw_data)
         self.log(f"Bronze object written: {bronze_uri}")
         return len(raw_data)
 
@@ -104,13 +104,13 @@ class CSFloatListingDetailLoader(FeedLoader):
         upserts them into ``skinsense.item_listing_detail``.
 
         The input is read back from bronze by the bronze_load job's ID
-        (``csfloat/listing_detail/<job_id>.json.gz``), never from the
+        (``csfloat/item_listing_details/<job_id>.json.gz``), never from the
         in-memory extract payload, so silver can re-run against any job's
         bronze object. ``market_hash_names`` is accepted for the generic
         runner's signature compatibility and ignored: the extract already
         scoped the bronze payload to the requested items. Malformed
         records are skipped and logged instead of failing the batch. The
-        upsert (see chalicelib.loaders.upsert.conditional_upsert) runs in
+        upsert (see chalicelib.etl.shared.upsert.conditional_upsert) runs in
         batches with job-lineage semantics: unchanged rows are left
         untouched (including upd_job_id), changed rows get their data
         columns and upd_job_id refreshed, and ins_job_id is never modified.
@@ -118,7 +118,7 @@ class CSFloatListingDetailLoader(FeedLoader):
         Returns:
             int: The number of silver rows inserted or updated.
         """
-        records = get_bronze(bronze_key(DATASOURCE, ENDPOINT, job_id))
+        records = get_bronze(bronze_key(DATASOURCE, FEED, job_id))
         if not isinstance(records, list) or not records:
             logger.warning("No bronze records found for job %s", job_id)
             return 0

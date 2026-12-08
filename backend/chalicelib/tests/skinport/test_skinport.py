@@ -1,6 +1,6 @@
 """
-Tests for the skinport_sales_history pipeline
-(SkinportSalesHistoryLoader): extract -> S3 bronze (moto-mocked). Silver is
+Tests for the etl_skinport_item_sales_history pipeline
+(SkinportSalesHistoryETL): extract -> S3 bronze (moto-mocked). Silver is
 not implemented yet, so the event deliberately fails at the
 silver_transform stage (see docs/pipeline.md): extract and bronze_load
 complete and keep their bronze data, the silver job is Failed with the
@@ -53,22 +53,22 @@ SAMPLE_SALES_HISTORY = [
 ]
 
 
-def test_event_skinport_sales_history(db_session, mock_s3):
+def test_event_etl_skinport_item_sales_history(db_session, mock_s3):
     """
-    Tests the skinport_sales_history event end to end through the SQS
+    Tests the etl_skinport_item_sales_history event end to end through the SQS
     consumer: extract and bronze_load complete with record counts and
     exactly one gzipped bronze object at
-    skinport/sales_history/<job_id>.json.gz holding the raw API response;
+    skinport/item_sales_history/<job_id>.json.gz holding the raw API response;
     silver_transform fails with NotImplementedError, ending the event
     'Failed' with an error message. The SkinPort API is mocked.
     """
-    event_id = enqueue_test_event('skinport_sales_history')
+    event_id = enqueue_test_event('etl_skinport_item_sales_history')
 
     with patch(
-        'chalicelib.loaders.skinport.load_sales_history.get_sales_history',
+        'chalicelib.etl.skinport.item_sales_history.get_sales_history',
         return_value=SAMPLE_SALES_HISTORY,
     ):
-        consume_test_event(event_id, 'skinport_sales_history')
+        consume_test_event(event_id, 'etl_skinport_item_sales_history')
 
     event = db_session.query(EventLogDetails).filter(
         EventLogDetails.event_id == event_id
@@ -96,10 +96,10 @@ def test_event_skinport_sales_history(db_session, mock_s3):
     bronze_job_id = jobs[1].job_id
     s3 = boto3.client("s3")
     objects = s3.list_objects_v2(
-        Bucket=mock_s3, Prefix=f"skinport/sales_history/{bronze_job_id}"
+        Bucket=mock_s3, Prefix=f"skinport/item_sales_history/{bronze_job_id}"
     )["Contents"]
     assert len(objects) == 1
-    assert objects[0]["Key"] == f"skinport/sales_history/{bronze_job_id}.json.gz"
+    assert objects[0]["Key"] == f"skinport/item_sales_history/{bronze_job_id}.json.gz"
 
     head = s3.head_object(Bucket=mock_s3, Key=objects[0]["Key"])
     assert head["ContentType"] == "application/json"

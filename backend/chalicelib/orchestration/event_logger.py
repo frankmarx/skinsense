@@ -67,7 +67,7 @@ class EventLogger:
             event_id (str): ID of an existing event to attach to. When
                 provided, ``event_type`` and ``source`` must be omitted; the
                 rest of the event's information is loaded from the database.
-            event_type (str): Type of a new event (e.g. 'cs_float_test_connection').
+            event_type (str): Type of a new event (e.g. 'etl_csfloat_test_connection').
                 Required (with ``source``) when ``event_id`` is omitted.
             source (str): Origin of a new event ('scheduled' or 'custom').
                 Required (with ``event_type``) when ``event_id`` is omitted.
@@ -114,7 +114,7 @@ class EventLogger:
 
         Inserts a row for the event using the ID generated at construction,
         stamping the start time, status 'Queued', and the datasource_id
-        from the event's PIPELINES entry (None for cross-source pipelines
+        from the event's EVENT_DEFINITIONS entry (None for cross-source pipelines
         and unknown event types). The event's end time remains unset until
         ``finish_event()`` is called.
 
@@ -128,9 +128,9 @@ class EventLogger:
                 a duplicate or buggy call.
         """
         # Imported here to keep the module import graph acyclic.
-        from chalicelib.orchestration.pipeline_registry import PIPELINES
+        from chalicelib.orchestration.event_definitions import EVENT_DEFINITIONS
 
-        definition = PIPELINES.get(self.event_type)
+        definition = EVENT_DEFINITIONS.get(self.event_type)
         datasource_id = definition.datasource_id if definition else None
 
         with SessionLocal() as db:
@@ -230,8 +230,8 @@ class EventLogger:
             action (str): Free-text description of the work the job performs
                 (e.g. 'Extracting raw records').
             stage (str | None): Structured stage of the job: 'extract',
-                'bronze_load', 'silver_transform', or 'check'. None only for
-                rows predating the stage column.
+                'bronze_load', or 'silver_transform'. None only for rows
+                predating the stage column.
 
         Returns:
             str: The newly generated job ID.
@@ -331,7 +331,7 @@ class EventLogger:
 
         Args:
             stage (str): Structured stage of the job: 'extract',
-                'bronze_load', 'silver_transform', or 'check'.
+                'bronze_load', or 'silver_transform'.
             action (str | None): Free-text description of the work; defaults
                 to the stage name.
 

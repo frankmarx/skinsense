@@ -3,24 +3,24 @@ Skinport sales-history pipeline: extract the aggregated sales history from
 the SkinPort API and persist the raw response to the S3 bronze layer.
 
 Bronze is one gzipped JSON object per job at
-``skinport/sales_history/<job_id>.json.gz`` (see
+``skinport/item_sales_history/<job_id>.json.gz`` (see
 chalicelib.storage.bronze_s3), where ``<job_id>`` is the bronze_load job's
 job_log_details.job_id.
 
 Silver (item_day_sale) is not implemented yet: ``silver_transform`` raises
-NotImplementedError, so the generic feed runner fails the silver job (and
+NotImplementedError, so the generic ETL runner fails the silver job (and
 therefore the event) until the transform lands. The bronze objects already
 carry everything needed to backfill it.
 """
 from chalicelib.connectors.skinport.client import get_sales_history
-from chalicelib.loaders.feed_loader import FeedLoader
+from chalicelib.etl.feed_etl import FeedETL
 from chalicelib.storage.bronze_s3 import put_bronze
 
 DATASOURCE = 'skinport'
-ENDPOINT = 'sales_history'
+FEED = 'item_sales_history'
 
 
-class SkinportSalesHistoryLoader(FeedLoader):
+class SkinportSalesHistoryETL(FeedETL):
     """Extract -> S3 bronze pipeline for SkinPort sales history (no silver yet)."""
 
     def extract(self) -> list[dict]:
@@ -39,14 +39,14 @@ class SkinportSalesHistoryLoader(FeedLoader):
         Writes the raw extract to the S3 bronze layer for this job.
 
         The payload is stored verbatim (gzipped JSON) at
-        ``skinport/sales_history/<job_id>.json.gz``; re-running the same job
+        ``skinport/item_sales_history/<job_id>.json.gz``; re-running the same job
         overwrites the same key, so SQS retries are idempotent.
 
         Returns:
             int: The number of raw records written to bronze.
         """
         self.log(f"Writing {len(raw_data)} raw record(s) to bronze S3 for job {job_id}")
-        bronze_uri = put_bronze(DATASOURCE, ENDPOINT, job_id, raw_data)
+        bronze_uri = put_bronze(DATASOURCE, FEED, job_id, raw_data)
         self.log(f"Bronze object written: {bronze_uri}")
         return len(raw_data)
 

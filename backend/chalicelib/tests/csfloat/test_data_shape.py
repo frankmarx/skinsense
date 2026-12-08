@@ -23,7 +23,7 @@ SHAPE_ITEM = "AK-47 | Redline (Field-Tested)"
 def test_listing_shape_price_list(capsys):
     """
     Live GET /listings/price-list: every entry parses as a Listing model
-    (the model behind the cs_float_item_listings bronze load).
+    (the model behind the etl_csfloat_item_listings bronze load).
     """
     data = fetch_endpoint("listings/price-list")
     capsys.readouterr()
