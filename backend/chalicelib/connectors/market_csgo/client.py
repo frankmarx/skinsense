@@ -2,7 +2,7 @@
 market.csgo.com API client.
 
 Docs are a JS app (https://market.csgo.com/en/api/content/start); endpoint
-behavior was verified by probing (see docs/api_review.md, section 4).
+behavior was verified by probing.
 
 Conventions:
 - Auth: API key passed as a ``key`` query parameter (never a header) on keyed
@@ -70,7 +70,7 @@ def get_full_export_index() -> dict:
     order. Returns the raw parsed API response (dict), unmodified, so the
     bronze layer can store it verbatim.
 
-    Shape (verified live, see docs/api_review.md §4.1):
+    Shape (verified live):
         {"success": true, "time": 1792807546, "currency": "USD",
          "format": ["price", "id", ...], "items": ["<chunk>.json", ...]}
     """

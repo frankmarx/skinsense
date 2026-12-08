@@ -1,8 +1,7 @@
 """
 Pydantic models for market.csgo.com API responses.
 
-Endpoint behavior was verified by probing; docs are a JS app (see
-docs/api_review.md, section 4). Money is integer USD mills (26935 = $26.935);
+Endpoint behavior was verified by probing; docs are a JS app. Money is integer USD mills (26935 = $26.935);
 the full-export chunk rows are positional arrays, so the loader zips them
 with the index ``format`` before validating against these models.
 """

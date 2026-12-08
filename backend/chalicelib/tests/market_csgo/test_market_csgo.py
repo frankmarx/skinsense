@@ -31,7 +31,7 @@ ST_NAME = "StatTrak™ AWP | Asiimov (Field-Tested)"
 SOUV_NAME = "Souvenir AWP | Asiimov (Field-Tested)"
 P250_NAME = "P250 | Asiimov (Field-Tested)"
 
-# Column order from the live full-export index (docs/api_review.md §4.1).
+# Column order from the live full-export index.
 FORMAT = [
     "price", "id", "market_hash_name", "classid", "instanceid",
     "real_instance", "asset", "old_price", "stamp", "base_id", "float",

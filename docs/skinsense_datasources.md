@@ -1,6 +1,6 @@
 # Skinsense Datasources: What We Ingest and Where It Lands
 
-A developer reference for **what we do with marketplace data**: which feeds we pull, which API endpoint each one calls, where the raw copy lands in S3, which silver table it feeds, and how it is keyed and converted. For what each API *offers* (all endpoints, response shapes, rate limits), see [`api_review.md`](api_review.md). For how events and jobs run and are logged, see [`pipeline.md`](pipeline.md). For adding a new feed, see [`adding_datasource.md`](adding_datasource.md).
+A developer reference for **what we do with marketplace data**: which feeds we pull, which API endpoint each one calls, where the raw copy lands in S3, which silver table it feeds, and how it is keyed and converted. For how events and jobs run and are logged, see [`pipeline.md`](pipeline.md). For adding a new feed, see [`adding_datasource.md`](adding_datasource.md).
 
 Source of truth for this document: `backend/chalicelib/orchestration/event_definitions.py` (`EVENT_DEFINITIONS`, `SCHEDULE_GROUPS`), the ETLs in `backend/chalicelib/etl/`, the connectors in `backend/chalicelib/connectors/`, and the silver models in `backend/chalicelib/models/silver/`. If this file and the code disagree, the code wins — please update this file.
 
@@ -83,7 +83,7 @@ All in the `skinsense` schema. Every table has NOT NULL `ins_job_id` (first inse
 
 ## 5. Available but not ingested
 
-Endpoints documented in [`api_review.md`](api_review.md) that we do not pull yet — candidates for new feeds. Suggested feed names follow the naming convention in [`adding_datasource.md`](adding_datasource.md).
+API endpoints we do not pull yet — candidates for new feeds. Suggested feed names follow the naming convention in [`adding_datasource.md`](adding_datasource.md).
 
 | Datasource | Suggested feed | API URL suffix | Auth | What it would add | Client function exists? |
 |---|---|---|---|---|---|
