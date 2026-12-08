@@ -14,7 +14,9 @@ Everything that can run, in what order, and when is declared in
 | **Operation** | `skinport_item_master` · `bronze_load` | ETL stage | the manager's Lambda | `operation_log_details` |
 
 - **Schedules** (`SCHEDULES`): one EventBridge cron rule each, listing the
-  managers every trigger dispatches. `once_daily` runs at 06:00 UTC.
+  managers every trigger dispatches. A schedule with `enabled=False` gets
+  no Lambda or rule (it can still be run manually). `once_daily` (06:00
+  UTC) is currently **disabled**: runs are manual only.
 - **Managers** (`MANAGERS`): an ordered list of jobs. Comment why the order
   matters next to the list.
 - **Jobs** (`JOB_DEFINITIONS`): one ETL (`FeedETL` subclass) and the stages

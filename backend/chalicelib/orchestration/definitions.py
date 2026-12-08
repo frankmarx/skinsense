@@ -83,11 +83,15 @@ class Schedule:
         managers: The managers each trigger dispatches, one SQS message
             each. They run one at a time in no guaranteed order.
         description: One human-readable line.
+        enabled: False keeps the schedule out of EventBridge (no Lambda,
+            no rule after the next ``chalice deploy``); it can still be run
+            manually (``POST /events/sync`` with ``{"schedule": ...}``).
     """
 
     cron: str
     managers: tuple[str, ...]
     description: str = ''
+    enabled: bool = True
 
 
 JOB_DEFINITIONS: dict[str, JobDefinition] = {
@@ -182,5 +186,7 @@ SCHEDULES: dict[str, Schedule] = {
         cron='cron(0 6 * * ? *)',
         managers=('load_market_csgo', 'load_skinport', 'load_csfloat'),
         description='Daily load of every datasource at 06:00 UTC.',
+        # Off until the pipeline is verified on prod; manual runs only.
+        enabled=False,
     ),
 }

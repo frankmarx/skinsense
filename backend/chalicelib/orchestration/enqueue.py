@@ -32,8 +32,9 @@ MANUAL_MANAGER_PREFIX = 'manual_'
 
 def register_schedules(app) -> dict:
     """
-    Registers one EventBridge-scheduled Lambda per SCHEDULES entry, named
-    ``scheduler_<schedule>``. ``chalice deploy`` creates the rules.
+    Registers one EventBridge-scheduled Lambda per enabled SCHEDULES
+    entry, named ``scheduler_<schedule>``. ``chalice deploy`` creates the
+    rules (and removes those of schedules no longer registered).
 
     Returns:
         dict: ``{'scheduler_<schedule>': handler}``. app.py must expose each
@@ -43,6 +44,7 @@ def register_schedules(app) -> dict:
     return {
         f'scheduler_{schedule_name}': _register_schedule(app, schedule_name, schedule.cron)
         for schedule_name, schedule in SCHEDULES.items()
+        if schedule.enabled
     }
 
 

@@ -64,7 +64,7 @@ needs no class of its own: register one of the datasource's data ETLs with
 
 To run the job on a schedule:
 - Add it to a **manager** in `MANAGERS` (same file) — usually the datasource's own `load_<datasource>` manager, creating it if needed. Jobs run in list order and a failed job skips the rest, so put jobs that others read from first, and comment why. A job with `required_params` can't be in a manager.
-- Make sure the manager is in a **schedule** in `SCHEDULES` (e.g. `once_daily`). A new schedule becomes a new EventBridge rule on the next `chalice deploy`.
+- Make sure the manager is in a **schedule** in `SCHEDULES` (e.g. `once_daily`). A new enabled schedule becomes a new EventBridge rule on the next `chalice deploy`; `enabled=False` keeps it manual-only.
 
 Also add a row for the datasource to the `datasource` table (silver tables have foreign keys to it), and a button for any new manager in `frontend/src/admin/AdminConsole.jsx` (`RUN_ACTIONS`).
 
