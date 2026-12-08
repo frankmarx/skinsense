@@ -13,19 +13,13 @@ the unit convention for every datasource's silver rows.
 """
 import logging
 import uuid
-from datetime import date
 
 from chalicelib.connectors.csfloat.client import get_item_listings
 from chalicelib.connectors.csfloat.schemas import Listing
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
-from chalicelib.etl.shared.item_master import (
-    bulk_get_or_create_items,
-    ensure_datasource_row,
-)
-from chalicelib.etl.shared.market_hash_name import parse_market_hash_name
-from chalicelib.etl.shared.upsert import conditional_upsert
-from chalicelib.models import ItemDayListing
+from chalicelib.etl.shared.day_listing import job_snapshot_ts, upsert_item_day_listings
+from chalicelib.etl.shared.item_master import ensure_datasource_row
 from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
 logger = logging.getLogger('chalice')
@@ -40,15 +34,6 @@ CENTS_PER_DOLLAR = 100
 CSFLOAT_DATASOURCE_ID = '1'
 CSFLOAT_DATASOURCE_NAME = 'CSFloat'
 CSFLOAT_DATASOURCE_URL = 'https://csfloat.com'
-
-# Rows per upsert statement.
-BATCH_SIZE = 500
-
-# Marketplace data columns compared/updated on conflict. Unlike
-# ItemListingDetail, 'day' is part of the natural key (the daily snapshot
-# identity), so it is written on insert and never compared.
-DATA_COLUMNS = ['listings_count', 'min_price']
-
 
 class CSFloatListingETL(FeedETL):
     """Extract -> S3 bronze -> silver upsert pipeline for the CSFloat price list."""
@@ -84,8 +69,10 @@ class CSFloatListingETL(FeedETL):
     def silver_transform(self, job_id: str, db=None) -> int:
         """
         Rebuilds price-list entries from the bronze S3 object for this job
-        and upserts them into ``skinsense.item_day_listing`` as today's
-        snapshot.
+        and upserts them into ``skinsense.item_day_listing`` (see
+        chalicelib.etl.shared.day_listing). The row's ``day`` and
+        ``snapshot_ts`` come from the bronze job's start time (UTC): the
+        price list has no snapshot time of its own.
 
         The input is read back from bronze by the bronze_load job's ID
         (``csfloat/item_listings/<job_id>.json.gz``), never from the in-memory
@@ -111,8 +98,6 @@ class CSFloatListingETL(FeedETL):
         )
 
         job_uuid = uuid.UUID(str(job_id))
-        today = date.today()
-
         listings: list[Listing] = []
         skipped = 0
         for record in records:
@@ -135,47 +120,21 @@ class CSFloatListingETL(FeedETL):
                 )
             by_name[listing.market_hash_name] = listing
 
-        items_to_resolve = []
-        for market_hash_name in by_name:
-            gun, skin, wear, stattrack, souvenir = parse_market_hash_name(market_hash_name)
-            items_to_resolve.append({
-                "full_name": market_hash_name,
-                "item_type": gun,
-                "wear": wear,
-                "stat_track": stattrack,
-                "souvenir": souvenir,
-            })
-
-        item_map = bulk_get_or_create_items(db=db, items_data=items_to_resolve, job_id=job_uuid)
-
-        listing_values = []
-        for market_hash_name, listing in by_name.items():
-            item_id = item_map.get(market_hash_name)
-            if not item_id:
-                continue
-
-            listing_values.append({
-                "item_id": item_id,
-                "datasource_id": self.datasource_id,
-                "day": today,
+        summaries = {
+            name: {
                 "listings_count": listing.quantity,
                 "min_price": listing.min_price / CENTS_PER_DOLLAR,
-                "ins_job_id": job_uuid,
-                "upd_job_id": job_uuid,
-            })
-
-        counts = conditional_upsert(
-            db=db,
-            model=ItemDayListing,
-            values=listing_values,
-            conflict_columns=['item_id', 'datasource_id', 'day'],
-            data_columns=DATA_COLUMNS,
-            batch_size=BATCH_SIZE,
-        )
+            }
+            for name, listing in by_name.items()
+        }
+        # The price list carries no snapshot time: use the bronze job's
+        # start time, so re-runs of this job land on the same day.
+        snapshot_ts = job_snapshot_ts(db, job_uuid)
+        counts = upsert_item_day_listings(db, self.datasource_id, job_uuid, snapshot_ts, summaries)
         inserted, updated, unchanged = counts['inserted'], counts['updated'], counts['unchanged']
 
         self.log(
-            f"Silver item day listing upsert (job {job_id}): "
+            f"Silver item day listing upsert (job {job_id}): day={counts['day']}, "
             f"inserted={inserted}, updated={updated}, unchanged={unchanged}, skipped={skipped}"
         )
         return inserted + updated

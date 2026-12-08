@@ -22,6 +22,10 @@ from chalicelib.etl.csfloat.item_listing_details import CSFloatListingDetailETL
 from chalicelib.etl.csfloat.item_listings import CSFloatListingETL
 from chalicelib.etl.feed_etl import FeedETL
 from chalicelib.etl.market_csgo.item_listing_details import MarketCsgoListingDetailETL
+from chalicelib.etl.market_csgo.item_listings import MarketCsgoListingETL
+from chalicelib.etl.market_csgo.item_master import MarketCsgoItemMasterETL
+from chalicelib.etl.skinport.item_listings import SkinportListingETL
+from chalicelib.etl.skinport.item_master import SkinportItemMasterETL
 from chalicelib.etl.skinport.item_sales_history import SkinportSalesHistoryETL
 
 # ETL stages in execution order. An event runs a prefix of this sequence:
@@ -91,6 +95,20 @@ EVENT_DEFINITIONS: dict[str, EventDefinition] = {
         required_params=(),
         description='market.csgo.com full export into item_listing_detail.',
     ),
+    'etl_market_csgo_item_listings': EventDefinition(
+        event_type='etl_market_csgo_item_listings',
+        datasource_id=3,
+        etl_cls=MarketCsgoListingETL,
+        required_params=(),
+        description='market.csgo.com price summary: daily item_day_listing snapshot.',
+    ),
+    'etl_market_csgo_item_master': EventDefinition(
+        event_type='etl_market_csgo_item_master',
+        datasource_id=3,
+        etl_cls=MarketCsgoItemMasterETL,
+        required_params=(),
+        description='market.csgo.com full export into item_master (preferred item_type source).',
+    ),
     'etl_market_csgo_test_connection': EventDefinition(
         event_type='etl_market_csgo_test_connection',
         datasource_id=3,
@@ -98,6 +116,20 @@ EVENT_DEFINITIONS: dict[str, EventDefinition] = {
         stages=('extract',),
         required_params=(),
         description='market.csgo.com API connection test.',
+    ),
+    'etl_skinport_item_listings': EventDefinition(
+        event_type='etl_skinport_item_listings',
+        datasource_id=2,
+        etl_cls=SkinportListingETL,
+        required_params=(),
+        description='Skinport /v1/items: daily item_day_listing snapshot (phases combined).',
+    ),
+    'etl_skinport_item_master': EventDefinition(
+        event_type='etl_skinport_item_master',
+        datasource_id=2,
+        etl_cls=SkinportItemMasterETL,
+        required_params=(),
+        description='Skinport /v1/items into item_master (sets item_type on insert only).',
     ),
     'etl_skinport_item_sales_history': EventDefinition(
         event_type='etl_skinport_item_sales_history',

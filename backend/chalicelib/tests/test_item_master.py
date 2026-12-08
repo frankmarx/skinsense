@@ -9,8 +9,10 @@ import uuid
 
 from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
+    format_sync_counts,
     get_or_create_item,
     get_tracked_market_hash_names,
+    sync_item_master,
 )
 from chalicelib.models import ItemMaster
 
@@ -125,3 +127,119 @@ def test_get_or_create_item_returns_uuid_item_id(db_session):
             ItemMaster.full_name == unique_name
         ).delete(synchronize_session=False)
         db_session.commit()
+
+
+def _cleanup(db_session, names):
+    db_session.rollback()
+    db_session.query(ItemMaster).filter(
+        ItemMaster.full_name.in_(list(names))
+    ).delete(synchronize_session=False)
+    db_session.commit()
+
+
+def _rows(db_session, name):
+    return db_session.query(ItemMaster).filter(
+        ItemMaster.full_name == name
+    ).order_by(ItemMaster.item_id).all()
+
+
+def test_sync_item_master_inserts_then_matches(db_session):
+    """
+    New names are inserted with their category and the columns parsed from
+    the name; a second identical load matches them and changes nothing.
+    """
+    suffix = uuid.uuid4().hex[:8]
+    awp = f"StatTrak™ AWP | Sync {suffix} (Field-Tested)"
+    case = f"Sync {suffix} Case"
+    job1, job2 = uuid.uuid4(), uuid.uuid4()
+    try:
+        counts = sync_item_master(db_session, {awp: "Sniper Rifle", case: "Container"}, job1, update_item_type=True)
+        db_session.commit()
+        assert counts == {
+            'names': 2, 'matched': 0, 'matched_names': 0, 'duplicate_names': 0,
+            'updated': 0, 'unchanged': 0, 'inserted': 2,
+        }
+        row = _rows(db_session, awp)[0]
+        assert (row.item_type, row.base_item, row.finish, row.wear, row.stat_track, row.souvenir) == \
+            ("Sniper Rifle", "AWP", f"Sync {suffix}", "Field-Tested", True, False)
+        assert row.ins_job_id == job1 and row.upd_job_id == job1
+
+        counts = sync_item_master(db_session, {awp: "Sniper Rifle", case: "Container"}, job2, update_item_type=True)
+        db_session.commit()
+        assert (counts['matched'], counts['updated'], counts['unchanged'], counts['inserted']) == (2, 0, 2, 0)
+        db_session.expire_all()
+        assert _rows(db_session, awp)[0].upd_job_id == job1
+        assert "found 2 matched items in item_master; updated 0 of the matched items; inserted 0 new items" \
+            in format_sync_counts(counts)
+    finally:
+        _cleanup(db_session, [awp, case])
+
+
+def test_sync_item_master_item_type_rules(db_session):
+    """
+    update_item_type=True (market.csgo.com) replaces the category;
+    update_item_type=False (Skinport) is insert-only and never changes a
+    matched row's category, not even a NULL one; a None category never
+    erases a stored one. Changed rows get the new upd_job_id.
+    """
+    suffix = uuid.uuid4().hex[:8]
+    a = f"AWP | Rules A {suffix} (Field-Tested)"
+    b = f"AWP | Rules B {suffix} (Field-Tested)"
+    try:
+        # Skinport inserts with its category (None for b).
+        sync_item_master(db_session, {a: "Rifle", b: None}, uuid.uuid4(), update_item_type=False)
+        db_session.commit()
+
+        # Skinport never updates item_type on matched rows, even a NULL one.
+        counts = sync_item_master(db_session, {a: "Shotgun", b: "Sniper Rifle"}, uuid.uuid4(), update_item_type=False)
+        db_session.commit()
+        db_session.expire_all()
+        assert _rows(db_session, a)[0].item_type == "Rifle"
+        assert _rows(db_session, b)[0].item_type is None
+        assert (counts['updated'], counts['unchanged']) == (0, 2)
+
+        # market.csgo.com overwrites and fills; None leaves the stored value alone.
+        mc_job = uuid.uuid4()
+        counts = sync_item_master(db_session, {a: "Sniper Rifle", b: "Sniper Rifle"}, mc_job, update_item_type=True)
+        db_session.commit()
+        db_session.expire_all()
+        assert _rows(db_session, a)[0].item_type == "Sniper Rifle"
+        assert _rows(db_session, b)[0].item_type == "Sniper Rifle"
+        assert _rows(db_session, b)[0].upd_job_id == mc_job
+        assert (counts['updated'], counts['unchanged']) == (2, 0)
+
+        counts = sync_item_master(db_session, {a: None, b: None}, uuid.uuid4(), update_item_type=True)
+        db_session.commit()
+        db_session.expire_all()
+        assert [_rows(db_session, n)[0].item_type for n in (a, b)] == ["Sniper Rifle", "Sniper Rifle"]
+        assert (counts['updated'], counts['unchanged']) == (0, 2)
+    finally:
+        _cleanup(db_session, [a, b])
+
+
+def test_sync_item_master_updates_every_duplicate_row(db_session):
+    """
+    Pre-existing duplicate rows for one name are all matched and updated,
+    and reported in duplicate_names; nothing new is inserted.
+    """
+    name = f"AK-47 | Dup {uuid.uuid4().hex[:8]} (Field-Tested)"
+    try:
+        for _ in range(2):
+            db_session.add(ItemMaster(
+                item_id=uuid.uuid4(), full_name=name, item_type="AK-47",
+                ins_job_id=uuid.uuid4(), upd_job_id=uuid.uuid4(),
+            ))
+        db_session.commit()
+
+        counts = sync_item_master(db_session, {name: "Rifle"}, uuid.uuid4(), update_item_type=True)
+        db_session.commit()
+        db_session.expire_all()
+        assert (counts['matched'], counts['duplicate_names'], counts['updated'], counts['inserted']) == (2, 1, 2, 0)
+        assert [r.item_type for r in _rows(db_session, name)] == ["Rifle", "Rifle"]
+        assert [r.base_item for r in _rows(db_session, name)] == ["AK-47", "AK-47"]
+
+        # Lookups resolve to the lowest item_id, consistently.
+        lowest = _rows(db_session, name)[0].item_id
+        assert bulk_get_or_create_items(db_session, [{"full_name": name}])[name] == lowest
+    finally:
+        _cleanup(db_session, [name])

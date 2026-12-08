@@ -54,3 +54,15 @@ class FullExportListing(BaseModel):
     chance_to_transfer: Optional[float] = None  # observed as int or decimal
     source: Optional[str] = None
     inspect_certificate: Optional[str] = None
+
+
+# ===========================================================================
+# GET /api/v2/prices/USD.json
+# Per-item price summary for every item with an offer. Public (keyless).
+# Envelope: {"success", "time", "currency", "items": [PriceSummary, ...]}.
+# ===========================================================================
+class PriceSummary(BaseModel):
+    """One item's offer summary from /v2/prices/USD.json."""
+    market_hash_name: str
+    volume: int                    # number of offers
+    price: float                   # lowest offer, USD dollars (API sends "69.014")

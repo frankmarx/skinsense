@@ -360,7 +360,8 @@ def test_listing_details_one_item_master_row_per_name(db_session, mock_s3):
     ).all()
     assert len(items) == 1
     assert isinstance(items[0].item_id, uuid.UUID)
-    assert items[0].item_type == "AK-47"
+    assert items[0].base_item == "AK-47"
+    assert items[0].item_type is None  # filled by the item master ETLs
     assert items[0].stat_track is False
     assert items[0].souvenir is False
     # Both listing rows point at that single item.

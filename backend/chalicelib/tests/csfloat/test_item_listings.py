@@ -12,7 +12,7 @@ Run just this suite:
     ./venv/bin/python -m pytest chalicelib/tests/csfloat/test_item_listings.py -v
 """
 import boto3
-from datetime import date
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from chalicelib.orchestration.runner import run_event
@@ -28,6 +28,11 @@ from chalicelib.models import (
 AK_NAME = "AK-47 | Redline (Field-Tested)"
 AWP_NAME = "AWP | Asiimov (Field-Tested)"
 ITEM_NAMES = [AK_NAME, AWP_NAME]
+
+
+def _utc_today():
+    """The UTC date: silver's day is the UTC date of the bronze job."""
+    return datetime.now(timezone.utc).date()
 
 
 def _raw_price_list_entry(market_hash_name: str, min_price: float, quantity: int) -> dict:
@@ -65,7 +70,7 @@ def _cleanup_day_rows(db_session):
         db_session.query(ItemDayListing).filter(
             ItemDayListing.item_id.in_(item_ids),
             ItemDayListing.datasource_id == "1",
-            ItemDayListing.day == date.today(),
+            ItemDayListing.day == _utc_today(),
         ).delete(synchronize_session=False)
         db_session.commit()
 
@@ -98,7 +103,7 @@ def _today_rows(db_session):
     ).filter(
         ItemMaster.full_name.in_(ITEM_NAMES),
         ItemDayListing.datasource_id == "1",
-        ItemDayListing.day == date.today(),
+        ItemDayListing.day == _utc_today(),
     ).all()
 
 
@@ -155,7 +160,7 @@ def test_event_etl_csfloat_item_listings(db_session, mock_s3):
     for row in rows:
         assert row.ins_job_id == bronze_job_id
         assert row.upd_job_id == bronze_job_id
-        assert row.day == date.today()
+        assert row.day == _utc_today()
     assert by_name[AK_NAME].listings_count == 142
     assert by_name[AK_NAME].min_price == 1250.0
     assert by_name[AWP_NAME].listings_count == 48
