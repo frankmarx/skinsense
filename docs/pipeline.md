@@ -40,6 +40,22 @@ is declared in `backend/chalicelib/orchestration/event_definitions.py`.
 
 Bronze keeps native price units; silver stores dollars.
 
+Stages that can meet bad source rows record how many in the job's
+`error_message`, even when the job succeeds: `bad_rows=<n>`, plus a
+breakdown when n > 0, e.g. `bad_rows=3 (duplicate=1, invalid=2)`. A failed
+job's exception replaces the note. For market.csgo.com, `bronze_load`
+counts rows the Parquet copy could not take cleanly (values stored as null,
+by column; `_row_length` for rows that don't match the index `format`), and
+`silver_transform` counts rows it skipped (`invalid`, `duplicate`,
+`unresolved_item`). NULL means the stage doesn't count bad rows.
+
+```sql
+SELECT start_time, stage, record_count, error_message
+FROM skinsense.job_log_details
+WHERE status = 'Completed' AND error_message LIKE 'bad_rows=%'
+  AND error_message <> 'bad_rows=0';
+```
+
 ## Lineage
 
 The `bronze_load` job's ID names the bronze object and is stamped into

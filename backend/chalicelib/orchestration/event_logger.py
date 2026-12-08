@@ -29,13 +29,16 @@ class JobHandle:
     Mutable handle for one running job, yielded by ``EventLogger.job()``.
 
     The runner sets ``record_count`` inside the ``with`` block; it is
-    persisted when the job finishes successfully. ``job_id`` is the job's
+    persisted when the job finishes successfully. ``error_message`` may
+    also be set for a job that succeeds (e.g. a ``bad_rows=<n>`` note); a
+    failure's exception replaces it. ``job_id`` is the job's
     job_log_details.job_id, used to key bronze objects and silver lineage.
     """
 
     def __init__(self, job_id: str):
         self.job_id = job_id
         self.record_count: int | None = None
+        self.error_message: str | None = None
 
 
 class EventLogger:
@@ -286,8 +289,9 @@ class EventLogger:
                 (extracted / written to bronze / silver rows inserted or
                 updated); persisted as given on success. None leaves the
                 column NULL.
-            error_message (str | BaseException | None): Why the job failed;
-                stored truncated to 2000 chars.
+            error_message (str | BaseException | None): Why the job failed,
+                or a note on a successful job (e.g. ``bad_rows=3``); stored
+                truncated to 2000 chars.
 
         Returns:
             None.
@@ -337,8 +341,8 @@ class EventLogger:
 
         Yields:
             JobHandle: Handle exposing ``job_id`` (to key bronze objects and
-            silver lineage) and a settable ``record_count`` (persisted when
-            the block exits cleanly).
+            silver lineage) and settable ``record_count`` and
+            ``error_message`` (persisted when the block exits cleanly).
 
         Raises:
             RuntimeError: Propagates any error from the block body after
@@ -354,4 +358,6 @@ class EventLogger:
         except Exception as e:
             self.finish_job(job_id, success=False, error_message=e)
             raise
-        self.finish_job(job_id, success=True, record_count=handle.record_count)
+        self.finish_job(
+            job_id, success=True, record_count=handle.record_count, error_message=handle.error_message
+        )

@@ -29,6 +29,9 @@ Callers describe column types by name ('int64', 'float64', 'string',
 (constants such as job_id, or a handful of distinct values) to keep the
 in-memory table small. Readers see it as an ordinary string column.
 
+``get_bronze_parquet`` reads a job's file back (e.g. for silver), with
+column projection and row-group filtering.
+
 Memory: a full market.csgo.com export (~1.3M rows) is ~0.4 GB as Arrow.
 ``put_bronze_parquet`` sorts by computing sort indices and writing one
 row group at a time, so it never holds a second sorted copy.
@@ -39,7 +42,7 @@ import json
 import logging
 from collections import Counter
 from datetime import date, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import boto3
 
@@ -59,6 +62,22 @@ DEFAULT_COMPRESSION = 'zstd'
 DEFAULT_ROW_GROUP_SIZE = 50_000
 
 _UNSET = object()
+
+# Breakdown keys for row-level problems (column names cover value-level ones).
+BAD_ROW_LENGTH = '_row_length'
+BAD_ROW_SHAPE = '_not_a_row'
+
+
+class ArrowConversion(NamedTuple):
+    """Result of ``rows_to_arrow_table``."""
+    table: 'pa.Table'
+    # Rows with at least one problem (a value stored as null because it
+    # could not be converted, a positional row whose length differs from
+    # the column list, or a row that is neither a list nor a dict).
+    bad_rows: int
+    # Problem counts by column name, plus BAD_ROW_LENGTH / BAD_ROW_SHAPE.
+    # One bad row can count under several keys.
+    problems: Counter
 
 
 def bronze_parquet_key(datasource: str, feed: str, snapshot_date: date, job_id: str) -> str:
@@ -132,9 +151,9 @@ def rows_to_arrow_table(
     schema: dict[str, str],
     constants: dict[str, object] | None = None,
     drop: tuple[str, ...] | list[str] = (),
-) -> 'pa.Table':
+) -> ArrowConversion:
     """
-    Builds an Arrow table from raw bronze rows.
+    Builds an Arrow table from raw bronze rows and counts the bad ones.
 
     Rows may be positional arrays (zipped with ``columns``, e.g.
     market.csgo.com's index ``format``) or dicts. Every column in
@@ -143,7 +162,10 @@ def rows_to_arrow_table(
     when the provider adds or drops columns. Source columns missing from
     ``schema`` are kept as strings unless listed in ``drop``. Values that cannot
     be converted to their column type are stored as null and logged once
-    per table.
+    per table. Positional rows longer or shorter than ``columns`` are
+    zipped as far as they go; rows that are neither lists nor dicts become
+    all-null. Each of these counts as a bad row (the JSON bronze still
+    holds the original).
 
     Args:
         columns: Source column order for positional rows.
@@ -156,7 +178,8 @@ def rows_to_arrow_table(
             (they remain in the bronze JSON). Must not be in ``schema``.
 
     Returns:
-        pyarrow.Table
+        ArrowConversion: the table, the number of bad rows, and problem
+        counts by column.
     """
     import pyarrow as pa
 
@@ -180,21 +203,37 @@ def rows_to_arrow_table(
             output_types.setdefault(name, 'string')
 
     values: dict[str, list] = {name: [] for name in output_types}
-    failures: Counter = Counter()
+    problems: Counter = Counter()
+    bad_rows = 0
     for row in rows:
-        record = dict(zip(source_columns, row)) if isinstance(row, (list, tuple)) else (row or {})
+        row_ok = True
+        if isinstance(row, (list, tuple)):
+            record = dict(zip(source_columns, row))
+            if len(row) != len(source_columns):
+                problems[BAD_ROW_LENGTH] += 1
+                row_ok = False
+        elif isinstance(row, dict):
+            record = row
+        else:
+            record = {}
+            problems[BAD_ROW_SHAPE] += 1
+            row_ok = False
         for name, type_name in output_types.items():
             raw = constants[name] if name in constants else record.get(name)
             value = _coerce(raw, type_name)
             if value is _UNSET:
-                failures[name] += 1
+                problems[name] += 1
+                row_ok = False
                 value = None
             values[name].append(value)
+        if not row_ok:
+            bad_rows += 1
 
-    if failures:
+    if problems:
         logger.warning(
-            "Parquet conversion stored null for unconvertible values: %s",
-            ', '.join(f"{name}={count}" for name, count in sorted(failures.items())),
+            "Parquet conversion found %d bad row(s): %s",
+            bad_rows,
+            ', '.join(f"{name}={count}" for name, count in sorted(problems.items())),
         )
 
     arrays = {}
@@ -204,7 +243,7 @@ def rows_to_arrow_table(
         else:
             arrays[name] = pa.array(values[name], type=_arrow_type(type_name))
         values[name] = None  # free the Python list as soon as it is converted
-    return pa.table(arrays)
+    return ArrowConversion(pa.table(arrays), bad_rows, problems)
 
 
 def put_bronze_parquet(
@@ -231,7 +270,7 @@ def put_bronze_parquet(
             '<feed>_parquet').
         job_id: The bronze-load job's job_log_details.job_id.
         snapshot_date: UTC date of the snapshot (the partition value).
-        tables: Arrow tables from ``rows_to_arrow_table``.
+        tables: Arrow tables (``rows_to_arrow_table(...).table``).
         sort_by: Column to sort rows by before writing (enables row-group
             skipping when filtering on it). None keeps arrival order.
         row_group_size: Max rows per row group.
@@ -277,3 +316,50 @@ def put_bronze_parquet(
         ContentType=PARQUET_CONTENT_TYPE,
     )
     return f"s3://{bucket}/{key}"
+
+
+def get_bronze_parquet(
+    datasource: str,
+    feed: str,
+    job_id: str,
+    snapshot_date: date,
+    columns: list[str] | None = None,
+    filters=None,
+) -> 'pa.Table | None':
+    """
+    Reads one job's bronze Parquet snapshot, optionally projected to
+    ``columns`` and filtered with pyarrow ``filters`` (e.g.
+    ``[('market_hash_name', 'in', names)]``).
+
+    The object is downloaded whole, then read with the filters pushed down
+    to row groups: on a file sorted by the filter column, only the few
+    row groups whose min/max range can match are decoded.
+
+    Args:
+        datasource: Datasource slug, e.g. 'market_csgo'.
+        feed: Feed name, e.g. 'item_listing_details'.
+        job_id: The bronze-load job's job_log_details.job_id.
+        snapshot_date: The partition date the file was written under.
+        columns: Columns to read; None reads all.
+        filters: pyarrow.parquet filter expression; None reads all rows.
+
+    Returns:
+        pyarrow.Table | None: The rows, or None when the job has no Parquet
+        snapshot (e.g. it was written before Parquet existed).
+
+    Raises:
+        ValueError: If S3_BRONZE_BUCKET is not configured.
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from botocore.exceptions import ClientError
+
+    bucket = get_s3_bronze_bucket()
+    key = bronze_parquet_key(datasource, feed, snapshot_date, job_id)
+    try:
+        obj = boto3.client('s3').get_object(Bucket=bucket, Key=key)
+    except ClientError as e:
+        if e.response.get('Error', {}).get('Code') in ('NoSuchKey', '404'):
+            return None
+        raise
+    return pq.read_table(pa.BufferReader(obj['Body'].read()), columns=columns, filters=filters)

@@ -253,6 +253,8 @@ def test_event_etl_market_csgo_item_listing_details(db_session, mock_s3, tracked
     ]
     assert [job.record_count for job in jobs] == [2, 5, 4]
     assert all(job.status == 'Completed' for job in jobs)
+    # Clean run: bronze and silver still note their bad-row count.
+    assert [job.error_message for job in jobs] == [None, 'bad_rows=0', 'bad_rows=0']
 
     bronze_job_id = jobs[1].job_id
     s3 = boto3.client("s3")
@@ -394,6 +396,66 @@ def test_market_csgo_bronze_load_writes_sorted_parquet_snapshot(mock_s3):
     assert table.column('classid').to_pylist()[names.index(AK_NAME)] == ROWS[AK_NAME][1]
 
 
+def _bronze_then_silver(db_session, mock_s3, chunks, job_id, keep: str) -> int:
+    """
+    Runs bronze_load for ``job_id``, deletes either the JSON chunk objects
+    (keep='parquet') or the Parquet snapshot (keep='json'), then runs
+    silver_transform, so the result shows which source silver read.
+    """
+    loader = MarketCsgoListingDetailETL(datasource_id="3")
+    with patch(
+        'chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk',
+        side_effect=lambda chunk_name: chunks.get(chunk_name, []),
+    ):
+        loader.bronze_load(_index(), job_id=job_id)
+
+    s3 = boto3.client("s3")
+    if keep == 'parquet':
+        doomed = [f"market_csgo/item_listing_details/{job_id}/{name}.json.gz" for name in chunks]
+    else:
+        doomed = [f"market_csgo/item_listing_details_parquet/snapshot_date=2026-12-01/{job_id}.parquet"]
+    for key in doomed:
+        s3.delete_object(Bucket=mock_s3, Key=key)
+
+    return loader.silver_transform(job_id, market_hash_names=[AK_NAME, AWP_NAME])
+
+
+def test_market_csgo_silver_reads_parquet_snapshot(db_session, mock_s3, tracked_items):
+    """
+    Silver reads the job's Parquet snapshot: with the JSON chunk objects
+    gone, the requested tracked rows still load, with the same values the
+    JSON path produces (mills -> dollars, string float parsed).
+    """
+    _cleanup_listing_rows(db_session, _all_listing_ids())
+    job_id = str(uuid.uuid4())
+    chunks = _simple_chunks(_rows_by_name())
+
+    assert _bronze_then_silver(db_session, mock_s3, chunks, job_id, keep='parquet') == 2
+
+    by_id = {r.listing_id: r for r in _silver_rows(db_session)}
+    assert set(by_id) == {_listing_id(*ROWS[AK_NAME]), _listing_id(*ROWS[AWP_NAME])}
+    ak = by_id[_listing_id(*ROWS[AK_NAME])]
+    assert ak.list_price == 83.545
+    assert ak.float_value == 0.3165942132473
+    assert ak.paint_seed == 361
+    assert ak.paint_index == 279
+    # Stamp 10:00 UTC+3 -> 07:00 UTC (the column stores naive UTC).
+    assert ak.listing_created_ts.replace(tzinfo=None) == datetime(2026, 12, 1, 7, 0, 0)
+    assert str(ak.ins_job_id) == job_id
+
+
+def test_market_csgo_silver_fails_without_parquet(db_session, mock_s3, tracked_items):
+    """A job with no Parquet snapshot fails silver (the JSON chunks are
+    not used as a fallback) and loads nothing."""
+    _cleanup_listing_rows(db_session, _all_listing_ids())
+    job_id = str(uuid.uuid4())
+    chunks = _simple_chunks(_rows_by_name())
+
+    with pytest.raises(FileNotFoundError, match=job_id):
+        _bronze_then_silver(db_session, mock_s3, chunks, job_id, keep='json')
+    assert _silver_rows(db_session) == []
+
+
 def test_market_csgo_item_listing_details_without_names_loads_every_tracked_item(db_session, mock_s3, tracked_items):
     """
     Without market_hash_names, every tracked item in the export is loaded
@@ -468,25 +530,31 @@ def test_market_csgo_changed_values_update_only_changed_rows(db_session, mock_s3
 
 def test_market_csgo_malformed_and_duplicate_rows_skipped(db_session, mock_s3, tracked_items):
     """
-    Rows that pass the name filter but fail validation (missing classid)
-    and duplicate listings (same offer id within a chunk) are
-    skipped and logged without failing the batch; valid rows still load.
+    Rows that pass the name filter but fail validation (missing classid,
+    or a price bronze could not convert) and duplicate listings (same
+    offer id) are skipped and logged without failing the batch; valid rows
+    still load. Both jobs note their bad rows in error_message: bronze the
+    unconvertible price, silver every skipped row.
     """
     _cleanup_listing_rows(db_session, _all_listing_ids())
 
     valid = _row_dict(AK_NAME, *ROWS[AK_NAME], price=83545, float_value="0.2")
     malformed = _row_dict(AK_NAME, *ROWS[AWP_NAME], price=83545)
-    malformed["classid"] = None  # required field invalid
+    malformed["classid"] = None  # required field invalid (a valid null in bronze)
+    bad_price = _row_dict(AK_NAME, *ROWS[ST_NAME], price="not-a-number")  # null in Parquet
     duplicate = _row_dict(AK_NAME, *ROWS[AK_NAME], price=99999)  # same listing id
 
-    chunks = {CHUNK_NAMES[0]: [_project(valid), _project(malformed), _project(duplicate)]}
-    result, _ = _run_full_export_event(
+    chunks = {CHUNK_NAMES[0]: [_project(valid), _project(malformed), _project(bad_price), _project(duplicate)]}
+    result, jobs = _run_full_export_event(
         db_session, chunks, market_hash_names=[AK_NAME]
     )
 
     assert result["status"] == "success"
-    assert result["stages"]["bronze_load"] == 3
+    assert result["stages"]["bronze_load"] == 4
     assert result["stages"]["silver_transform"] == 1
+    assert all(job.status == 'Completed' for job in jobs)
+    assert jobs[1].error_message == 'bad_rows=1 (price=1)'
+    assert jobs[2].error_message == 'bad_rows=3 (duplicate=1, invalid=2)'
 
     silver_records = db_session.query(ItemListingDetail).filter(
         ItemListingDetail.datasource_id == "3",
@@ -564,9 +632,10 @@ def test_market_csgo_silver_with_no_tracked_items_loads_nothing(db_session, mock
     _set_tracked(db_session, list(ROWS), False)
 
     chunks = _simple_chunks(_rows_by_name())
-    result, _ = _run_full_export_event(db_session, chunks)
+    result, jobs = _run_full_export_event(db_session, chunks)
 
     assert result["status"] == "success"
     assert result["stages"]["bronze_load"] == 5
     assert result["stages"]["silver_transform"] == 0
+    assert jobs[2].error_message == 'bad_rows=0'
     assert _silver_rows(db_session) == []

@@ -22,6 +22,8 @@ class JobLogDetails(Base):
     # rows inserted or updated, depending on the stage.
     record_count = Column(Integer, nullable=True)
     # Exception type + message (truncated to 2000 chars) when the job failed.
+    # A successful job may carry a note instead, e.g. 'bad_rows=0' from
+    # stages that count source rows they could not read cleanly.
     error_message = Column(Text, nullable=True)
     start_time = Column(DateTime, server_default=func.now())
     end_time = Column(DateTime, nullable=True)

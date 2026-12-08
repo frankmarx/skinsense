@@ -28,10 +28,15 @@ class FeedETL(ABC):
     ``bronze_load`` and ``silver_transform`` are optional: override the ones
     the pipeline's stages run. The registry checks at import time that
     every stage a pipeline lists is implemented by its ETL class.
+
+    A stage that can meet bad source rows reports how many with
+    ``note_bad_rows``; the runner stores that note in the job's
+    ``error_message`` even when the job succeeds (see ``take_stage_note``).
     """
 
     def __init__(self, datasource_id: str):
         self.datasource_id = datasource_id
+        self._stage_note: str | None = None
 
     @abstractmethod
     def extract(self, **params):
@@ -63,6 +68,23 @@ class FeedETL(ABC):
         if isinstance(raw_data, (list, tuple)):
             return len(raw_data)
         return None
+
+    def note_bad_rows(self, bad_rows: int, breakdown: dict[str, int] | None = None) -> None:
+        """
+        Records how many source rows the current stage could not read
+        cleanly, as ``bad_rows=<n>`` plus a breakdown of the nonzero
+        counts, e.g. ``bad_rows=3 (invalid=2, duplicate=1)``. Call it even
+        when ``bad_rows`` is 0, so the job row shows the check ran.
+        """
+        detail = ', '.join(f"{key}={count}" for key, count in sorted((breakdown or {}).items()) if count)
+        self._stage_note = f"bad_rows={bad_rows}" + (f" ({detail})" if detail else '')
+
+    def take_stage_note(self) -> str | None:
+        """Returns the note the last stage recorded (None if it recorded
+        none) and clears it, so a note never leaks into the next stage's
+        job."""
+        note, self._stage_note = self._stage_note, None
+        return note
 
     def log(self, message):
         # We can route this to the logger if needed, or app log

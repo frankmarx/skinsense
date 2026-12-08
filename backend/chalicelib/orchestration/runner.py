@@ -141,7 +141,9 @@ def run_etl_event(event_logger: 'EventLogger', definition: EventDefinition, **pa
     its input back from bronze by that job ID (never from in-memory extract
     data), keeping the ins_job_id/upd_job_id lineage intact. Each job's
     ``record_count`` is stamped: records extracted, records written to
-    bronze, silver rows inserted or updated.
+    bronze, silver rows inserted or updated. A note a stage records with
+    ``FeedETL.note_bad_rows`` (e.g. ``bad_rows=0``) is stored in that
+    job's ``error_message`` even when it succeeds.
 
     Args:
         event_logger: Logger for the event being run.
@@ -175,6 +177,7 @@ def run_etl_event(event_logger: 'EventLogger', definition: EventDefinition, **pa
             stage='bronze_load', action=STAGE_ACTIONS['bronze_load']
         ) as load_job:
             load_job.record_count = etl.bronze_load(raw_data, job_id=load_job.job_id)
+            load_job.error_message = etl.take_stage_note()
         stage_counts['bronze_load'] = load_job.record_count
 
     if 'silver_transform' in stages:
@@ -182,6 +185,7 @@ def run_etl_event(event_logger: 'EventLogger', definition: EventDefinition, **pa
             stage='silver_transform', action=STAGE_ACTIONS['silver_transform']
         ) as silver_job:
             silver_job.record_count = etl.silver_transform(job_id=load_job.job_id, **params)
+            silver_job.error_message = etl.take_stage_note()
         stage_counts['silver_transform'] = silver_job.record_count
 
     result = {

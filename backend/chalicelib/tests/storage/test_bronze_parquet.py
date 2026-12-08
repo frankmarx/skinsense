@@ -44,7 +44,8 @@ def test_rows_to_arrow_table_types_constants_and_coercion():
         [2740, "AWP | Acheron (Minimal Wear)", None],
         ["not-a-number", "Sticker", ""],
     ]
-    table = rows_to_arrow_table(COLUMNS, rows, SCHEMA, constants={'job_id': JOB_ID, 'snapshot_ts': SNAPSHOT})
+    conversion = rows_to_arrow_table(COLUMNS, rows, SCHEMA, constants={'job_id': JOB_ID, 'snapshot_ts': SNAPSHOT})
+    table = conversion.table
 
     assert table.column_names == ['job_id', 'snapshot_ts', 'name', 'price', 'float']
     assert table.schema.field('price').type == pa.int64()
@@ -53,12 +54,34 @@ def test_rows_to_arrow_table_types_constants_and_coercion():
     assert table.column('job_id').to_pylist() == [JOB_ID] * 3
     assert table.column('price').to_pylist() == [215, 2740, None]
     assert table.column('float').to_pylist() == [0.13564965128897, None, None]
+    # Only the unconvertible price counts as bad; an empty string is null.
+    assert conversion.bad_rows == 1
+    assert conversion.problems == {'price': 1}
+
+
+def test_rows_to_arrow_table_counts_misshapen_rows():
+    """Positional rows of the wrong length are zipped as far as they go and
+    rows that are neither lists nor dicts become all-null; each counts as
+    one bad row, even with several problems."""
+    rows = [
+        [1, "A", "0.5"],          # fine
+        [2, "B"],                 # too short
+        [3, "C", "0.1", "extra"],  # too long
+        "garbage",                # not a row
+        ["x", "D", "y"],          # two unconvertible values, one row
+    ]
+    conversion = rows_to_arrow_table(COLUMNS, rows, SCHEMA)
+
+    assert conversion.table.num_rows == 5
+    assert conversion.table.column('name').to_pylist() == ["A", "B", "C", None, "D"]
+    assert conversion.bad_rows == 4
+    assert conversion.problems == {'_row_length': 2, '_not_a_row': 1, 'price': 1, 'float': 1}
 
 
 def test_rows_to_arrow_table_keeps_unknown_and_fills_missing_columns():
     """A column the provider adds is kept as a string; a schema column the
     source lacks is present as all-null with its declared type."""
-    table = rows_to_arrow_table(['price', 'name', 'new_col'], [[1, "A", {"x": 1}]], SCHEMA)
+    table = rows_to_arrow_table(['price', 'name', 'new_col'], [[1, "A", {"x": 1}]], SCHEMA).table
 
     assert table.column('new_col').to_pylist() == ['{"x": 1}']
     assert table.schema.field('new_col').type == pa.string()
@@ -69,7 +92,7 @@ def test_rows_to_arrow_table_keeps_unknown_and_fills_missing_columns():
 def test_rows_to_arrow_table_drops_listed_columns():
     """Columns in ``drop`` are left out entirely instead of kept as strings,
     and a dropped column may not also be declared in the schema."""
-    table = rows_to_arrow_table(['price', 'name', 'cert'], [[1, "A", "ABCDEF"]], SCHEMA, drop=('cert',))
+    table = rows_to_arrow_table(['price', 'name', 'cert'], [[1, "A", "ABCDEF"]], SCHEMA, drop=('cert',)).table
     assert 'cert' not in table.column_names
     with pytest.raises(ValueError, match="also in schema"):
         rows_to_arrow_table(COLUMNS, [], SCHEMA, drop=('price',))
@@ -84,8 +107,8 @@ def test_put_bronze_parquet_sorts_unifies_and_overwrites(mock_s3):
     """Tables are concatenated (extra columns unified by name), sorted by
     the sort column, written in row groups, and a re-run overwrites the
     same single object."""
-    first = rows_to_arrow_table(COLUMNS, [[3, "C", None], [1, "A", None]], SCHEMA)
-    second = rows_to_arrow_table(COLUMNS + ['extra'], [[2, "B", None, "x"]], SCHEMA)
+    first = rows_to_arrow_table(COLUMNS, [[3, "C", None], [1, "A", None]], SCHEMA).table
+    second = rows_to_arrow_table(COLUMNS + ['extra'], [[2, "B", None, "x"]], SCHEMA).table
 
     uri = put_bronze_parquet(
         "market_csgo", "item_listing_details", JOB_ID, date(2026, 12, 1),
@@ -105,7 +128,7 @@ def test_put_bronze_parquet_sorts_unifies_and_overwrites(mock_s3):
 
     put_bronze_parquet(
         "market_csgo", "item_listing_details", JOB_ID, date(2026, 12, 1),
-        [rows_to_arrow_table(COLUMNS, [[9, "Z", None]], SCHEMA)], sort_by='name',
+        [rows_to_arrow_table(COLUMNS, [[9, "Z", None]], SCHEMA).table], sort_by='name',
     )
     listing = boto3.client("s3").list_objects_v2(Bucket=mock_s3, Prefix="market_csgo/item_listing_details_parquet/")
     assert listing["KeyCount"] == 1
