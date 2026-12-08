@@ -5,3 +5,7 @@
 
 # Mocks S3 for bronze-layer tests
 moto>=5.0.0
+
+# Parquet bronze snapshots. Deployed Lambdas get pyarrow from the AWS SDK
+# for pandas managed layer (.chalice/config.json), NOT requirements.txt.
+pyarrow>=18.0.0

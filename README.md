@@ -63,8 +63,9 @@ When you run `chalice deploy`, the following resources are created:
 
 3. **Install the required dependencies:**
    ```bash
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
    ```
+   This installs `requirements.txt` plus local-only tools (moto, pyarrow). Only `requirements.txt` is packaged into the Lambdas; see [Deploying](#-deploying) for how pyarrow reaches the deployed consumer.
 
 4. **Set up Environment Variables:**
    Copy the example file into a local `.env` and populate it with your values:
@@ -119,6 +120,46 @@ Example minimal IAM policy for a local development user:
 ```
 
 > The test suite does **not** need AWS credentials: S3 is mocked with [moto](https://github.com/getmoto/moto) under the bucket name from `chalicelib/tests/.env.test`.
+
+### 🚀 Deploying
+
+Deploy from `backend/` with the Makefile targets, which also re-apply API Gateway throttling:
+
+```bash
+make deploy-dev
+```
+
+```bash
+make deploy-prod
+```
+
+Chalice deploys with the Python version of the environment it runs in, so run it from the project venv (**Python 3.11**). The Lambda runtime must match the layer below.
+
+#### pyarrow via the AWS SDK for pandas layer
+
+Bronze Parquet snapshots (see [Listing-Level Data](#-listing-level-data-s3-bronze--neon-silver)) need **pyarrow**. It is too large to bundle comfortably under Lambda's 250 MB unzipped package limit, so it is **not** in `requirements.txt`. The `sqs-consumer` Lambda gets it from AWS's managed [AWS SDK for pandas](https://aws-sdk-pandas.readthedocs.io/en/stable/layers.html) layer, attached in `.chalice/config.json` for both stages:
+
+```json
+"sqs-consumer": {
+  "timeout": 900,
+  "memory_size": 2048,
+  "layers": [
+    "arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python311:36"
+  ]
+}
+```
+
+- **Only the consumer has the layer.** The API and scheduler Lambdas import the same modules, so `chalicelib/storage/bronze_parquet.py` imports pyarrow lazily inside its functions. Keep it that way: a top-level `import pyarrow` in anything `app.py` imports would break the Lambdas without the layer.
+- **The layer's Python version must match the runtime.** `AWSSDKPandas-Python311` is for `python3.11`. If you move the project to a different Python, switch to the matching layer name (e.g. `AWSSDKPandas-Python312`) and its version.
+- **Upgrading the layer version.** The version is pinned (`:36` = AWS SDK for pandas 3.18.0). To move to a newer one, find the latest version in the [AWS SDK for pandas layer docs](https://aws-sdk-pandas.readthedocs.io/en/stable/layers.html) (or check a version number with `aws lambda get-layer-version --layer-name arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python311 --version-number <n>`), update both stages in `config.json`, deploy to dev, and run a market.csgo event before deploying to prod.
+- **Region.** The ARN is for `us-east-1`. AWS publishes the layer in every region under the same account; change the region in the ARN if the stack moves.
+- **Memory.** The consumer runs with **2048 MB**. Building the Parquet snapshot of a full market.csgo.com export (~1.3M rows) peaks at about 1.1 GB, measured locally.
+
+After deploying, confirm the consumer picked up the layer and memory:
+
+```bash
+aws lambda get-function-configuration --function-name skinsense-backend-dev-sqs-consumer --query '[Runtime,MemorySize,Layers[].Arn]'
+```
 
 ### Database Migrations
 
@@ -213,12 +254,12 @@ A dedicated `sqs-consumer` Lambda pulls jobs from the queue one at a time (`batc
     "params": { "market_hash_names": ["AWP | Asiimov (Field-Tested)"] }
   }
   ```
-  The same payload works for `etl_market_csgo_item_listing_details` (params optional — omit `market_hash_names` to load every listing).
+  The same payload works for `etl_market_csgo_item_listing_details` (params optional). Its silver load only ever includes items with `item_master.track_listings = true`; `market_hash_names` narrows that further, and omitting it loads every tracked item. The full export always lands in bronze (JSON + Parquet).
 - **`GET /logs`** — returns recent job log entries.
 - **`GET /config`** — returns frontend auth configuration (Cognito IDs).
 
 ### 📦 Listing-Level Data (S3 bronze + Neon silver)
-Listing details (per-listing price, float, paint seed/index, StatTrak™/Souvenir flags) are pulled per item for both **CSFloat** (`etl_csfloat_item_listing_details`) and **market.csgo.com** (`etl_market_csgo_item_listing_details`). CSFloat paginates its `/listings` endpoint per item; market.csgo.com's by-item search endpoint carries no float data, so its job downloads the full export (all chunks) to S3 bronze — one gzipped JSON object per API file under `market_csgo/item_listing_details/<job_id>/` — and the silver transform reads back only the requested items. Both sources upsert into the shared `skinsense.item_listing_detail` table (keyed on `datasource_id` + listing identity). **Silver prices are stored in dollars** for every datasource (CSFloat cents and market.csgo.com mills are converted on load; bronze keeps the raw native units).
+Listing details (per-listing price, float, paint seed/index, StatTrak™/Souvenir flags) are pulled per item for both **CSFloat** (`etl_csfloat_item_listing_details`) and **market.csgo.com** (`etl_market_csgo_item_listing_details`). CSFloat paginates its `/listings` endpoint per item; market.csgo.com's by-item search endpoint carries no float data, so its job downloads the full export (all chunks) to S3 bronze — one gzipped JSON object per API file under `market_csgo/item_listing_details/<job_id>/` — and the silver transform reads back only the requested items. The same bronze load also writes the whole snapshot as **one Parquet file** sorted by `market_hash_name` under `market_csgo/item_listing_details_parquet/snapshot_date=<YYYY-MM-DD>/<job_id>.parquet`, so history across snapshots can be queried directly (e.g. DuckDB `read_parquet('s3://<bucket>/market_csgo/item_listing_details_parquet/*/*.parquet', hive_partitioning = true, union_by_name = true)`). The JSON stays the source of truth; the Parquet copy can be rebuilt from it. Both sources upsert into the shared `skinsense.item_listing_detail` table (keyed on `datasource_id` + listing identity). **Silver prices are stored in dollars** for every datasource (CSFloat cents and market.csgo.com mills are converted on load; bronze keeps the raw native units).
 
 ### 🎨 Minimalist Frontend UI Theme
 - **Dual Theme Support:** Fully reactive Dark & Light mode using standard CSS custom property injection. Responsive buttons allow quick toggle on top header.

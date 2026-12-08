@@ -13,7 +13,8 @@ MAX_NAME_LENGTH = 200
 # Params accepted by any event handler: every event definition's required_params
 # (from EVENT_DEFINITIONS, the single source of truth) plus the optional params in
 # use. Optional today: 'market_hash_names' on etl_market_csgo_item_listing_details
-# (filters silver; omitting it loads the whole export).
+# (narrows silver to those names; silver only ever loads items with
+# item_master.track_listings = true, and omitting it loads every tracked item).
 OPTIONAL_PARAMS = {'market_hash_names'}
 _KNOWN_PARAM_KEYS = (
     {name for definition in EVENT_DEFINITIONS.values() for name in definition.required_params}
