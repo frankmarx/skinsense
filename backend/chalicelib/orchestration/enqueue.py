@@ -18,7 +18,7 @@ import boto3
 
 from chalicelib.orchestration import run_logger
 from chalicelib.orchestration.definitions import JOB_DEFINITIONS, MANAGERS, SCHEDULES
-from chalicelib.utils.config import get_sqs_queue_url
+from chalicelib.utils.config import get_enabled_schedules, get_sqs_queue_url
 
 logger = logging.getLogger('chalice')
 
@@ -30,21 +30,34 @@ sqs = boto3.client('sqs')
 MANUAL_MANAGER_PREFIX = 'manual_'
 
 
-def register_schedules(app) -> dict:
+def register_schedules(app, enabled: tuple[str, ...] | None = None) -> dict:
     """
-    Registers one EventBridge-scheduled Lambda per enabled SCHEDULES
-    entry, named ``scheduler_<schedule>``. ``chalice deploy`` creates the
-    rules (and removes those of schedules no longer registered).
+    Registers one EventBridge-scheduled Lambda per enabled schedule, named
+    ``scheduler_<schedule>``. ``chalice deploy`` creates the rules (and
+    removes those of schedules no longer registered).
+
+    Args:
+        app: The Chalice app.
+        enabled: SCHEDULES keys to register. Defaults to this stage's
+            ``ENABLED_SCHEDULES`` (``.chalice/config.json``; Chalice applies
+            a stage's environment variables when it loads the app to deploy).
+
+    Raises:
+        ValueError: If an enabled name is not in SCHEDULES.
 
     Returns:
         dict: ``{'scheduler_<schedule>': handler}``. app.py must expose each
         handler as a module-level name: Chalice's Lambda handler string is
         ``app.<function name>``.
     """
+    if enabled is None:
+        enabled = get_enabled_schedules()
+    unknown = [name for name in enabled if name not in SCHEDULES]
+    if unknown:
+        raise ValueError(f"ENABLED_SCHEDULES names unknown schedules: {unknown}")
     return {
-        f'scheduler_{schedule_name}': _register_schedule(app, schedule_name, schedule.cron)
-        for schedule_name, schedule in SCHEDULES.items()
-        if schedule.enabled
+        f'scheduler_{schedule_name}': _register_schedule(app, schedule_name, SCHEDULES[schedule_name].cron)
+        for schedule_name in enabled
     }
 
 

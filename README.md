@@ -35,7 +35,7 @@ The backend is built using **AWS Chalice**, which deploys your code as a set of 
 
 ### Deployed AWS Resources
 When you run `chalice deploy`, the following resources are created:
-- **`skinsense-backend-dev-scheduler_<schedule>` (Lambda Function + EventBridge rule):** One per **enabled** entry in `SCHEDULES` (`backend/chalicelib/orchestration/definitions.py`); none while `once_daily` is disabled. A schedule fires on its cron, logs an event keyed by the EventBridge event ID, and sends one SQS message per manager.
+- **`skinsense-backend-dev-scheduler_<schedule>` (Lambda Function + EventBridge rule):** One per `SCHEDULES` entry (`backend/chalicelib/orchestration/definitions.py`) listed in the stage's `ENABLED_SCHEDULES` (`.chalice/config.json`): `once_daily` on dev, none on prod. A schedule fires on its cron, logs an event keyed by the EventBridge event ID, and sends one SQS message per manager.
 - **`skinsense-backend-dev-sqs-consumer` (Lambda Function):** Runs one manager (its jobs, in order) per message (`batch_size=1`). `reserved_concurrency: 1` keeps managers from overlapping.
 - **`Rest API` (AWS API Gateway):** The public HTTP endpoint the frontend calls; routes each request to the correct handler. A separate service from Lambda in the AWS console (search "API Gateway").
 - **`skinsense-backend-dev` (Lambda Function):** Runs your Chalice app code, invoked by API Gateway for each incoming request.
@@ -309,7 +309,7 @@ Runs are organized in four levels, all declared in `backend/chalicelib/orchestra
 | **Job** | `skinport_item_master` | one ETL run (`JOB_DEFINITIONS`) | `job_log_details` |
 | **Operation** | `bronze_load` | one ETL stage: `extract` / `bronze_load` / `silver_transform` | `operation_log_details` |
 
-The **`once_daily`** schedule (06:00 UTC; currently **disabled** with `enabled=False`, so runs are manual only) dispatches `load_market_csgo` (listing details → item master → listings), `load_skinport` (item master → listings) and `load_csfloat` (listings → listing details for tracked items). Connection tests are manual-only.
+The **`once_daily`** schedule (13:00 UTC = 06:00 UTC-7; enabled on **dev** only via `ENABLED_SCHEDULES`, so prod runs are manual) dispatches `load_market_csgo` (listing details → item master → listings), `load_skinport` (item master → listings) and `load_csfloat` (listings → listing details for tracked items). Connection tests are manual-only.
 
 The `sqs-consumer` Lambda runs one manager at a time (reserved concurrency 1), so no two datasources write silver at once. Within a manager, jobs run in order; a failed job marks the rest `Skipped` and fails the manager, while other managers still run. Managers, jobs and operations each end `Completed` or `Failed` with an error message; an event only records what fired, and its status is derived from its managers. Failures are never re-raised to SQS (no automatic retries); re-run from the admin panel or `POST /events/sync`. Silver rows carry `ins_op_id`/`upd_op_id` lineage back to the `bronze_load` operation. See [docs/pipeline.md](docs/pipeline.md) for the full model.
 

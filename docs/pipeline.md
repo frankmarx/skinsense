@@ -14,9 +14,10 @@ Everything that can run, in what order, and when is declared in
 | **Operation** | `skinport_item_master` · `bronze_load` | ETL stage | the manager's Lambda | `operation_log_details` |
 
 - **Schedules** (`SCHEDULES`): one EventBridge cron rule each, listing the
-  managers every trigger dispatches. A schedule with `enabled=False` gets
-  no Lambda or rule (it can still be run manually). `once_daily` (06:00
-  UTC) is currently **disabled**: runs are manual only.
+  managers every trigger dispatches. A schedule gets a Lambda and rule only
+  in the stages whose `ENABLED_SCHEDULES` (`.chalice/config.json`) lists
+  it; elsewhere it can still be run manually. `once_daily` (13:00 UTC =
+  06:00 UTC-7) is enabled on **dev** only; prod runs are manual.
 - **Managers** (`MANAGERS`): an ordered list of jobs. Comment why the order
   matters next to the list.
 - **Jobs** (`JOB_DEFINITIONS`): one ETL (`FeedETL` subclass) and the stages

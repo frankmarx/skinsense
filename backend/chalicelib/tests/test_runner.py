@@ -3,6 +3,8 @@ Tests for the import-time validation of jobs, managers and schedules
 (chalicelib.orchestration.runner), and for how schedules are registered
 with Chalice.
 """
+import json
+import os
 from unittest.mock import patch
 
 import pytest
@@ -89,17 +91,18 @@ def test_invalid_schedules_fail_validation(schedules, match):
         validate_schedules(schedules, {'load_x': ('a_job',)})
 
 
-def test_register_schedules_registers_only_enabled_schedules():
+def test_register_schedules_registers_only_enabled_schedules(monkeypatch):
     """
-    Each enabled schedule becomes a Chalice scheduled Lambda named
-    scheduler_<schedule> whose handler string is app.scheduler_<schedule>
-    (app.py exposes the returned handlers as module-level names). A
-    disabled schedule gets no Lambda or rule.
+    Each schedule named in ENABLED_SCHEDULES becomes a Chalice scheduled
+    Lambda named scheduler_<schedule> whose handler string is
+    app.scheduler_<schedule> (app.py exposes the returned handlers as
+    module-level names). Any other schedule gets no Lambda or rule.
     """
     schedules = {
         'on_daily': Schedule(cron='cron(0 6 * * ? *)', managers=('load_skinport',)),
-        'off_daily': Schedule(cron='cron(0 7 * * ? *)', managers=('load_skinport',), enabled=False),
+        'off_daily': Schedule(cron='cron(0 7 * * ? *)', managers=('load_skinport',)),
     }
+    monkeypatch.setenv('ENABLED_SCHEDULES', ' on_daily , ')
     app = Chalice('test')
     with patch.dict(SCHEDULES, schedules, clear=True):
         handlers = register_schedules(app)
@@ -111,7 +114,20 @@ def test_register_schedules_registers_only_enabled_schedules():
     )
 
 
-def test_once_daily_is_disabled_for_now():
-    """once_daily is manual-only until the pipeline is verified on prod."""
-    assert SCHEDULES['once_daily'].enabled is False
+def test_no_schedules_without_enabled_schedules(monkeypatch):
+    monkeypatch.delenv('ENABLED_SCHEDULES', raising=False)
     assert register_schedules(Chalice('test')) == {}
+
+
+def test_unknown_enabled_schedule_fails():
+    with pytest.raises(ValueError, match='unknown schedules'):
+        register_schedules(Chalice('test'), enabled=('nope',))
+
+
+def test_stage_config_enables_once_daily_on_dev_only():
+    """once_daily runs on a schedule in dev; prod stays manual-only."""
+    config_path = os.path.join(os.path.dirname(__file__), '..', '..', '.chalice', 'config.json')
+    with open(config_path) as f:
+        stages = json.load(f)['stages']
+    assert stages['dev']['environment_variables']['ENABLED_SCHEDULES'] == 'once_daily'
+    assert stages['prod']['environment_variables']['ENABLED_SCHEDULES'] == ''
