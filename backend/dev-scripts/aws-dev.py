@@ -1,17 +1,22 @@
 """
-AWS dev utility: add an event to a stage's SQS job queue defined in
-.chalice/config.json.
+AWS dev utility: dispatch a schedule, a manager or a single job to a
+stage's SQS queue defined in .chalice/config.json, as a manual event.
 
-The event is first registered in event_log_details (the SQS consumer drops
-messages whose event_id it does not recognize), then sent to the queue.
+The event and manager rows are first registered in the log tables (the SQS
+consumer drops messages whose manager it does not recognize), then one
+message per manager is sent to the queue.
 
 Usage (from the backend folder):
-    venv/bin/python dev-scripts/aws-dev.py [--stage {dev,prod}] <event_type> [key=value ...]
+    venv/bin/python dev-scripts/aws-dev.py [--stage {dev,prod}] <schedule|manager|job> [key=value ...]
 
 Examples:
-    venv/bin/python dev-scripts/aws-dev.py etl_market_csgo_test_connection
-    venv/bin/python dev-scripts/aws-dev.py --stage prod etl_csfloat_test_connection
-    venv/bin/python dev-scripts/aws-dev.py etl_csfloat_item_listing_details market_hash_names=AK-47
+    venv/bin/python dev-scripts/aws-dev.py market_csgo_test_connection
+    venv/bin/python dev-scripts/aws-dev.py load_skinport
+    venv/bin/python dev-scripts/aws-dev.py once_daily
+    venv/bin/python dev-scripts/aws-dev.py --stage prod csfloat_test_connection
+    venv/bin/python dev-scripts/aws-dev.py csfloat_item_listing_details market_hash_names=AK-47
+
+key=value params are only accepted for a single job.
 
 Stage notes:
 - The stage selects the SQS queue URL (and env vars) from
@@ -62,7 +67,7 @@ def confirm_prod(stage):
     if stage != 'prod':
         return
     print(
-        "You are about to enqueue an event on the PRODUCTION queue "
+        "You are about to dispatch to the PRODUCTION queue "
         f"({os.environ.get('SQS_QUEUE_URL')})."
     )
     answer = input("Type 'prod' to confirm: ")
@@ -71,34 +76,50 @@ def confirm_prod(stage):
         sys.exit(1)
 
 
-def add_event_to_queue(event_type, source='custom', params=None):
-    """Registers the event in the database and adds it to the SQS queue."""
-    from chalicelib.orchestration.enqueue import enqueue_event
+def dispatch(target, params=None):
+    """Dispatches a schedule, manager or job as a manual event."""
+    from chalicelib.orchestration.definitions import JOB_DEFINITIONS, MANAGERS, SCHEDULES
+    from chalicelib.orchestration.enqueue import dispatch_job, dispatch_manager, dispatch_schedule
 
-    print("Event description")
-    print(f"  event_type: {event_type}")
-    print(f"  source:     {source}")
+    if target in SCHEDULES:
+        kind = 'schedule'
+    elif target in MANAGERS:
+        kind = 'manager'
+    elif target in JOB_DEFINITIONS:
+        kind = 'job'
+    else:
+        print(f"Unknown schedule, manager or job: {target!r}", file=sys.stderr)
+        sys.exit(2)
+    if params and kind != 'job':
+        print("key=value params are only accepted for a single job", file=sys.stderr)
+        sys.exit(2)
+
+    print(f"Dispatching {kind} {target}")
     if params:
-        print(f"  params:     {params}")
-    print(f"  queue_url:  {os.environ.get('SQS_QUEUE_URL')}")
+        print(f"  params:    {params}")
+    print(f"  queue_url: {os.environ.get('SQS_QUEUE_URL')}")
     print()
-    print("Adding to queue...")
 
     try:
-        event_id = enqueue_event(event_type, source=source, params=params)
+        if kind == 'schedule':
+            event_id = dispatch_schedule(target, source='manual')
+        elif kind == 'manager':
+            event_id = dispatch_manager(target)
+        else:
+            event_id = dispatch_job(target, params=params)
     except Exception as e:
-        print(f"Failed to add event to the queue: {e}")
+        print(f"Failed to dispatch: {e}")
         sys.exit(1)
 
-    print(f"Successfully added to queue (event_id: {event_id})")
+    print(f"Dispatched (event_id: {event_id})")
     return event_id
 
 
 def _parse_args(argv):
     usage = (
         "Usage: venv/bin/python dev-scripts/aws-dev.py "
-        "[--stage {dev,prod}] <event_type> [key=value ...]\n"
-        "  e.g. venv/bin/python dev-scripts/aws-dev.py --stage dev etl_csfloat_test_connection"
+        "[--stage {dev,prod}] <schedule|manager|job> [key=value ...]\n"
+        "  e.g. venv/bin/python dev-scripts/aws-dev.py --stage dev csfloat_test_connection"
     )
     stage = 'dev'
     positional = []
@@ -132,7 +153,7 @@ def _parse_args(argv):
         print(usage, file=sys.stderr)
         sys.exit(2)
 
-    event_type = positional[0]
+    target = positional[0]
     params = {}
     for arg in positional[1:]:
         key, sep, value = arg.partition('=')
@@ -141,12 +162,12 @@ def _parse_args(argv):
             sys.exit(2)
         params[key] = value
 
-    return stage, event_type, params
+    return stage, target, params
 
 
 if __name__ == '__main__':
-    stage, event_type, params = _parse_args(sys.argv[1:])
+    stage, target, params = _parse_args(sys.argv[1:])
 
     load_chalice_config(stage)
     confirm_prod(stage)
-    add_event_to_queue(event_type, params=params or None)
+    dispatch(target, params=params or None)

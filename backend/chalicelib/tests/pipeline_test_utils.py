@@ -1,16 +1,19 @@
 """
-Shared helpers for driving events through the real SQS consumer flow.
+Shared helpers for driving runs through the real dispatch + SQS consumer
+flow, without touching real SQS.
 
-Tests use these to mirror production: ``enqueue_test_event`` creates the
-event row (status 'Queued') without sending a real SQS message, and
-``consume_test_event`` feeds the matching message to
-``sqs_consumer_logic``, which runs the pipeline and closes the event out
-with a final status.
+``dispatch_for_test`` runs the real dispatch path (event and manager rows,
+one message per manager) with ``send_to_queue`` patched to capture the
+messages; ``consume_for_test`` feeds them to ``sqs_consumer_logic``, which
+runs each manager. ``run_test_job`` does both for
+one job and returns its operations, the usual way ETL tests run a feed.
 """
 import json
 from unittest.mock import patch
 
-from chalicelib.orchestration.enqueue import enqueue_event
+from chalicelib.db import SessionLocal
+from chalicelib.models import JobLogDetails, ManagerLogDetails, OperationLogDetails
+from chalicelib.orchestration.enqueue import dispatch_job, dispatch_manager, dispatch_schedule
 from chalicelib.orchestration.sqs_consumption import sqs_consumer_logic
 
 
@@ -21,31 +24,62 @@ class FakeSqsRecord:
         self.body = body
 
 
-def enqueue_test_event(event_type: str, params: dict | None = None) -> str:
+def dispatch_for_test(kind: str, name: str, params: dict | None = None,
+                      eventbridge_id: str | None = None) -> tuple[str | None, list[dict]]:
     """
-    Enqueues an event for testing without touching real SQS.
-
-    Creates the event_log_details row via the real enqueue path (status
-    'Queued', datasource_id from EVENT_DEFINITIONS) with send_to_queue patched out.
+    Dispatches a 'schedule', 'manager' or 'job' with SQS patched out.
 
     Returns:
-        str: The new event's ID.
+        tuple[str | None, list[dict]]: The event ID (None for a duplicate
+        schedule trigger) and the messages that would have been sent.
     """
-    with patch('chalicelib.orchestration.enqueue.send_to_queue'):
-        return enqueue_event(event_type, source='test', params=params)
+    messages: list[dict] = []
+    with patch('chalicelib.orchestration.enqueue.send_to_queue', side_effect=messages.append):
+        if kind == 'schedule':
+            event_id = dispatch_schedule(name, eventbridge_id=eventbridge_id)
+        elif kind == 'manager':
+            event_id = dispatch_manager(name)
+        elif kind == 'job':
+            event_id = dispatch_job(name, params=params)
+        else:
+            raise ValueError(f"Unknown kind {kind!r}")
+    return event_id, messages
 
 
-def consume_test_event(event_id: str, event_type: str, params: dict | None = None) -> None:
-    """
-    Runs one event through sqs_consumer_logic with a fake SQS message.
+def consume_for_test(messages: list[dict]) -> None:
+    """Feeds messages to sqs_consumer_logic, one record each, in order."""
+    for message in messages:
+        sqs_consumer_logic([FakeSqsRecord(json.dumps(message))])
 
-    The consumer looks up the event definition, marks the event 'Running', runs it,
-    and finishes it as 'Completed' or 'Failed' — never re-raising to SQS.
+
+def run_test_job(job_name: str, **params) -> tuple[dict, list[OperationLogDetails]]:
     """
-    records = [FakeSqsRecord(json.dumps({
-        'event_type': event_type,
-        'event_id': str(event_id),
-        'source': 'test',
-        'params': params or {},
-    }))]
-    sqs_consumer_logic(records)
+    Runs one job end to end (manual dispatch -> consumer) and returns its
+    result and operations.
+
+    Returns:
+        tuple[dict, list[OperationLogDetails]]: ``result`` with
+        ``status`` ('success' or 'failed'), ``stages`` (stage -> record
+        count for every completed operation), the job row's
+        ``error_message``, and ``event_id``/``manager_id``/``job_id``; and
+        the job's operation rows in run order.
+    """
+    event_id, messages = dispatch_for_test('job', job_name, params=params or None)
+    consume_for_test(messages)
+    with SessionLocal() as db:
+        manager = db.query(ManagerLogDetails).filter(ManagerLogDetails.event_id == event_id).one()
+        job = db.query(JobLogDetails).filter(JobLogDetails.manager_id == manager.manager_id).one()
+        operations = db.query(OperationLogDetails).filter(
+            OperationLogDetails.job_id == job.job_id
+        ).order_by(OperationLogDetails.start_time, OperationLogDetails.id).all()
+        db.expunge_all()
+    result = {
+        'status': 'success' if job.status == 'Completed' else 'failed',
+        'job_name': job_name,
+        'stages': {op.stage: op.record_count for op in operations if op.status == 'Completed'},
+        'error_message': job.error_message,
+        'event_id': event_id,
+        'manager_id': str(manager.manager_id),
+        'job_id': str(job.job_id),
+    }
+    return result, operations

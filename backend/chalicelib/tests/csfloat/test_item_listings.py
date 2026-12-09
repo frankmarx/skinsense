@@ -1,5 +1,5 @@
 """
-Tests for the etl_csfloat_item_listings pipeline (CSFloatListingETL):
+Tests for the csfloat_item_listings job (CSFloatListingETL):
 extract -> S3 bronze (moto-mocked) -> silver upsert into the test database
 as daily item_day_listing snapshots.
 
@@ -15,14 +15,12 @@ import boto3
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from chalicelib.orchestration.runner import run_event
-from chalicelib.orchestration.event_logger import EventLogger
+from chalicelib.tests.pipeline_test_utils import run_test_job
 from chalicelib.storage.bronze_s3 import get_bronze
 from chalicelib.models import (
     ItemMaster,
     ItemDayListing,
     Datasource,
-    JobLogDetails,
 )
 
 AK_NAME = "AK-47 | Redline (Field-Tested)"
@@ -31,7 +29,7 @@ ITEM_NAMES = [AK_NAME, AWP_NAME]
 
 
 def _utc_today():
-    """The UTC date: silver's day is the UTC date of the bronze job."""
+    """The UTC date: silver's day is the UTC date of the bronze operation."""
     return datetime.now(timezone.utc).date()
 
 
@@ -77,23 +75,15 @@ def _cleanup_day_rows(db_session):
 
 def _run_item_listings_event(db_session, raw_listings: list[dict]):
     """
-    Runs one full etl_csfloat_item_listings event (extract -> bronze ->
-    silver) with the CSFloat API mocked, mimicking the SQS consumer.
-    Returns (result, jobs) for the event.
+    Runs one csfloat_item_listings job end to end (extract -> bronze ->
+    silver) through the dispatch + SQS consumer flow, with the CSFloat API
+    mocked. Returns (result, ops) for the job.
     """
-    event_logger = EventLogger(event_type='etl_csfloat_item_listings', source='test')
-    event_logger.create_event()
-
     with patch(
         'chalicelib.etl.csfloat.item_listings.get_item_listings',
         return_value=raw_listings,
     ):
-        result = run_event(event_logger, 'etl_csfloat_item_listings')
-
-    jobs = db_session.query(JobLogDetails).filter(
-        JobLogDetails.event_id == event_logger.event_id
-    ).order_by(JobLogDetails.start_time, JobLogDetails.id).all()
-    return result, jobs
+        return run_test_job('csfloat_item_listings')
 
 
 def _today_rows(db_session):
@@ -107,12 +97,12 @@ def _today_rows(db_session):
     ).all()
 
 
-def test_event_etl_csfloat_item_listings(db_session, mock_s3):
+def test_job_csfloat_item_listings(db_session, mock_s3):
     """
-    Tests the full etl_csfloat_item_listings event end to end with S3 bronze
+    Tests the full csfloat_item_listings job end to end with S3 bronze
     (moto) and the real test database: exactly one gzipped bronze object
-    keyed by the 'Loading Bronze' job ID, and today's item_day_listing rows
-    stamped with that same job ID. The CSFloat API is mocked.
+    keyed by the bronze_load operation ID, and today's item_day_listing rows
+    stamped with that same operation ID. The CSFloat API is mocked.
     """
     _ensure_datasource(db_session)
     _cleanup_day_rows(db_session)
@@ -121,7 +111,7 @@ def test_event_etl_csfloat_item_listings(db_session, mock_s3):
         _raw_price_list_entry(AK_NAME, min_price=125000, quantity=142),
         _raw_price_list_entry(AWP_NAME, min_price=650000, quantity=48),
     ]
-    result, jobs = _run_item_listings_event(db_session, payload)
+    result, ops = _run_item_listings_event(db_session, payload)
 
     assert result["status"] == "success"
     assert result["stages"] == {
@@ -130,21 +120,21 @@ def test_event_etl_csfloat_item_listings(db_session, mock_s3):
         "silver_transform": 2,
     }
 
-    assert [job.stage for job in jobs] == [
+    assert [op.stage for op in ops] == [
         'extract',
         'bronze_load',
         'silver_transform',
     ]
-    assert [job.record_count for job in jobs] == [2, 2, 2]
-    assert all(job.status == 'Completed' for job in jobs)
+    assert [op.record_count for op in ops] == [2, 2, 2]
+    assert all(op.status == 'Completed' for op in ops)
 
-    bronze_job_id = jobs[1].job_id
+    bronze_op_id = ops[1].op_id
     s3 = boto3.client("s3")
     objects = s3.list_objects_v2(
-        Bucket=mock_s3, Prefix=f"csfloat/item_listings/{bronze_job_id}"
+        Bucket=mock_s3, Prefix=f"csfloat/item_listings/{bronze_op_id}"
     )["Contents"]
     assert len(objects) == 1
-    assert objects[0]["Key"] == f"csfloat/item_listings/{bronze_job_id}.json.gz"
+    assert objects[0]["Key"] == f"csfloat/item_listings/{bronze_op_id}.json.gz"
 
     head = s3.head_object(Bucket=mock_s3, Key=objects[0]["Key"])
     assert head["ContentType"] == "application/json"
@@ -158,8 +148,8 @@ def test_event_etl_csfloat_item_listings(db_session, mock_s3):
         for row in rows
     }
     for row in rows:
-        assert row.ins_job_id == bronze_job_id
-        assert row.upd_job_id == bronze_job_id
+        assert row.ins_op_id == bronze_op_id
+        assert row.upd_op_id == bronze_op_id
         assert row.day == _utc_today()
     assert by_name[AK_NAME].listings_count == 142
     assert by_name[AK_NAME].min_price == 1250.0
@@ -169,7 +159,7 @@ def test_event_etl_csfloat_item_listings(db_session, mock_s3):
 def test_item_listings_rerun_same_day_is_unchanged(db_session, mock_s3):
     """
     Re-running the same payload on the same day under a different job
-    changes nothing: rows keep their original upd_job_id and values, and
+    changes nothing: rows keep their original upd_op_id and values, and
     the run reports all rows as unchanged.
     """
     _ensure_datasource(db_session)
@@ -177,22 +167,22 @@ def test_item_listings_rerun_same_day_is_unchanged(db_session, mock_s3):
 
     payload = [_raw_price_list_entry(AK_NAME, 125000, 142)]
 
-    _, first_jobs = _run_item_listings_event(db_session, payload)
-    result, second_jobs = _run_item_listings_event(db_session, payload)
+    _, first_ops = _run_item_listings_event(db_session, payload)
+    result, second_ops = _run_item_listings_event(db_session, payload)
 
     assert result["stages"]["silver_transform"] == 0
     assert result["stages"]["bronze_load"] == 1
 
     row = _today_rows(db_session)[0]
-    assert row.ins_job_id == first_jobs[1].job_id
-    assert row.upd_job_id == first_jobs[1].job_id
-    assert row.upd_job_id != second_jobs[1].job_id
+    assert row.ins_op_id == first_ops[1].op_id
+    assert row.upd_op_id == first_ops[1].op_id
+    assert row.upd_op_id != second_ops[1].op_id
 
 
 def test_item_listings_changed_values_update_rows(db_session, mock_s3):
     """
     A same-day re-run with different values updates the snapshot rows:
-    upd_job_id moves to the new job, ins_job_id stays at the original.
+    upd_op_id moves to the new job, ins_op_id stays at the original.
     """
     _ensure_datasource(db_session)
     _cleanup_day_rows(db_session)
@@ -200,14 +190,14 @@ def test_item_listings_changed_values_update_rows(db_session, mock_s3):
     first = [_raw_price_list_entry(AK_NAME, 125000, 142)]
     changed = [_raw_price_list_entry(AK_NAME, 140000, 90)]
 
-    _, first_jobs = _run_item_listings_event(db_session, first)
-    result, second_jobs = _run_item_listings_event(db_session, changed)
+    _, first_ops = _run_item_listings_event(db_session, first)
+    result, second_ops = _run_item_listings_event(db_session, changed)
 
     assert result["stages"]["silver_transform"] == 1
 
     row = _today_rows(db_session)[0]
-    assert row.ins_job_id == first_jobs[1].job_id
-    assert row.upd_job_id == second_jobs[1].job_id
+    assert row.ins_op_id == first_ops[1].op_id
+    assert row.upd_op_id == second_ops[1].op_id
     assert row.min_price == 1400.0
     assert row.listings_count == 90
 

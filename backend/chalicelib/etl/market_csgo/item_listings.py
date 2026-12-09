@@ -3,8 +3,8 @@ market.csgo.com listing-summary pipeline: extract /v2/prices/USD.json,
 persist the raw response to the S3 bronze layer, and load one
 ``item_day_listing`` row per item (datasource_id '3').
 
-Bronze is one gzipped JSON object per job at
-``market_csgo/item_listings/<job_id>.json.gz`` holding the whole response
+Bronze is one gzipped JSON object per operation at
+``market_csgo/item_listings/<op_id>.json.gz`` holding the whole response
 (envelope included, so the snapshot ``time`` is kept).
 
 One keyless request covers every item with an offer: ``volume`` (offer
@@ -27,7 +27,7 @@ from chalicelib.etl.market_csgo.item_listing_details import (
     MARKET_CSGO_DATASOURCE_NAME,
     MARKET_CSGO_DATASOURCE_URL,
 )
-from chalicelib.etl.shared.day_listing import job_snapshot_ts, upsert_item_day_listings
+from chalicelib.etl.shared.day_listing import op_snapshot_ts, upsert_item_day_listings
 from chalicelib.etl.shared.item_master import ensure_datasource_row
 from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
@@ -55,28 +55,28 @@ class MarketCsgoListingETL(FeedETL):
             return len(raw_data.get('items', []))
         return None
 
-    def bronze_load(self, raw_data: dict, job_id: str) -> int:
+    def bronze_load(self, raw_data: dict, op_id: str) -> int:
         """
         Writes the raw response verbatim (gzipped JSON) to
-        ``market_csgo/item_listings/<job_id>.json.gz``; re-running the same
-        job overwrites the same key, so SQS retries are idempotent.
+        ``market_csgo/item_listings/<op_id>.json.gz``; re-running the same
+        operation overwrites the same key, so SQS retries are idempotent.
 
         Returns:
             int: The number of item records written to bronze.
         """
         count = len(raw_data.get('items', []))
-        self.log(f"Writing {count} raw record(s) to bronze S3 for job {job_id}")
-        bronze_uri = put_bronze(DATASOURCE, FEED, job_id, raw_data)
+        self.log(f"Writing {count} raw record(s) to bronze S3 for operation {op_id}")
+        bronze_uri = put_bronze(DATASOURCE, FEED, op_id, raw_data)
         self.log(f"Bronze object written: {bronze_uri}")
         return count
 
     @db_transaction
-    def silver_transform(self, job_id: str, db=None, **params) -> int:
+    def silver_transform(self, op_id: str, db=None, **params) -> int:
         """
-        Reads this job's bronze object and upserts one item_day_listing row
+        Reads this operation's bronze object and upserts one item_day_listing row
         per item with offers (see chalicelib.etl.shared.day_listing).
 
-        Bad rows are skipped and noted on the job as ``bad_rows=<n>
+        Bad rows are skipped and noted on the operation as ``bad_rows=<n>
         (invalid=…, duplicate=…)``: records that fail ``PriceSummary``
         validation, and earlier copies of a name listed twice (the last one
         is kept). Items with ``volume`` 0 are skipped (not counted as bad),
@@ -86,8 +86,8 @@ class MarketCsgoListingETL(FeedETL):
         Returns:
             int: Silver rows inserted or updated.
         """
-        job_uuid = uuid.UUID(str(job_id))
-        key = bronze_key(DATASOURCE, FEED, job_id)
+        op_uuid = uuid.UUID(str(op_id))
+        key = bronze_key(DATASOURCE, FEED, op_id)
         raw = get_bronze(key)
         records = raw.get('items', []) if isinstance(raw, dict) else []
 
@@ -98,14 +98,14 @@ class MarketCsgoListingETL(FeedETL):
                 item = PriceSummary(**record)
             except Exception as e:
                 invalid += 1
-                logger.warning("Skipping malformed market.csgo.com price record (job %s): %s", job_id, e)
+                logger.warning("Skipping malformed market.csgo.com price record (operation %s): %s", op_id, e)
                 continue
             if item.volume <= 0:
                 unlisted += 1
                 continue
             if item.market_hash_name in summaries:
                 duplicate += 1
-                logger.warning("Duplicate market.csgo.com price record for %s (job %s)", item.market_hash_name, job_id)
+                logger.warning("Duplicate market.csgo.com price record for %s (operation %s)", item.market_hash_name, op_id)
             summaries[item.market_hash_name] = {
                 'listings_count': item.volume,
                 'min_price': item.price,
@@ -114,13 +114,13 @@ class MarketCsgoListingETL(FeedETL):
         try:
             snapshot_ts = datetime.fromtimestamp(int(raw['time']), tz=timezone.utc)
         except (KeyError, TypeError, ValueError, OverflowError, OSError):
-            snapshot_ts = job_snapshot_ts(db, job_uuid)
+            snapshot_ts = op_snapshot_ts(db, op_uuid)
 
         ensure_datasource_row(db, MARKET_CSGO_DATASOURCE_ID, MARKET_CSGO_DATASOURCE_NAME, MARKET_CSGO_DATASOURCE_URL)
-        counts = upsert_item_day_listings(db, self.datasource_id, job_uuid, snapshot_ts, summaries)
+        counts = upsert_item_day_listings(db, self.datasource_id, op_uuid, snapshot_ts, summaries)
 
         self.log(
-            f"Silver market.csgo.com item_day_listing upsert (job {job_id}) from {key}: "
+            f"Silver market.csgo.com item_day_listing upsert (operation {op_id}) from {key}: "
             f"day={counts['day']}, records_read={len(records)}, items={len(summaries)}, "
             f"inserted={counts['inserted']}, updated={counts['updated']}, "
             f"unchanged={counts['unchanged']}, unlisted={unlisted}, "

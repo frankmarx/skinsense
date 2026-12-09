@@ -3,8 +3,8 @@ Skinport listing-summary pipeline: extract /v1/items, persist the raw
 response to the S3 bronze layer, and load one ``item_day_listing`` row per
 listed item (datasource_id '2').
 
-Bronze is one gzipped JSON object per job at
-``skinport/item_listings/<job_id>.json.gz`` (see
+Bronze is one gzipped JSON object per operation at
+``skinport/item_listings/<op_id>.json.gz`` (see
 chalicelib.storage.bronze_s3).
 
 /v1/items is fetched with ``tradable=false`` so trade-locked listings are
@@ -29,7 +29,7 @@ from chalicelib.connectors.skinport.client import get_items
 from chalicelib.connectors.skinport.schemas import Item
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
-from chalicelib.etl.shared.day_listing import job_snapshot_ts, upsert_item_day_listings
+from chalicelib.etl.shared.day_listing import op_snapshot_ts, upsert_item_day_listings
 from chalicelib.etl.shared.item_master import ensure_datasource_row
 from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
@@ -97,36 +97,36 @@ class SkinportListingETL(FeedETL):
         self.log(f"Extracted {len(raw_items)} item record(s)")
         return raw_items
 
-    def bronze_load(self, raw_data: list[dict], job_id: str) -> int:
+    def bronze_load(self, raw_data: list[dict], op_id: str) -> int:
         """
         Writes the raw extract verbatim (gzipped JSON) to
-        ``skinport/item_listings/<job_id>.json.gz``; re-running the same job
+        ``skinport/item_listings/<op_id>.json.gz``; re-running the same operation
         overwrites the same key, so SQS retries are idempotent.
 
         Returns:
             int: The number of raw records written to bronze.
         """
-        self.log(f"Writing {len(raw_data)} raw record(s) to bronze S3 for job {job_id}")
-        bronze_uri = put_bronze(DATASOURCE, FEED, job_id, raw_data)
+        self.log(f"Writing {len(raw_data)} raw record(s) to bronze S3 for operation {op_id}")
+        bronze_uri = put_bronze(DATASOURCE, FEED, op_id, raw_data)
         self.log(f"Bronze object written: {bronze_uri}")
         return len(raw_data)
 
     @db_transaction
-    def silver_transform(self, job_id: str, db=None, **params) -> int:
+    def silver_transform(self, op_id: str, db=None, **params) -> int:
         """
-        Reads this job's bronze object and upserts one item_day_listing row
+        Reads this operation's bronze object and upserts one item_day_listing row
         per listed item (see chalicelib.etl.shared.day_listing).
 
         Records that fail the ``Item`` schema are skipped and noted on the
-        job as ``bad_rows=<n> (invalid=…)``. Unlisted items (quantity 0)
+        operation as ``bad_rows=<n> (invalid=…)``. Unlisted items (quantity 0)
         and the extra per-phase records are expected and not counted as
         bad.
 
         Returns:
             int: Silver rows inserted or updated.
         """
-        job_uuid = uuid.UUID(str(job_id))
-        key = bronze_key(DATASOURCE, FEED, job_id)
+        op_uuid = uuid.UUID(str(op_id))
+        key = bronze_key(DATASOURCE, FEED, op_id)
         raw_items = get_bronze(key)
 
         invalid = 0
@@ -137,7 +137,7 @@ class SkinportListingETL(FeedETL):
                 item = Item(**record)
             except Exception as e:
                 invalid += 1
-                logger.warning("Skipping malformed Skinport item record (job %s): %s", job_id, e)
+                logger.warning("Skipping malformed Skinport item record (operation %s): %s", op_id, e)
                 continue
             by_name[item.market_hash_name].append(item)
             if item.updated_at:
@@ -155,13 +155,13 @@ class SkinportListingETL(FeedETL):
 
         snapshot_ts = (
             datetime.fromtimestamp(max(updated_at), tz=timezone.utc)
-            if updated_at else job_snapshot_ts(db, job_uuid)
+            if updated_at else op_snapshot_ts(db, op_uuid)
         )
         ensure_datasource_row(db, SKINPORT_DATASOURCE_ID, SKINPORT_DATASOURCE_NAME, SKINPORT_DATASOURCE_URL)
-        counts = upsert_item_day_listings(db, self.datasource_id, job_uuid, snapshot_ts, summaries)
+        counts = upsert_item_day_listings(db, self.datasource_id, op_uuid, snapshot_ts, summaries)
 
         self.log(
-            f"Silver Skinport item_day_listing upsert (job {job_id}) from {key}: "
+            f"Silver Skinport item_day_listing upsert (operation {op_id}) from {key}: "
             f"day={counts['day']}, records_read={len(raw_items)}, items={len(by_name)}, "
             f"listed_items={len(summaries)}, phases_combined={phase_combined}, "
             f"inserted={counts['inserted']}, updated={counts['updated']}, "

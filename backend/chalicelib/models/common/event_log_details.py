@@ -1,28 +1,32 @@
-from sqlalchemy import Column, String, DateTime, Integer, Index, Text
+from sqlalchemy import Column, DateTime, Index, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
+
 from chalicelib.db import Base
 
+
 class EventLogDetails(Base):
+    """
+    One row per event: an EventBridge schedule trigger, or one manual run
+    from the admin panel. An event only records what fired; it has no
+    status of its own. Its outcome is its managers' (``/logs`` derives an
+    event status from them).
+    """
     __tablename__ = 'event_log_details'
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    event_id = Column(UUID(as_uuid=True), nullable=False)
-    event_type = Column(String, nullable=True)
+    # The EventBridge event ID for scheduled events (unique, so a duplicate
+    # delivery of the same trigger is detected); generated for manual runs.
+    event_id = Column(UUID(as_uuid=True), nullable=False, unique=True)
+    # What fired: the SCHEDULES key ('once_daily') for a schedule; for a
+    # manual run, what was run ('once_daily', 'load_skinport' or
+    # 'manual_<job>').
+    event_name = Column(String, nullable=False)
+    # 'scheduled' | 'manual'.
     source = Column(String, nullable=False)
-    # Lifecycle status: 'Queued' | 'Running' | 'Completed' | 'Failed'.
-    # Nullable for historical rows that predate the column.
-    status = Column(String, nullable=True)
-    # Datasource the event ran for, from the pipeline definition (Integer
-    # ID; NULL for historical rows, including the retired cross-source
-    # test_api_connectors check).
-    datasource_id = Column(Integer, nullable=True)
-    # Error (type + message, truncated to 2000 chars) when status 'Failed'.
-    error_message = Column(Text, nullable=True)
-    start_time = Column(DateTime, server_default=func.now())
-    end_time = Column(DateTime, nullable=True)
+    event_time = Column(DateTime, nullable=False, server_default=func.now())
 
     __table_args__ = (
-        Index('idx_event_log_event_id', 'event_id'),
+        Index('idx_event_log_event_time', 'event_time'),
         {'schema': 'skinsense'}
     )

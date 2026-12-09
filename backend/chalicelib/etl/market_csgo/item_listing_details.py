@@ -4,27 +4,27 @@ every chunk from the market.csgo.com API, persist each file verbatim to the
 S3 bronze layer, and transform the requested rows into silver
 ``item_listing_detail`` rows.
 
-Bronze is multi-object: one gzipped JSON file per API file under a per-job
-prefix ``market_csgo/item_listing_details/<job_id>/`` (see
-chalicelib.storage.bronze_s3), where ``<job_id>`` is the 'Loading Bronze'
-job's job_log_details.job_id:
+Bronze is multi-object: one gzipped JSON file per API file under a per-operation
+prefix ``market_csgo/item_listing_details/<op_id>/`` (see
+chalicelib.storage.bronze_s3), where ``<op_id>`` is the bronze_load
+operation's operation_log_details.op_id:
 
-- ``market_csgo/item_listing_details/<job_id>/index.json.gz`` — the raw index
+- ``market_csgo/item_listing_details/<op_id>/index.json.gz`` — the raw index
   (current chunk list + column order).
-- ``market_csgo/item_listing_details/<job_id>/<chunk_name>.json.gz`` — each chunk's
+- ``market_csgo/item_listing_details/<op_id>/<chunk_name>.json.gz`` — each chunk's
   raw positional-array rows, verbatim.
 
 The same bronze_load also writes one sorted Parquet copy of the whole
 snapshot (see chalicelib.storage.bronze_parquet) for history queries:
 
-- ``market_csgo/item_listing_details_parquet/snapshot_date=<YYYY-MM-DD>/<job_id>.parquet``
+- ``market_csgo/item_listing_details_parquet/snapshot_date=<YYYY-MM-DD>/<op_id>.parquet``
 
 This is the only feed that downloads the full export. The item master feed
 (chalicelib.etl.market_csgo.item_master) reads this feed's Parquet snapshot
 with ``read_snapshot`` instead of downloading the export again.
 
 Silver reads only the Parquet snapshot, pulling just the tracked names'
-row groups; a job without one fails. Storing the export whole (rather than
+row groups; an operation without one fails. Storing the export whole (rather than
 pre-filtering) keeps bronze a faithful copy of the source and lets silver
 re-run for any subset of items without re-fetching.
 
@@ -81,10 +81,10 @@ MARKET_CSGO_DATASOURCE_URL = 'https://market.csgo.com'
 
 # Column types for the Parquet snapshot. Source columns are kept under
 # their API names with native units (price/old_price in USD mills, stamp as
-# the raw UTC+3 string); job_id/snapshot_ts/chunk_name are added lineage.
+# the raw UTC+3 string); op_id/snapshot_ts/chunk_name are added lineage.
 # Columns the provider adds later are kept as strings automatically.
 PARQUET_SCHEMA = {
-    'job_id': 'category',
+    'op_id': 'category',
     'snapshot_ts': 'timestamp',
     'chunk_name': 'category',
     'price': 'int64',
@@ -134,7 +134,7 @@ BATCH_SIZE = 500
 
 # Marketplace data columns compared/updated on conflict. Same contract as
 # the CSFloat listing-detail ETL: excludes the conflict key
-# (datasource_id, listing_id), ins_job_id, upd_job_id, and the deprecated
+# (datasource_id, listing_id), ins_op_id, upd_op_id, and the deprecated
 # 'day' column.
 DATA_COLUMNS = [
     'item_id',
@@ -199,25 +199,25 @@ def _parse_float(value) -> float | None:
         return None
 
 
-def read_snapshot(job_id: str, columns: list[str], filters=None):
+def read_snapshot(op_id: str, columns: list[str], filters=None):
     """
-    Reads this feed's bronze Parquet snapshot for ``job_id`` (a listing-
-    detail bronze_load job), projected to ``columns`` and filtered with
-    pyarrow ``filters``. The snapshot date comes from the job's bronze
+    Reads this feed's bronze Parquet snapshot for ``op_id`` (a listing-
+    detail bronze_load operation), projected to ``columns`` and filtered with
+    pyarrow ``filters``. The snapshot date comes from the operation's bronze
     index ``time``. Used by this feed's silver and by the item master feed.
 
     Returns:
         tuple[pyarrow.Table, str]: The rows and the snapshot's s3:// URI.
 
     Raises:
-        FileNotFoundError: If the job has no bronze Parquet snapshot.
+        FileNotFoundError: If the operation has no bronze Parquet snapshot.
     """
-    index = get_bronze(bronze_file_key(DATASOURCE, FEED, job_id, INDEX_FILENAME))
+    index = get_bronze(bronze_file_key(DATASOURCE, FEED, op_id, INDEX_FILENAME))
     snapshot_date = snapshot_ts(index.get('time')).date()
-    parquet_uri = f"s3://{get_s3_bronze_bucket()}/{bronze_parquet_key(DATASOURCE, FEED, snapshot_date, job_id)}"
-    table = get_bronze_parquet(DATASOURCE, FEED, job_id, snapshot_date, columns=columns, filters=filters)
+    parquet_uri = f"s3://{get_s3_bronze_bucket()}/{bronze_parquet_key(DATASOURCE, FEED, snapshot_date, op_id)}"
+    table = get_bronze_parquet(DATASOURCE, FEED, op_id, snapshot_date, columns=columns, filters=filters)
     if table is None:
-        raise FileNotFoundError(f"No bronze Parquet snapshot for job {job_id}: {parquet_uri}")
+        raise FileNotFoundError(f"No bronze Parquet snapshot for operation {op_id}: {parquet_uri}")
     return table, parquet_uri
 
 
@@ -252,27 +252,27 @@ class MarketCsgoListingDetailETL(FeedETL):
             return len(raw_data.get('items', []))
         return None
 
-    def bronze_load(self, raw_data: dict, job_id: str) -> int:
+    def bronze_load(self, raw_data: dict, op_id: str) -> int:
         """
-        Writes the index and every chunk to the S3 bronze layer for this job.
+        Writes the index and every chunk to the S3 bronze layer for this operation.
 
-        The index goes to ``market_csgo/item_listing_details/<job_id>/index.json.gz`` and
+        The index goes to ``market_csgo/item_listing_details/<op_id>/index.json.gz`` and
         each chunk's rows verbatim to
-        ``market_csgo/item_listing_details/<job_id>/<chunk_name>.json.gz``; re-running the
-        same job overwrites the same keys, so SQS retries are idempotent.
+        ``market_csgo/item_listing_details/<op_id>/<chunk_name>.json.gz``; re-running the
+        same operation overwrites the same keys, so SQS retries are idempotent.
 
         After every JSON object is stored, the whole snapshot is also
         written as one Parquet file sorted by ``market_hash_name``
-        (``market_csgo/item_listing_details_parquet/snapshot_date=<date>/<job_id>.parquet``,
+        (``market_csgo/item_listing_details_parquet/snapshot_date=<date>/<op_id>.parquet``,
         date from the index ``time``), with each chunk's rows zipped with
-        this job's own index ``format``. Chunks are kept in memory as Arrow
+        this operation's own index ``format``. Chunks are kept in memory as Arrow
         tables until the end so the file can be sorted; the SQS consumer's
         memory is sized for a full export.
 
         Rows the Parquet copy could not take cleanly (a value that does not
         fit its column type and was stored as null, or a row whose length
         does not match the index ``format``) are counted and noted on the
-        job as ``bad_rows=<n> (<column>=<count>, ...)``. They are still
+        operation as ``bad_rows=<n> (<column>=<count>, ...)``. They are still
         written; the JSON objects hold the originals.
 
         Returns:
@@ -282,8 +282,8 @@ class MarketCsgoListingDetailETL(FeedETL):
         chunk_names = raw_data.get('items', [])
         columns = raw_data.get('format', [])
         snapshot = snapshot_ts(raw_data.get('time'))
-        self.log(f"Writing full-export index and {len(chunk_names)} chunk(s) to bronze S3 for job {job_id}")
-        put_bronze_file(DATASOURCE, FEED, job_id, INDEX_FILENAME, raw_data)
+        self.log(f"Writing full-export index and {len(chunk_names)} chunk(s) to bronze S3 for operation {op_id}")
+        put_bronze_file(DATASOURCE, FEED, op_id, INDEX_FILENAME, raw_data)
         rows_written = 0
         bad_rows = 0
         problems: Counter = Counter()
@@ -291,13 +291,13 @@ class MarketCsgoListingDetailETL(FeedETL):
         for chunk_name in chunk_names:
             rows = get_full_export_chunk(chunk_name)
             rows_written += len(rows)
-            put_bronze_file(DATASOURCE, FEED, job_id, chunk_name, rows)
+            put_bronze_file(DATASOURCE, FEED, op_id, chunk_name, rows)
             conversion = rows_to_arrow_table(
                 columns,
                 rows,
                 PARQUET_SCHEMA,
                 constants={
-                    'job_id': str(job_id),
+                    'op_id': str(op_id),
                     'snapshot_ts': snapshot,
                     'chunk_name': chunk_name.removesuffix('.json'),
                 },
@@ -306,32 +306,32 @@ class MarketCsgoListingDetailETL(FeedETL):
             tables.append(conversion.table)
             bad_rows += conversion.bad_rows
             problems.update(conversion.problems)
-        prefix_uri = f"s3://{get_s3_bronze_bucket()}/{DATASOURCE}/{FEED}/{job_id}"
+        prefix_uri = f"s3://{get_s3_bronze_bucket()}/{DATASOURCE}/{FEED}/{op_id}"
         self.log(f"Bronze objects written under: {prefix_uri}")
 
         parquet_uri = put_bronze_parquet(
-            DATASOURCE, FEED, job_id, snapshot.date(), tables, sort_by=PARQUET_SORT_COLUMN
+            DATASOURCE, FEED, op_id, snapshot.date(), tables, sort_by=PARQUET_SORT_COLUMN
         )
         self.log(f"Bronze Parquet snapshot written to: {parquet_uri}")
         self.note_bad_rows(bad_rows, problems)
         return rows_written
 
     @db_transaction
-    def silver_transform(self, job_id: str, market_hash_names: list[str] | None = None, db=None) -> int:
+    def silver_transform(self, op_id: str, market_hash_names: list[str] | None = None, db=None) -> int:
         """
-        Rebuilds listings from this job's bronze Parquet snapshot and
+        Rebuilds listings from this operation's bronze Parquet snapshot and
         upserts them into ``skinsense.item_listing_detail`` with
         datasource_id '3'.
 
-        Everything is resolved from bronze by this job's ID, never from the
-        in-memory extract payload, so silver can re-run against any job's
-        bronze export regardless of which job wrote it. The source is
-        ``market_csgo/item_listing_details_parquet/snapshot_date=<date>/<job_id>.parquet``,
-        with the date taken from the job's bronze index ``time``. Only
+        Everything is resolved from bronze by this operation's ID, never from the
+        in-memory extract payload, so silver can re-run against any operation's
+        bronze export regardless of which operation wrote it. The source is
+        ``market_csgo/item_listing_details_parquet/snapshot_date=<date>/<op_id>.parquet``,
+        with the date taken from the operation's bronze index ``time``. Only
         ``PARQUET_SILVER_COLUMNS`` are read, and the name filter is pushed
         down to row groups: the file is sorted by market_hash_name, so only
         the few row groups that can hold a requested name are decoded. A
-        job with no Parquet snapshot fails; the JSON chunks are not read.
+        operation with no Parquet snapshot fails; the JSON chunks are not read.
 
         Only tracked items are loaded: rows whose ``market_hash_name`` has
         ``item_master.track_listings = true``. When ``market_hash_names``
@@ -341,25 +341,25 @@ class MarketCsgoListingDetailETL(FeedETL):
         and 0 is returned. The full export always stays in bronze (JSON
         and Parquet), so newly tracked items can be backfilled later.
 
-        Bad rows are skipped and logged instead of failing the job, and
-        noted on the job as ``bad_rows=<n> (invalid=…, duplicate=…,
+        Bad rows are skipped and logged instead of failing the operation, and
+        noted on the operation as ``bad_rows=<n> (invalid=…, duplicate=…,
         unresolved_item=…)``: rows that fail ``FullExportListing``
         validation (e.g. a null required field), earlier copies of a
         listing id seen twice (the last row is kept; file order is a
         stable sort of the export), and listings whose item could not be
         resolved. The upsert (see
         chalicelib.etl.shared.upsert.conditional_upsert) runs in batches
-        with job-lineage semantics: unchanged rows are left untouched
-        (including upd_job_id), changed rows get their data columns and
-        upd_job_id refreshed, and ins_job_id is never modified.
+        with operation-lineage semantics: unchanged rows are left untouched
+        (including upd_op_id), changed rows get their data columns and
+        upd_op_id refreshed, and ins_op_id is never modified.
 
         Returns:
             int: The number of silver rows inserted or updated.
 
         Raises:
-            FileNotFoundError: If the job has no bronze Parquet snapshot.
+            FileNotFoundError: If the operation has no bronze Parquet snapshot.
         """
-        job_uuid = uuid.UUID(str(job_id))
+        op_uuid = uuid.UUID(str(op_id))
         tracked_names = set(get_tracked_market_hash_names(db))
         if market_hash_names:
             requested = set(market_hash_names)
@@ -367,18 +367,18 @@ class MarketCsgoListingDetailETL(FeedETL):
             if untracked:
                 self.log(
                     f"Skipping {len(untracked)} requested name(s) without "
-                    f"track_listings (job {job_id}): {', '.join(untracked)}"
+                    f"track_listings (operation {op_id}): {', '.join(untracked)}"
                 )
             names_filter = requested & tracked_names
         else:
             names_filter = tracked_names
         if not names_filter:
-            self.log(f"No tracked items to load from market.csgo.com export (job {job_id}); silver unchanged")
+            self.log(f"No tracked items to load from market.csgo.com export (operation {op_id}); silver unchanged")
             self.note_bad_rows(0)
             return 0
 
         table, parquet_uri = read_snapshot(
-            job_id,
+            op_id,
             columns=PARQUET_SILVER_COLUMNS,
             filters=[(PARQUET_SORT_COLUMN, 'in', sorted(names_filter))],
         )
@@ -395,16 +395,16 @@ class MarketCsgoListingDetailETL(FeedETL):
             except Exception as e:
                 invalid += 1
                 logger.warning(
-                    "Skipping malformed market.csgo.com row in %s (job %s): %s",
-                    parquet_uri, job_id, e,
+                    "Skipping malformed market.csgo.com row in %s (operation %s): %s",
+                    parquet_uri, op_id, e,
                 )
                 continue
             listing_id = str(listing.id)
             if listing_id in by_listing_id:
                 duplicate += 1
                 logger.warning(
-                    "Skipping duplicate listing %s in %s (job %s)",
-                    listing_id, parquet_uri, job_id,
+                    "Skipping duplicate listing %s in %s (operation %s)",
+                    listing_id, parquet_uri, op_id,
                 )
             by_listing_id[listing_id] = listing
 
@@ -417,7 +417,7 @@ class MarketCsgoListingDetailETL(FeedETL):
             items_data = []
             for market_hash_name in sorted({l.market_hash_name for l in by_listing_id.values()}):
                 items_data.append({"full_name": market_hash_name, **item_attributes_from_name(market_hash_name)})
-            item_map = bulk_get_or_create_items(db=db, items_data=items_data, job_id=job_uuid)
+            item_map = bulk_get_or_create_items(db=db, items_data=items_data, op_id=op_uuid)
 
         detail_values = []
         for listing_id, listing in by_listing_id.items():
@@ -425,8 +425,8 @@ class MarketCsgoListingDetailETL(FeedETL):
             if not item_id:
                 unresolved += 1
                 logger.warning(
-                    "Skipping listing %s without a resolved item (job %s)",
-                    listing_id, job_id,
+                    "Skipping listing %s without a resolved item (operation %s)",
+                    listing_id, op_id,
                 )
                 continue
 
@@ -443,8 +443,8 @@ class MarketCsgoListingDetailETL(FeedETL):
                 "float_value": _parse_float(listing.float_value),
                 "is_stattrak": _is_stattrak(listing.market_hash_name),
                 "is_souvenir": _is_souvenir(listing.market_hash_name),
-                "ins_job_id": job_uuid,
-                "upd_job_id": job_uuid,
+                "ins_op_id": op_uuid,
+                "upd_op_id": op_uuid,
             })
 
         counts = conditional_upsert(
@@ -457,7 +457,7 @@ class MarketCsgoListingDetailETL(FeedETL):
         )
 
         self.log(
-            f"Silver market.csgo.com listing upsert (job {job_id}) from {parquet_uri}: "
+            f"Silver market.csgo.com listing upsert (operation {op_id}) from {parquet_uri}: "
             f"rows_read={table.num_rows}, rows_matched={len(by_listing_id)}, "
             f"inserted={counts['inserted']}, updated={counts['updated']}, "
             f"unchanged={counts['unchanged']}, invalid={invalid}, "

@@ -6,7 +6,7 @@ its full_name using the fixed parse_market_hash_name (leading "★" is a
 knife/glove marker; "StatTrak™" and "Souvenir" are prefixes that belong in
 flags, not in item_type). Rows already matching the recomputed values are
 left untouched, so re-running the script is safe (it converges to zero
-changes). The item_id and lineage columns (ins_job_id/upd_job_id) are never
+changes). The item_id and lineage columns (ins_op_id/upd_op_id) are never
 modified.
 
 Run on the Neon DEV branch only — never production:

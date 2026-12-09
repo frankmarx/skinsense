@@ -3,7 +3,7 @@ import pytest
 
 from chalicelib.storage.bronze_s3 import (
     bronze_file_key,
-    bronze_job_prefix,
+    bronze_op_prefix,
     bronze_key,
     get_bronze,
     list_bronze_files,
@@ -17,7 +17,7 @@ FILE_JOB_ID = "22222222-2222-2222-2222-222222222222"
 
 
 def test_bronze_key_format():
-    """Keys follow <datasource>/<feed>/<job_id>.json.gz."""
+    """Keys follow <datasource>/<feed>/<op_id>.json.gz."""
     key = bronze_key("csfloat", "item_listing_details", JOB_ID)
     assert key == f"csfloat/item_listing_details/{JOB_ID}.json.gz"
 
@@ -71,19 +71,19 @@ def test_missing_bucket_config_raises(monkeypatch):
 
 
 def test_bronze_file_key_format():
-    """File keys follow <datasource>/<feed>/<job_id>/<filename>.json.gz,
+    """File keys follow <datasource>/<feed>/<op_id>/<filename>.json.gz,
     with a trailing '.json' stripped from the filename."""
     assert bronze_file_key("market_csgo", "item_listing_details", JOB_ID, "17961602224942") == \
         f"market_csgo/item_listing_details/{JOB_ID}/17961602224942.json.gz"
     assert bronze_file_key("market_csgo", "item_listing_details", JOB_ID, "index.json") == \
         f"market_csgo/item_listing_details/{JOB_ID}/index.json.gz"
-    assert bronze_job_prefix("market_csgo", "item_listing_details", JOB_ID) == \
+    assert bronze_op_prefix("market_csgo", "item_listing_details", JOB_ID) == \
         f"market_csgo/item_listing_details/{JOB_ID}"
 
 
 def test_put_bronze_file_round_trip_and_list(mock_s3):
     """put_bronze_file stores one gzipped JSON object per API file under the
-    job prefix; list_bronze_files enumerates them; get_bronze reads each back."""
+    operation prefix; list_bronze_files enumerates them; get_bronze reads each back."""
     index_payload = {"success": True, "format": ["price"], "items": ["c1.json", "c2.json"]}
     chunk_payloads = {
         "c1.json": [[61, 485802264]],
@@ -124,14 +124,14 @@ def test_put_bronze_file_is_idempotent_overwrite(mock_s3):
 
 
 def test_list_bronze_files_empty_for_unknown_job(mock_s3):
-    """A job that wrote no files lists nothing."""
+    """An operation that wrote no files lists nothing."""
     assert list_bronze_files("market_csgo", "item_listing_details", "99999999-9999-9999-9999-999999999999") == []
 
 
 def test_list_bronze_prefix_accepts_uri_or_bare_prefix(mock_s3):
     """list_bronze_prefix enumerates the same keys from a full s3:// URI
     (with or without trailing slash) or a bare key prefix — the re-run path
-    silver uses to read another job's bronze files."""
+    silver uses to read another operation's bronze files."""
     put_bronze_file("market_csgo", "item_listing_details", FILE_JOB_ID, "c1.json", [[1]])
     put_bronze_file("market_csgo", "item_listing_details", FILE_JOB_ID, "index", {"items": ["c1.json"]})
 

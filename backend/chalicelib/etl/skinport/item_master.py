@@ -3,8 +3,8 @@ Skinport item master pipeline: extract every CS2 item from Skinport's
 /v1/items, persist the raw response to the S3 bronze layer, and load the
 items (market_hash_name + category) into ``skinsense.item_master``.
 
-Bronze is one gzipped JSON object per job at
-``skinport/item_master/<job_id>.json.gz`` (see chalicelib.storage.bronze_s3).
+Bronze is one gzipped JSON object per operation at
+``skinport/item_master/<op_id>.json.gz`` (see chalicelib.storage.bronze_s3).
 
 /v1/items is Skinport's item catalog: it includes items with no current
 listings (quantity 0), ~37.7k items on 2026-12-08, more than any other
@@ -55,30 +55,30 @@ class SkinportItemMasterETL(FeedETL):
         self.log(f"Extracted {len(raw_items)} item record(s)")
         return raw_items
 
-    def bronze_load(self, raw_data: list[dict], job_id: str) -> int:
+    def bronze_load(self, raw_data: list[dict], op_id: str) -> int:
         """
         Writes the raw extract verbatim (gzipped JSON) to
-        ``skinport/item_master/<job_id>.json.gz``; re-running the same job
+        ``skinport/item_master/<op_id>.json.gz``; re-running the same operation
         overwrites the same key, so SQS retries are idempotent.
 
         Returns:
             int: The number of raw records written to bronze.
         """
-        self.log(f"Writing {len(raw_data)} raw record(s) to bronze S3 for job {job_id}")
-        bronze_uri = put_bronze(DATASOURCE, FEED, job_id, raw_data)
+        self.log(f"Writing {len(raw_data)} raw record(s) to bronze S3 for operation {op_id}")
+        bronze_uri = put_bronze(DATASOURCE, FEED, op_id, raw_data)
         self.log(f"Bronze object written: {bronze_uri}")
         return len(raw_data)
 
     @db_transaction
-    def silver_transform(self, job_id: str, db=None, **params) -> int:
+    def silver_transform(self, op_id: str, db=None, **params) -> int:
         """
-        Loads every item in this job's bronze object into item_master (see
+        Loads every item in this operation's bronze object into item_master (see
         chalicelib.etl.shared.item_master.sync_item_master): items are
         looked up by market_hash_name, matched rows are updated when their
         name-derived columns changed (never item_type), and names with no
         row are inserted with Skinport's category.
 
-        Bad rows are counted and noted on the job as ``bad_rows=<n>
+        Bad rows are counted and noted on the operation as ``bad_rows=<n>
         (invalid=…, no_category=…)``: records that fail the ``Item`` schema
         are skipped; records whose market_page has no category are still
         loaded, with no item_type. Repeated names (one record per Doppler
@@ -90,8 +90,8 @@ class SkinportItemMasterETL(FeedETL):
         Returns:
             int: item_master rows inserted or updated.
         """
-        job_uuid = uuid.UUID(str(job_id))
-        key = bronze_key(DATASOURCE, FEED, job_id)
+        op_uuid = uuid.UUID(str(op_id))
+        key = bronze_key(DATASOURCE, FEED, op_id)
         raw_items = get_bronze(key)
 
         invalid = no_category = 0
@@ -101,7 +101,7 @@ class SkinportItemMasterETL(FeedETL):
                 item = Item(**record)
             except Exception as e:
                 invalid += 1
-                logger.warning("Skipping malformed Skinport item record (job %s): %s", job_id, e)
+                logger.warning("Skipping malformed Skinport item record (operation %s): %s", op_id, e)
                 continue
             item_type = skinport_item_type(item.market_hash_name, item.market_page)
             if item_type is None:
@@ -111,9 +111,9 @@ class SkinportItemMasterETL(FeedETL):
             if items.get(item.market_hash_name) is None:
                 items[item.market_hash_name] = item_type
 
-        counts = sync_item_master(db, items, job_uuid, update_item_type=False)
+        counts = sync_item_master(db, items, op_uuid, update_item_type=False)
         self.log(
-            f"Skinport item_master load (job {job_id}) from {key}: "
+            f"Skinport item_master load (operation {op_id}) from {key}: "
             f"{format_sync_counts(counts)}; records_read={len(raw_items):,}"
         )
         self.note_bad_rows(invalid + no_category, {'invalid': invalid, 'no_category': no_category})

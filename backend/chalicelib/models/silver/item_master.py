@@ -49,8 +49,8 @@ class ItemMaster(Base):
     # True means we pull individual listings for this item.
     track_listings = Column(Boolean, nullable=False, default=False, server_default=text('false'))
     souvenir = Column(Boolean, nullable=False, default=False, server_default=text('false'))
-    ins_job_id = Column(UUID(as_uuid=True), nullable=False)
-    upd_job_id = Column(UUID(as_uuid=True), nullable=False)
+    ins_op_id = Column(UUID(as_uuid=True), nullable=False)
+    upd_op_id = Column(UUID(as_uuid=True), nullable=False)
 
     # Relationships
     day_sales = relationship("ItemDaySales", back_populates="item")

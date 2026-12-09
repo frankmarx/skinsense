@@ -15,7 +15,7 @@ from chalicelib.storage.bronze_parquet import (
 JOB_ID = "44444444-4444-4444-4444-444444444444"
 SNAPSHOT = datetime(2026, 12, 1, 3, 4, 5, tzinfo=timezone.utc)
 SCHEMA = {
-    'job_id': 'string',
+    'op_id': 'string',
     'snapshot_ts': 'timestamp',
     'name': 'string',
     'price': 'int64',
@@ -30,7 +30,7 @@ def _read_parquet(bucket: str, key: str) -> pa.Table:
 
 
 def test_bronze_parquet_key_format():
-    """Keys follow <datasource>/<feed>_parquet/snapshot_date=<date>/<job_id>.parquet."""
+    """Keys follow <datasource>/<feed>_parquet/snapshot_date=<date>/<op_id>.parquet."""
     assert bronze_parquet_key("market_csgo", "item_listing_details", date(2026, 12, 1), JOB_ID) == \
         f"market_csgo/item_listing_details_parquet/snapshot_date=2026-12-01/{JOB_ID}.parquet"
 
@@ -44,14 +44,14 @@ def test_rows_to_arrow_table_types_constants_and_coercion():
         [2740, "AWP | Acheron (Minimal Wear)", None],
         ["not-a-number", "Sticker", ""],
     ]
-    conversion = rows_to_arrow_table(COLUMNS, rows, SCHEMA, constants={'job_id': JOB_ID, 'snapshot_ts': SNAPSHOT})
+    conversion = rows_to_arrow_table(COLUMNS, rows, SCHEMA, constants={'op_id': JOB_ID, 'snapshot_ts': SNAPSHOT})
     table = conversion.table
 
-    assert table.column_names == ['job_id', 'snapshot_ts', 'name', 'price', 'float']
+    assert table.column_names == ['op_id', 'snapshot_ts', 'name', 'price', 'float']
     assert table.schema.field('price').type == pa.int64()
     assert table.schema.field('float').type == pa.float64()
     assert table.schema.field('snapshot_ts').type == pa.timestamp('s', tz='UTC')
-    assert table.column('job_id').to_pylist() == [JOB_ID] * 3
+    assert table.column('op_id').to_pylist() == [JOB_ID] * 3
     assert table.column('price').to_pylist() == [215, 2740, None]
     assert table.column('float').to_pylist() == [0.13564965128897, None, None]
     # Only the unconvertible price counts as bad; an empty string is null.

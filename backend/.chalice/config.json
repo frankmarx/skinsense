@@ -21,6 +21,7 @@
       },
       "lambda_functions": {
         "sqs-consumer": {
+          "reserved_concurrency": 1,
           "timeout": 900,
           "memory_size": 2048,
           "layers": [
@@ -50,6 +51,7 @@
       },
       "lambda_functions": {
         "sqs-consumer": {
+          "reserved_concurrency": 1,
           "timeout": 900,
           "memory_size": 2048,
           "layers": [

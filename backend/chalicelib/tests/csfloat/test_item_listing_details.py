@@ -1,5 +1,5 @@
 """
-Tests for the etl_csfloat_item_listing_details pipeline (CSFloatListingDetailETL):
+Tests for the csfloat_item_listing_details job (CSFloatListingDetailETL):
 extract -> S3 bronze (moto-mocked) -> silver upsert into the test database.
 
 The CSFloat API is always mocked (no network/API key). S3 is mocked with
@@ -14,15 +14,13 @@ import boto3
 import uuid
 from unittest.mock import patch
 
-from chalicelib.orchestration.runner import run_event
-from chalicelib.orchestration.event_logger import EventLogger
+from chalicelib.tests.pipeline_test_utils import run_test_job
 from chalicelib.etl.csfloat.item_listing_details import CSFloatListingDetailETL
 from chalicelib.storage.bronze_s3 import get_bronze
 from chalicelib.models import (
     ItemListingDetail,
     ItemMaster,
     Datasource,
-    JobLogDetails,
 )
 
 AK_NAME = "AK-47 | Redline (Field-Tested)"
@@ -77,31 +75,23 @@ def _cleanup_listing_rows(db_session, listing_ids):
 
 def _run_listing_details_event(db_session, listings_by_name: dict):
     """
-    Runs one full etl_csfloat_item_listing_details event (extract -> bronze ->
-    silver) with the CSFloat API mocked, mimicking the SQS consumer.
-    Returns (result, jobs) for the event.
+    Runs one csfloat_item_listing_details job end to end (extract -> bronze
+    -> silver) for the given names through the dispatch + SQS consumer
+    flow, with the CSFloat API mocked. Returns (result, ops) for the job.
     """
-    event_logger = EventLogger(event_type='etl_csfloat_item_listing_details', source='test')
-    event_logger.create_event()
-
     with patch(
         'chalicelib.etl.csfloat.item_listing_details.get_item_listing_details',
         side_effect=lambda name: listings_by_name.get(name, []),
     ):
-        result = run_event(event_logger, 'etl_csfloat_item_listing_details', market_hash_names=list(listings_by_name))
-
-    jobs = db_session.query(JobLogDetails).filter(
-        JobLogDetails.event_id == event_logger.event_id
-    ).order_by(JobLogDetails.start_time, JobLogDetails.id).all()
-    return result, jobs
+        return run_test_job('csfloat_item_listing_details', market_hash_names=list(listings_by_name))
 
 
-def test_event_etl_csfloat_item_listing_details(db_session, mock_s3):
+def test_job_csfloat_item_listing_details(db_session, mock_s3):
     """
-    Tests the full etl_csfloat_item_listing_details event end to end with S3
+    Tests the full csfloat_item_listing_details job end to end with S3
     bronze (moto) and the real test database: exactly one gzipped bronze
-    object keyed by the 'Loading Bronze' job ID, and silver rows stamped
-    with that same job ID. The CSFloat API is mocked.
+    object keyed by the bronze_load operation ID, and silver rows stamped
+    with that same operation ID. The CSFloat API is mocked.
     """
     _ensure_datasource(db_session)
     ids = ["900000000000000001", "900000000000000002"]
@@ -111,7 +101,7 @@ def test_event_etl_csfloat_item_listing_details(db_session, mock_s3):
         AK_NAME: [_raw_listing(ids[0], AK_NAME, float_value=0.234)],
         AWP_NAME: [_raw_listing(ids[1], AWP_NAME, float_value=0.456, price=650000)],
     }
-    result, jobs = _run_listing_details_event(db_session, listings_by_name)
+    result, ops = _run_listing_details_event(db_session, listings_by_name)
 
     assert result["status"] == "success"
     assert result["stages"] == {
@@ -120,21 +110,21 @@ def test_event_etl_csfloat_item_listing_details(db_session, mock_s3):
         "silver_transform": 2,
     }
 
-    assert [job.stage for job in jobs] == [
+    assert [op.stage for op in ops] == [
         'extract',
         'bronze_load',
         'silver_transform',
     ]
-    assert [job.record_count for job in jobs] == [2, 2, 2]
-    assert all(job.status == 'Completed' for job in jobs)
+    assert [op.record_count for op in ops] == [2, 2, 2]
+    assert all(op.status == 'Completed' for op in ops)
 
-    bronze_job_id = jobs[1].job_id
+    bronze_op_id = ops[1].op_id
     s3 = boto3.client("s3")
     objects = s3.list_objects_v2(
-        Bucket=mock_s3, Prefix=f"csfloat/item_listing_details/{bronze_job_id}"
+        Bucket=mock_s3, Prefix=f"csfloat/item_listing_details/{bronze_op_id}"
     )["Contents"]
     assert len(objects) == 1
-    assert objects[0]["Key"] == f"csfloat/item_listing_details/{bronze_job_id}.json.gz"
+    assert objects[0]["Key"] == f"csfloat/item_listing_details/{bronze_op_id}.json.gz"
 
     head = s3.head_object(Bucket=mock_s3, Key=objects[0]["Key"])
     assert head["ContentType"] == "application/json"
@@ -149,8 +139,8 @@ def test_event_etl_csfloat_item_listing_details(db_session, mock_s3):
     assert len(silver_records) == 2
     for record in silver_records:
         assert record.datasource_id == "1"
-        assert record.ins_job_id == bronze_job_id
-        assert record.upd_job_id == bronze_job_id
+        assert record.ins_op_id == bronze_op_id
+        assert record.upd_op_id == bronze_op_id
         assert record.day is None
     by_id = {r.listing_id: r for r in silver_records}
     assert by_id[ids[0]].float_value == 0.234
@@ -161,16 +151,16 @@ def test_event_etl_csfloat_item_listing_details(db_session, mock_s3):
 def test_listing_details_bronze_load_writes_gzip_object(mock_s3):
     """
     bronze_load writes exactly one gzipped JSON object at
-    csfloat/item_listing_details/<job_id>.json.gz and returns the count written.
+    csfloat/item_listing_details/<op_id>.json.gz and returns the count written.
     """
-    job_id = "22222222-2222-2222-2222-222222222222"
+    op_id = "22222222-2222-2222-2222-222222222222"
     payload = [_raw_listing("900000000000000010", AK_NAME, 0.234)]
     loader = CSFloatListingDetailETL(datasource_id="1")
 
-    count = loader.bronze_load(payload, job_id=job_id)
+    count = loader.bronze_load(payload, op_id=op_id)
 
     assert count == 1
-    key = f"csfloat/item_listing_details/{job_id}.json.gz"
+    key = f"csfloat/item_listing_details/{op_id}.json.gz"
     head = boto3.client("s3").head_object(Bucket=mock_s3, Key=key)
     assert head["ContentType"] == "application/json"
     assert head["ContentEncoding"] == "gzip"
@@ -180,7 +170,7 @@ def test_listing_details_bronze_load_writes_gzip_object(mock_s3):
 def test_listing_details_rerun_same_payload_is_unchanged(db_session, mock_s3):
     """
     Re-running the same payload under a different job (event) changes
-    nothing: no row's upd_job_id or any other column changes, and the run
+    nothing: no row's upd_op_id or any other column changes, and the run
     reports all rows as unchanged.
     """
     _ensure_datasource(db_session)
@@ -189,8 +179,8 @@ def test_listing_details_rerun_same_payload_is_unchanged(db_session, mock_s3):
 
     listings_by_name = {AK_NAME: [_raw_listing(ids[0], AK_NAME, 0.234), _raw_listing(ids[1], AK_NAME, 0.456)]}
 
-    _, first_jobs = _run_listing_details_event(db_session, listings_by_name)
-    result, second_jobs = _run_listing_details_event(db_session, listings_by_name)
+    _, first_ops = _run_listing_details_event(db_session, listings_by_name)
+    result, second_ops = _run_listing_details_event(db_session, listings_by_name)
 
     assert result["stages"]["silver_transform"] == 0
     assert result["stages"]["bronze_load"] == 2
@@ -200,15 +190,15 @@ def test_listing_details_rerun_same_payload_is_unchanged(db_session, mock_s3):
     ).all()
     assert len(silver_records) == 2
     for record in silver_records:
-        assert record.ins_job_id == first_jobs[1].job_id
-        assert record.upd_job_id == first_jobs[1].job_id
-        assert record.upd_job_id != second_jobs[1].job_id
+        assert record.ins_op_id == first_ops[1].op_id
+        assert record.upd_op_id == first_ops[1].op_id
+        assert record.upd_op_id != second_ops[1].op_id
 
 
 def test_listing_details_changed_values_update_only_changed_rows(db_session, mock_s3):
     """
     A payload where some values differ updates only those rows: their
-    upd_job_id moves to the new job, ins_job_id stays at the original job,
+    upd_op_id moves to the new job, ins_op_id stays at the original job,
     and unchanged rows are left completely untouched.
     """
     _ensure_datasource(db_session)
@@ -218,8 +208,8 @@ def test_listing_details_changed_values_update_only_changed_rows(db_session, moc
     first = {AK_NAME: [_raw_listing(ids[0], AK_NAME, 0.234), _raw_listing(ids[1], AK_NAME, 0.456)]}
     changed = {AK_NAME: [_raw_listing(ids[0], AK_NAME, 0.3, price=150000), _raw_listing(ids[1], AK_NAME, 0.456)]}
 
-    _, first_jobs = _run_listing_details_event(db_session, first)
-    result, second_jobs = _run_listing_details_event(db_session, changed)
+    _, first_ops = _run_listing_details_event(db_session, first)
+    result, second_ops = _run_listing_details_event(db_session, changed)
 
     assert result["stages"]["silver_transform"] == 1
 
@@ -229,12 +219,12 @@ def test_listing_details_changed_values_update_only_changed_rows(db_session, moc
             ItemListingDetail.listing_id.in_(ids)
         ).all()
     }
-    assert by_id[ids[0]].ins_job_id == first_jobs[1].job_id
-    assert by_id[ids[0]].upd_job_id == second_jobs[1].job_id
+    assert by_id[ids[0]].ins_op_id == first_ops[1].op_id
+    assert by_id[ids[0]].upd_op_id == second_ops[1].op_id
     assert by_id[ids[0]].float_value == 0.3
     assert by_id[ids[0]].list_price == 1500.0
-    assert by_id[ids[1]].ins_job_id == first_jobs[1].job_id
-    assert by_id[ids[1]].upd_job_id == first_jobs[1].job_id
+    assert by_id[ids[1]].ins_op_id == first_ops[1].op_id
+    assert by_id[ids[1]].upd_op_id == first_ops[1].op_id
 
 
 def test_listing_details_null_values_compared_correctly(db_session, mock_s3):
@@ -258,8 +248,8 @@ def test_listing_details_null_values_compared_correctly(db_session, mock_s3):
         _raw_listing(ids[2], AK_NAME, 0.9),
     ]}
 
-    _, first_jobs = _run_listing_details_event(db_session, first)
-    result, second_jobs = _run_listing_details_event(db_session, second)
+    _, first_ops = _run_listing_details_event(db_session, first)
+    result, second_ops = _run_listing_details_event(db_session, second)
 
     assert result["stages"]["silver_transform"] == 2
 
@@ -270,11 +260,11 @@ def test_listing_details_null_values_compared_correctly(db_session, mock_s3):
         ).all()
     }
     assert by_id[ids[0]].float_value is None
-    assert by_id[ids[0]].upd_job_id == second_jobs[1].job_id
+    assert by_id[ids[0]].upd_op_id == second_ops[1].op_id
     assert by_id[ids[1]].float_value is None
-    assert by_id[ids[1]].upd_job_id == first_jobs[1].job_id
+    assert by_id[ids[1]].upd_op_id == first_ops[1].op_id
     assert by_id[ids[2]].float_value == 0.9
-    assert by_id[ids[2]].upd_job_id == second_jobs[1].job_id
+    assert by_id[ids[2]].upd_op_id == second_ops[1].op_id
 
 
 def test_listing_details_malformed_records_skipped(db_session, mock_s3):
@@ -331,7 +321,7 @@ def test_listing_details_upserts_in_batches(db_session, mock_s3, monkeypatch):
         ItemListingDetail.listing_id.in_(ids)
     ).all()
     assert len(silver_records) == 5
-    assert all(r.ins_job_id == r.upd_job_id for r in silver_records)
+    assert all(r.ins_op_id == r.upd_op_id for r in silver_records)
 
 
 def test_listing_details_one_item_master_row_per_name(db_session, mock_s3):
@@ -370,3 +360,47 @@ def test_listing_details_one_item_master_row_per_name(db_session, mock_s3):
     ).all()
     assert len(silver_records) == 2
     assert {r.item_id for r in silver_records} == {items[0].item_id}
+
+
+def test_listing_details_without_names_pulls_tracked_items(db_session, mock_s3):
+    """
+    With no market_hash_names (as on a schedule), the extract pulls every
+    item with item_master.track_listings = true and nothing else.
+    """
+    _ensure_datasource(db_session)
+    tracked = f"AK-47 | CSF Tracked {uuid.uuid4().hex[:8]} (Field-Tested)"
+    untracked = f"AK-47 | CSF Untracked {uuid.uuid4().hex[:8]} (Field-Tested)"
+    listing_id = "900000000000000091"
+    _cleanup_listing_rows(db_session, [listing_id])
+    from chalicelib.etl.shared.item_master import bulk_get_or_create_items, item_attributes_from_name
+    from chalicelib.models import ItemMaster
+
+    items = bulk_get_or_create_items(
+        db=db_session,
+        items_data=[{"full_name": n, **item_attributes_from_name(n)} for n in (tracked, untracked)],
+        op_id=uuid.uuid4(),
+    )
+    db_session.query(ItemMaster).filter(ItemMaster.item_id == items[tracked]).update(
+        {ItemMaster.track_listings: True}, synchronize_session=False
+    )
+    db_session.commit()
+    try:
+        listings_by_name = {tracked: [_raw_listing(listing_id, tracked, 0.2)]}
+        with patch(
+            'chalicelib.etl.csfloat.item_listing_details.get_item_listing_details',
+            side_effect=lambda name: listings_by_name.get(name, []),
+        ) as fetch:
+            result, ops = run_test_job('csfloat_item_listing_details')
+
+        assert result["status"] == "success", result["error_message"]
+        fetched = [c.args[0] for c in fetch.call_args_list]
+        assert tracked in fetched
+        assert untracked not in fetched
+        assert result["stages"]["silver_transform"] >= 1
+    finally:
+        db_session.rollback()
+        _cleanup_listing_rows(db_session, [listing_id])
+        db_session.query(ItemMaster).filter(ItemMaster.item_id.in_(list(items.values()))).delete(
+            synchronize_session=False
+        )
+        db_session.commit()

@@ -3,20 +3,27 @@ import { fetchAuthSession } from 'aws-amplify/auth';
 import { adminFetch } from '../api/adminFetch';
 import { AdminPanel } from '../pages/AdminPage';
 
-const EVENT_LIST = [
-  { name: 'Sync Item Listings', event_type: 'etl_csfloat_item_listings' },
-  { name: 'Test CSFloat Connection', event_type: 'etl_csfloat_test_connection' },
+// Manual runs. Each body names exactly one schedule, manager or job; see
+// SCHEDULES / MANAGERS / JOB_DEFINITIONS in
+// backend/chalicelib/orchestration/definitions.py.
+const RUN_ACTIONS = [
+  { label: 'Run once_daily (all managers)', body: { schedule: 'once_daily' } },
+  { label: 'Load market.csgo', body: { manager: 'load_market_csgo' } },
+  { label: 'Load Skinport', body: { manager: 'load_skinport' } },
+  { label: 'Load CSFloat', body: { manager: 'load_csfloat' } },
+  { label: 'Test CSFloat connection', body: { job: 'csfloat_test_connection' } },
+  { label: 'Test market.csgo connection', body: { job: 'market_csgo_test_connection' } },
 ];
 
 /**
- * Signed-in admin view: loads logs, triggers events, and maps API errors to
- * UI states.
+ * Signed-in admin view: loads run logs, dispatches manual runs, and maps API
+ * errors to UI states.
  *   401 → sign out, back to the login form with a short notice.
  *   403 → "not in the admin group" view with a sign-out button; no retries.
  *   other → the backend's `message`, shown inline.
  */
 export function AdminConsole({ user, signOut, onSignedIn, onSessionExpired }) {
-  const [logs, setLogs] = useState([]);
+  const [events, setEvents] = useState([]);
   const [logsError, setLogsError] = useState(null);
   const [actionMessage, setActionMessage] = useState(null);
   const [forbidden, setForbidden] = useState(false);
@@ -58,7 +65,7 @@ export function AdminConsole({ user, signOut, onSignedIn, onSessionExpired }) {
   const fetchLogs = useCallback(async () => {
     try {
       const data = await adminFetch('/logs');
-      setLogs(data?.logs ?? []);
+      setEvents(data?.events ?? []);
       setLogsError(null);
     } catch (err) {
       if (!handleAuthError(err)) setLogsError(err.message);
@@ -69,16 +76,16 @@ export function AdminConsole({ user, signOut, onSignedIn, onSessionExpired }) {
     fetchLogs();
   }, [fetchLogs]);
 
-  const triggerEvent = async (eventType) => {
-    if (!window.confirm(`Trigger ${eventType}?`)) return;
+  const runAction = async (action) => {
+    if (!window.confirm(`${action.label}?`)) return;
     setActionMessage(null);
     try {
       const data = await adminFetch('/events/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event_type: eventType }),
+        body: JSON.stringify(action.body),
       });
-      setActionMessage({ type: 'success', text: data?.status ?? `Queued ${eventType}` });
+      setActionMessage({ type: 'success', text: data?.status ?? `Queued: ${action.label}` });
       fetchLogs();
     } catch (err) {
       if (!handleAuthError(err)) setActionMessage({ type: 'error', text: err.message });
@@ -104,9 +111,10 @@ export function AdminConsole({ user, signOut, onSignedIn, onSessionExpired }) {
 
   return (
     <AdminPanel
-      eventList={EVENT_LIST}
-      triggerEvent={triggerEvent}
-      logs={logs}
+      actions={RUN_ACTIONS}
+      runAction={runAction}
+      events={events}
+      refreshLogs={fetchLogs}
       logsError={logsError}
       actionMessage={actionMessage}
       userLabel={displayName}

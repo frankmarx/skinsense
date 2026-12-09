@@ -1,13 +1,13 @@
 """
-Tests for the etl_skinport_item_sales_history pipeline
+Tests for the Skinport jobs. skinport_item_sales_history
 (SkinportSalesHistoryETL): extract -> S3 bronze (moto-mocked). Silver is
-not implemented yet, so the event deliberately fails at the
-silver_transform stage (see docs/pipeline.md): extract and bronze_load
-complete and keep their bronze data, the silver job is Failed with the
-NotImplementedError, and the event ends 'Failed'.
+not implemented yet, so the job deliberately fails at the
+silver_transform operation (see docs/pipeline.md): extract and bronze_load
+complete and keep their bronze data, the silver operation is Failed with
+the NotImplementedError, and the job and its manager end 'Failed'.
 
-Events are driven through the real SQS consumer flow
-(pipeline_test_utils) so the event row's final status is asserted too.
+Jobs are driven through the real dispatch + SQS consumer flow
+(pipeline_test_utils) so the final statuses are asserted too.
 
 The SkinPort API is mocked for the pipeline test (no network); the shape
 test makes one live request (public endpoint, rate limited to 8 requests /
@@ -22,12 +22,9 @@ import uuid
 import boto3
 from unittest.mock import patch
 
-from chalicelib.models import EventLogDetails, JobLogDetails
+from chalicelib.models import EventLogDetails, ManagerLogDetails
 from chalicelib.storage.bronze_s3 import get_bronze
-from chalicelib.tests.pipeline_test_utils import (
-    consume_test_event,
-    enqueue_test_event,
-)
+from chalicelib.tests.pipeline_test_utils import run_test_job
 
 
 def _raw_sales_entry(market_hash_name: str, min_price: float = 120.0, volume: int = 3) -> dict:
@@ -55,53 +52,51 @@ SAMPLE_SALES_HISTORY = [
 ]
 
 
-def test_event_etl_skinport_item_sales_history(db_session, mock_s3):
+def test_job_skinport_item_sales_history(db_session, mock_s3):
     """
-    Tests the etl_skinport_item_sales_history event end to end through the SQS
+    Tests the skinport_item_sales_history job end to end through the SQS
     consumer: extract and bronze_load complete with record counts and
     exactly one gzipped bronze object at
-    skinport/item_sales_history/<job_id>.json.gz holding the raw API response;
-    silver_transform fails with NotImplementedError, ending the event
-    'Failed' with an error message. The SkinPort API is mocked.
+    skinport/item_sales_history/<op_id>.json.gz holding the raw API response;
+    silver_transform fails with NotImplementedError, ending the job
+    and its manager 'Failed' with an error message. The SkinPort API is mocked.
     """
-    event_id = enqueue_test_event('etl_skinport_item_sales_history')
-
     with patch(
         'chalicelib.etl.skinport.item_sales_history.get_sales_history',
         return_value=SAMPLE_SALES_HISTORY,
     ):
-        consume_test_event(event_id, 'etl_skinport_item_sales_history')
+        result, ops = run_test_job('skinport_item_sales_history')
 
-    event = db_session.query(EventLogDetails).filter(
-        EventLogDetails.event_id == event_id
+    assert result['status'] == 'failed'
+    assert 'NotImplementedError' in result['error_message']
+    manager = db_session.query(ManagerLogDetails).filter(
+        ManagerLogDetails.manager_id == result['manager_id']
     ).one()
-    assert event.status == 'Failed'
-    assert event.end_time is not None
-    assert event.datasource_id == 2
-    assert 'NotImplementedError' in event.error_message
+    assert manager.status == 'Failed'
+    assert 'skinport_item_sales_history' in manager.error_message
+    event = db_session.query(EventLogDetails).filter(
+        EventLogDetails.event_id == result['event_id']
+    ).one()
+    assert event.event_name == 'manual_skinport_item_sales_history'
 
-    jobs = db_session.query(JobLogDetails).filter(
-        JobLogDetails.event_id == event_id
-    ).order_by(JobLogDetails.start_time, JobLogDetails.id).all()
-    assert [job.stage for job in jobs] == [
+    assert [op.stage for op in ops] == [
         'extract',
         'bronze_load',
         'silver_transform',
     ]
-    assert [job.status for job in jobs] == ['Completed', 'Completed', 'Failed']
-    assert [job.record_count for job in jobs] == [2, 2, None]
-    assert all(job.datasource_id == 2 for job in jobs)
-    assert jobs[0].error_message is None
-    assert jobs[1].error_message is None
-    assert 'NotImplementedError' in jobs[2].error_message
+    assert [op.status for op in ops] == ['Completed', 'Completed', 'Failed']
+    assert [op.record_count for op in ops] == [2, 2, None]
+    assert ops[0].error_message is None
+    assert ops[1].error_message is None
+    assert 'NotImplementedError' in ops[2].error_message
 
-    bronze_job_id = jobs[1].job_id
+    bronze_op_id = ops[1].op_id
     s3 = boto3.client("s3")
     objects = s3.list_objects_v2(
-        Bucket=mock_s3, Prefix=f"skinport/item_sales_history/{bronze_job_id}"
+        Bucket=mock_s3, Prefix=f"skinport/item_sales_history/{bronze_op_id}"
     )["Contents"]
     assert len(objects) == 1
-    assert objects[0]["Key"] == f"skinport/item_sales_history/{bronze_job_id}.json.gz"
+    assert objects[0]["Key"] == f"skinport/item_sales_history/{bronze_op_id}.json.gz"
 
     head = s3.head_object(Bucket=mock_s3, Key=objects[0]["Key"])
     assert head["ContentType"] == "application/json"
@@ -144,11 +139,11 @@ def _raw_item(market_hash_name: str, market_page: str, version=None, quantity: i
     }
 
 
-def test_event_etl_skinport_item_master(db_session, mock_s3):
+def test_job_skinport_item_master(db_session, mock_s3):
     """
-    Tests the etl_skinport_item_master event end to end through the SQS
+    Tests the skinport_item_master job end to end through the SQS
     consumer: the raw /v1/items payload lands verbatim at
-    skinport/item_master/<job_id>.json.gz, and silver inserts one
+    skinport/item_master/<op_id>.json.gz, and silver inserts one
     item_master row per name with Skinport's category mapped to
     market.csgo.com's vocabulary (AWP -> "Sniper Rifle", Sticker Slab ->
     "Charm", Doppler phases collapsed to one row). A rerun with a different
@@ -170,42 +165,33 @@ def test_event_etl_skinport_item_master(db_session, mock_s3):
     ]
 
     try:
-        event_id = enqueue_test_event('etl_skinport_item_master')
         with patch('chalicelib.etl.skinport.item_master.get_items', return_value=payload) as get_items:
-            consume_test_event(event_id, 'etl_skinport_item_master')
+            result, ops = run_test_job('skinport_item_master')
         get_items.assert_called_once_with(tradable=False)
 
-        event = db_session.query(EventLogDetails).filter(EventLogDetails.event_id == event_id).one()
-        assert event.status == 'Completed', event.error_message
-        jobs = db_session.query(JobLogDetails).filter(
-            JobLogDetails.event_id == event_id
-        ).order_by(JobLogDetails.start_time, JobLogDetails.id).all()
-        assert [(j.stage, j.status, j.record_count) for j in jobs] == [
+        assert result['status'] == 'success', result['error_message']
+        assert [(op.stage, op.status, op.record_count) for op in ops] == [
             ('extract', 'Completed', 4),
             ('bronze_load', 'Completed', 4),
             ('silver_transform', 'Completed', 3),
         ]
-        assert jobs[2].error_message == 'bad_rows=0'
+        assert ops[2].error_message == 'bad_rows=0'
 
-        bronze_job_id = jobs[1].job_id
-        assert get_bronze(f"s3://{mock_s3}/skinport/item_master/{bronze_job_id}.json.gz") == payload
+        bronze_op_id = ops[1].op_id
+        assert get_bronze(f"s3://{mock_s3}/skinport/item_master/{bronze_op_id}.json.gz") == payload
 
         rows = {r.full_name: r for r in db_session.query(ItemMaster).filter(ItemMaster.full_name.in_(names))}
         assert {n: rows[n].item_type for n in names} == {awp: "Sniper Rifle", doppler: "Knife", slab: "Charm"}
         assert rows[awp].base_item == "AWP"
-        assert rows[awp].ins_job_id == bronze_job_id
+        assert rows[awp].ins_op_id == bronze_op_id
 
         # Rerun with a different category: Skinport never overwrites item_type.
         payload[0]["market_page"] = "https://skinport.com/market/pistol/p250?item=X"
-        event_id = enqueue_test_event('etl_skinport_item_master')
         with patch('chalicelib.etl.skinport.item_master.get_items', return_value=payload):
-            consume_test_event(event_id, 'etl_skinport_item_master')
+            rerun, _ = run_test_job('skinport_item_master')
         db_session.expire_all()
         assert db_session.query(ItemMaster).filter(ItemMaster.full_name == awp).one().item_type == "Sniper Rifle"
-        rerun = db_session.query(JobLogDetails).filter(
-            JobLogDetails.event_id == event_id, JobLogDetails.stage == 'silver_transform'
-        ).one()
-        assert rerun.record_count == 0
+        assert rerun['stages']['silver_transform'] == 0
     finally:
         db_session.rollback()
         db_session.query(ItemMaster).filter(ItemMaster.full_name.in_(names)).delete(synchronize_session=False)
@@ -243,11 +229,11 @@ def test_combine_skinport_records():
     }
 
 
-def test_event_etl_skinport_item_listings(db_session, mock_s3):
+def test_job_skinport_item_listings(db_session, mock_s3):
     """
-    Tests the etl_skinport_item_listings event end to end through the SQS
+    Tests the skinport_item_listings job end to end through the SQS
     consumer: the raw /v1/items payload lands verbatim at
-    skinport/item_listings/<job_id>.json.gz, and silver writes one
+    skinport/item_listings/<op_id>.json.gz, and silver writes one
     item_day_listing row (datasource '2') per listed item on the UTC date
     of Skinport's updated_at: unlisted items are skipped and Doppler phases
     are combined into one row. The Skinport API is mocked.
@@ -269,22 +255,17 @@ def test_event_etl_skinport_item_listings(db_session, mock_s3):
     ]
 
     try:
-        event_id = enqueue_test_event('etl_skinport_item_listings')
         with patch('chalicelib.etl.skinport.item_listings.get_items', return_value=payload) as get_items:
-            consume_test_event(event_id, 'etl_skinport_item_listings')
+            result, ops = run_test_job('skinport_item_listings')
         get_items.assert_called_once_with(tradable=False)
 
-        event = db_session.query(EventLogDetails).filter(EventLogDetails.event_id == event_id).one()
-        assert event.status == 'Completed', event.error_message
-        jobs = db_session.query(JobLogDetails).filter(
-            JobLogDetails.event_id == event_id
-        ).order_by(JobLogDetails.start_time, JobLogDetails.id).all()
-        assert [(j.stage, j.record_count) for j in jobs] == [
+        assert result['status'] == 'success', result['error_message']
+        assert [(op.stage, op.record_count) for op in ops] == [
             ('extract', 4), ('bronze_load', 4), ('silver_transform', 2),
         ]
-        assert jobs[2].error_message == 'bad_rows=0'
-        bronze_job_id = jobs[1].job_id
-        assert get_bronze(f"s3://{mock_s3}/skinport/item_listings/{bronze_job_id}.json.gz") == payload
+        assert ops[2].error_message == 'bad_rows=0'
+        bronze_op_id = ops[1].op_id
+        assert get_bronze(f"s3://{mock_s3}/skinport/item_listings/{bronze_op_id}.json.gz") == payload
 
         rows = {
             name: row for row, name in db_session.query(ItemDayListing, ItemMaster.full_name)
@@ -299,7 +280,7 @@ def test_event_etl_skinport_item_listings(db_session, mock_s3):
         d = rows[doppler]
         assert (d.listings_count, d.min_price, d.max_price, d.mean_price, d.median_price, d.suggested_price) == \
             (4, 400.0, 1600.0, 762.5, None, None)
-        assert a.ins_job_id == bronze_job_id
+        assert a.ins_op_id == bronze_op_id
     finally:
         db_session.rollback()
         item_ids = [i for (i,) in db_session.query(ItemMaster.item_id).filter(ItemMaster.full_name.in_(names))]
