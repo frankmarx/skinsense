@@ -11,6 +11,7 @@ from chalicelib.orchestration import run_logger
 from chalicelib.orchestration.definitions import JOB_DEFINITIONS, MANAGERS, SCHEDULES
 from chalicelib.orchestration.enqueue import dispatch_job, dispatch_manager, dispatch_schedule
 from chalicelib.routes.access import require_admin_group
+from chalicelib.utils.cloudwatch import cloudwatch_log_url
 
 # Input limits for POST /events/sync.
 MAX_BODY_BYTES = 10 * 1024
@@ -242,6 +243,10 @@ def get_logs_handler(app):
                 "error_message": manager.error_message,
                 "start_time": _iso(manager.start_time),
                 "end_time": _iso(manager.end_time),
+                "lambda_request_id": manager.lambda_request_id,
+                "cloudwatch_url": cloudwatch_log_url(
+                    manager.log_group, manager.log_stream, manager.start_time, manager.end_time
+                ),
                 "jobs": jobs_by_manager.get(manager.manager_id, []),
             })
         log_data = []

@@ -23,19 +23,30 @@ logger = logging.getLogger('chalice')
 
 
 def sqs_consumer_logic(event):
+    # Chalice's SQSEvent carries the Lambda context; tests pass a plain list.
+    lambda_context = getattr(event, 'context', None)
     for record in event:
         message = json.loads(record.body)
-        consume_manager_message(message)
+        consume_manager_message(message, lambda_context)
 
 
-def consume_manager_message(message: dict) -> dict | None:
+def consume_manager_message(message: dict, lambda_context=None) -> dict | None:
     """
     Runs one manager message. Returns run_manager's result, or None when
     the manager was skipped (missing, already finished, or interrupted).
+
+    ``lambda_context`` (the consumer's Lambda context, if any) gives the
+    CloudWatch log group, stream and request ID stored on the manager, so
+    the health page can link to this invocation's logs.
     """
     manager_id = message.get('manager_id')
     manager_name = message.get('manager_name')
-    outcome = run_logger.claim_manager(manager_id)
+    outcome = run_logger.claim_manager(
+        manager_id,
+        log_group=getattr(lambda_context, 'log_group_name', None),
+        log_stream=getattr(lambda_context, 'log_stream_name', None),
+        lambda_request_id=getattr(lambda_context, 'aws_request_id', None),
+    )
 
     if outcome == 'missing':
         logger.error(f"Dropping message for unknown manager {manager_id} ({manager_name})")
