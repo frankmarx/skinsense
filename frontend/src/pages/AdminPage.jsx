@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { PipelineHealthPage } from '../pipeline/PipelineHealthPage';
 
 const STATUS_COLORS = {
   Completed: '#16a34a',
@@ -67,17 +68,28 @@ export const AdminPanel = ({
   refreshLogs,
   logsError,
   actionMessage,
-  userLabel,
-  signOut,
-}) => (
+}) => {
+  const [tab, setTab] = useState('runs');
+  return (
   <section>
-    <div style={styles.titleRow}>
-      <h2>Admin Panel</h2>
-      <div style={styles.account}>
-        {userLabel && <span style={styles.user}>Signed in as {userLabel}</span>}
-        <button onClick={signOut} style={styles.button}>Sign out</button>
-      </div>
+    <h2>Admin Panel</h2>
+    <div role="tablist" style={styles.tabs}>
+      {[['runs', 'Runs'], ['health', 'Pipeline health']].map(([key, label]) => (
+        <button
+          key={key}
+          role="tab"
+          aria-selected={tab === key}
+          onClick={() => setTab(key)}
+          style={{ ...styles.tab, ...(tab === key ? styles.tabActive : {}) }}
+        >
+          {label}
+        </button>
+      ))}
     </div>
+    {tab === 'health' ? (
+      <PipelineHealthPage events={events} error={logsError} onRefresh={refreshLogs} />
+    ) : (
+    <>
     <div style={{ margin: '20px 0' }}>
       <h3>Run now</h3>
       <div style={styles.actions}>
@@ -142,13 +154,17 @@ export const AdminPanel = ({
         </RunRow>
       ))
     )}
+    </>
+    )}
   </section>
-);
+  );
+};
 
 const styles = {
+  tabs: { display: 'flex', gap: '4px', borderBottom: '1px solid var(--border-color)', margin: '16px 0 20px' },
+  tab: { padding: '8px 14px', border: 'none', borderBottom: '2px solid transparent', background: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '14px', fontWeight: 600, marginBottom: '-1px' },
+  tabActive: { color: 'var(--text-primary)', borderBottomColor: 'var(--accent-color)' },
   titleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' },
-  account: { display: 'flex', alignItems: 'center', gap: '12px' },
-  user: { color: 'var(--text-secondary)', fontSize: '14px' },
   actions: { display: 'flex', flexWrap: 'wrap', gap: '10px' },
   button: { padding: '6px 12px', border: '1px solid var(--border-color)', borderRadius: '6px', background: 'var(--bg-secondary)', color: 'var(--text-primary)', cursor: 'pointer' },
   details: { borderLeft: '2px solid var(--border-color)', margin: '6px 0', paddingLeft: '10px' },

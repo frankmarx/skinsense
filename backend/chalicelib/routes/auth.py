@@ -1,11 +1,15 @@
 from chalice import Response
-from chalicelib.routes.skin_data import PUBLIC_CACHE_CONTROL
 from chalicelib.utils.config import get_cognito_client_id, get_cognito_user_pool_id
+
+# Public GET responses are cacheable for one minute.
+PUBLIC_CACHE_CONTROL = 'public, max-age=60'
+
 
 def get_auth_config_handler():
     """
     Public endpoint returning the frontend auth config (Cognito IDs are
-    public identifiers). Cacheable for one minute like other public GETs.
+    public identifiers). The only public route: the login page needs it
+    before anyone is signed in. Cacheable for one minute like other public GETs.
     """
     return Response(
         body={
