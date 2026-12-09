@@ -1,14 +1,16 @@
 from chalice import Response
 from chalicelib.db import SessionLocal
+from chalicelib.routes.access import require_signed_in
 from chalicelib.models.silver.item_master import ItemMaster
 
-# Pagination limits for GET /skin-data/items (see docs/security.md).
+# Pagination limits for GET /skin-data/items.
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
 DEFAULT_OFFSET = 0
 
-# Public GET responses are cacheable for one minute (see docs/security.md).
-PUBLIC_CACHE_CONTROL = 'public, max-age=60'
+# Signed-in responses may be cached for a minute by the user's own browser,
+# never by a shared cache (CDN or proxy).
+PRIVATE_CACHE_CONTROL = 'private, max-age=60'
 
 
 def _parse_int(query_params, key, default):
@@ -25,13 +27,14 @@ def _parse_int(query_params, key, default):
         return None, f"{key} must be an integer (got {raw!r})"
 
 
+@require_signed_in
 def get_item_master_handler(app):
     """
     Endpoint to retrieve a page of items from the master table.
 
     Query params: ``limit`` (default 100, capped at 500) and ``offset``
     (default 0). Returns ``items``, ``total``, ``limit``, and ``offset``.
-    Public; responses carry Cache-Control: public, max-age=60.
+    Signed-in users only; responses carry Cache-Control: private, max-age=60.
     """
     query_params = app.current_request.query_params or {}
     limit, error = _parse_int(query_params, 'limit', DEFAULT_LIMIT)
@@ -94,6 +97,6 @@ def get_item_master_handler(app):
             status_code=200,
             headers={
                 "Content-Type": "application/json",
-                "Cache-Control": PUBLIC_CACHE_CONTROL,
+                "Cache-Control": PRIVATE_CACHE_CONTROL,
             }
         )

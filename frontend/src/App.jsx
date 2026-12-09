@@ -1,15 +1,15 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Header } from './components/Header';
 import { PriceGrid as DashboardPage } from './pages/DashboardPage';
-import { apiBaseUrl } from './api/apiBaseUrl';
+import { authFetch } from './api/authFetch';
+import { AuthGate } from './auth/AuthGate';
 
-// The admin panel (event triggers + logs) and its Cognito login live in a
-// separate chunk, so the public dashboard never downloads aws-amplify.
-const AdminRoot = lazy(() => import('./admin/AdminRoot'));
+// The admin panel (run controls, run log, pipeline health) lives in its own
+// chunk, loaded only when an admin opens it.
+const AdminConsole = lazy(() =>
+  import('./admin/AdminConsole').then((module) => ({ default: module.AdminConsole })),
+);
 
-// The admin toggle is hidden unless explicitly enabled at build time: set
-// VITE_ENABLE_ADMIN=true in frontend/.env. This only hides UI; the backend
-// enforces auth (Cognito authorizer + 'admin' group) on admin routes.
 // Keeps a failed admin chunk load (e.g. offline) from taking down the dashboard.
 class AdminErrorBoundary extends React.Component {
   state = { error: null };
@@ -24,11 +24,30 @@ class AdminErrorBoundary extends React.Component {
   }
 }
 
-const ADMIN_ENABLED = import.meta.env.VITE_ENABLE_ADMIN === 'true';
 const PAGE_SIZE = 500; // backend caps limit at 500
 
+/**
+ * Nothing renders until someone signs in: AuthGate shows the Cognito login
+ * first. The ⚙️ admin panel is offered only to members of the `admin` group
+ * (the backend enforces the group on admin routes either way).
+ */
 export default function App() {
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
+
+  return (
+    <AuthGate>
+      {(auth) => <SignedInApp {...auth} theme={theme} toggleTheme={toggleTheme} />}
+    </AuthGate>
+  );
+}
+
+function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleTheme }) {
   const [showAdmin, setShowAdmin] = useState(false);
   const [prices, setPrices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -44,11 +63,7 @@ export default function App() {
       let offset = 0;
       let total = Infinity;
       while (offset < total) {
-        const response = await fetch(
-          `${apiBaseUrl}/skin-data/items?limit=${PAGE_SIZE}&offset=${offset}`
-        );
-        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
-        const data = await response.json();
+        const data = await authFetch(`/skin-data/items?limit=${PAGE_SIZE}&offset=${offset}`);
         total = data.total ?? 0;
         const page = data.items ?? [];
         if (page.length === 0) break;
@@ -58,32 +73,33 @@ export default function App() {
       setPrices(items);
       setError(null);
     } catch (err) {
-      setError(err.message);
+      if (err.status === 401) sessionExpired();
+      else setError(err.message);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
-
-  useEffect(() => {
     fetchPrices();
+    // Once per sign-in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
     <div className="app-container">
       <Header
         theme={theme}
-        toggleTheme={() => setTheme(t => t === 'light' ? 'dark' : 'light')}
+        toggleTheme={toggleTheme}
         setShowAdmin={setShowAdmin}
-        showAdminToggle={ADMIN_ENABLED}
+        showAdminToggle={isAdmin}
+        userLabel={email}
+        signOut={signOut}
       />
-      {ADMIN_ENABLED && showAdmin ? (
+      {isAdmin && showAdmin ? (
         <AdminErrorBoundary>
           <Suspense fallback={<p style={{ padding: '24px' }}>Loading admin panel…</p>}>
-            <AdminRoot />
+            <AdminConsole signOut={signOut} sessionExpired={sessionExpired} userLabel={email} />
           </Suspense>
         </AdminErrorBoundary>
       ) : (

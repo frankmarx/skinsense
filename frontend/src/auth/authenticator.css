@@ -5,8 +5,7 @@
  * Set on html[data-theme] rather than on the Authenticator element:
  * Amplify's component tokens are declared on :root and resolve there, so the
  * color tokens they reference must be overridden on the same element
- * (html[data-theme] outranks Amplify's :root selector). Only loaded with the
- * lazy admin chunk.
+ * (html[data-theme] outranks Amplify's :root selector).
  */
 html[data-theme] {
   --amplify-fonts-default-variable: var(--font-sans);

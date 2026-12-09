@@ -12,7 +12,7 @@ from chalicelib.orchestration.definitions import JOB_DEFINITIONS, MANAGERS, SCHE
 from chalicelib.orchestration.enqueue import dispatch_job, dispatch_manager, dispatch_schedule
 from chalicelib.routes.access import require_admin_group
 
-# Input limits for POST /events/sync (see docs/security.md).
+# Input limits for POST /events/sync.
 MAX_BODY_BYTES = 10 * 1024
 MAX_MARKET_HASH_NAMES = 25
 MAX_NAME_LENGTH = 200
@@ -127,7 +127,7 @@ def trigger_sync_handler(app):
     - ``{"job": "csfloat_item_listing_details", "params": {...}}``: one
       job, with optional params (only a job takes params).
 
-    Body limits (see docs/security.md): max 10 KB; params limited to known
+    Body limits: max 10 KB; params limited to known
     keys; market_hash_names is a deduplicated list of 1–25 strings of
     1–200 chars each.
     """

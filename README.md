@@ -21,8 +21,9 @@ skinsense/
     └── src/
         ├── main.jsx        # React DOM mounting
         ├── App.jsx         # Minimalist single-page dashboard component
-        ├── admin/          # Lazy-loaded admin chunk: Amplify config, Authenticator, admin console
-        ├── api/            # API base URL + adminFetch (ID-token-authenticated requests)
+        ├── auth/           # Login gate: Amplify config + Cognito Authenticator around the whole app
+        ├── admin/          # Lazy-loaded admin console (admins only)
+        ├── api/            # API base URL + authFetch (ID-token-authenticated requests)
         └── index.css       # Core styling & Light/Dark design variables
 ```
 
@@ -68,26 +69,29 @@ When you run `chalice deploy`, the following resources are created:
    ```
    This installs `requirements.txt` plus local-only tools (moto, pyarrow). Only `requirements.txt` is packaged into the Lambdas; see [Deploying](#-deploying) for how pyarrow reaches the deployed consumer.
 
-4. **Set up Environment Variables:**
-   Copy the example file into a local `.env` and populate it with your values:
+4. **Set up configuration (Secrets Manager by default):**
+   Locally you don't need to fill in any secrets. `chalice local` runs the **dev** stage from `.chalice/config.json`, which sets the non-secret values and `SECRETS_SECRET_NAME=skinsense/dev/config`. Each setting is read from the environment first, then from that secret through your AWS credentials (see [Local AWS Credentials](#local-aws-credentials-secrets-manager--bronze-s3)).
+
+   Still create a `backend/.env` with the keys left **blank**:
    ```bash
    cp .env.example .env
    ```
+   A blank value falls back to Secrets Manager. A filled-in value **overrides** it (`app.py` loads `.env` with `override=True`), so only fill one in to point local runs at something else, e.g. a different database. The tests don't use this file: they read `chalicelib/tests/.env.test` (copy `chalicelib/tests/.env.test.example`).
 
-   The variables defined in `.env.example`:
+   The settings and where they come from:
 
    | Variable | Description | Sensitive? | Production source |
    |---|---|---|---|
    | `DB_URL` | PostgreSQL connection string (e.g. `postgresql://user:pass@host:5432/db`) | Yes — credential | AWS Secrets Manager |
    | `CSFLOAT_API_KEY` | API key authenticating requests to the CSFloat API | Yes — credential | AWS Secrets Manager |
    | `MARKET_CSGO_API_KEY` | API key for market.csgo.com keyed routes (the full-export endpoints are public) | Yes — credential | AWS Secrets Manager |
-   | `COGNITO_CLIENT_ID` | Cognito App Client ID, used by the frontend for auth flows | No — public identifier | AWS Secrets Manager |
-   | `COGNITO_USER_POOL_ID` | Cognito User Pool ID, used for auth configuration | No — public identifier | AWS Secrets Manager |
+   | `COGNITO_CLIENT_ID` | Cognito App Client ID (a single-page application client, no client secret), sent to the frontend by `GET /config` for sign-in | No — public identifier | `.chalice/config.json` (plaintext Lambda env var) |
+   | `COGNITO_USER_POOL_ID` | Cognito User Pool ID, used for sign-in and the API's Cognito authorizer | No — public identifier | `.chalice/config.json` (plaintext Lambda env var) |
    | `SQS_QUEUE_NAME` | Name of the SQS queue that batch jobs are sent to | No — resource identifier | `.chalice/config.json` (plaintext Lambda env var) |
    | `SQS_QUEUE_URL` | URL of the SQS queue that batch jobs are sent to | No — resource identifier | `.chalice/config.json` (plaintext Lambda env var) |
    | `S3_BRONZE_BUCKET` | S3 bucket holding raw bronze-layer API responses (dev: `skinsense-raw-data-dev`, prod: `skinsense-raw-data`) | No — resource identifier | `.chalice/config.json` (plaintext Lambda env var) |
 
-   > **Note:** In production (Lambda), the sensitive values live in AWS Secrets Manager under the `skinsense/production/config` secret, while the non-sensitive `SQS_*` and `S3_BRONZE_BUCKET` values are set as plaintext Lambda environment variables via `.chalice/config.json`. Locally, `chalice local` applies the same `config.json` env vars (dev stage), so those values come from there too — the sensitive ones fall back to Secrets Manager via your AWS credentials.
+   > **Where values live:** each stage has its own Secrets Manager secret, named by `SECRETS_SECRET_NAME` in `.chalice/config.json`: `skinsense/dev/config` (dev stage, including `chalice local`) and `skinsense/production/config` (prod). Each holds only the three credentials: `DB_URL`, `CSFLOAT_API_KEY` and `MARKET_CSGO_API_KEY`. Everything else (`COGNITO_*`, `SQS_*`, `S3_BRONZE_BUCKET`, `AWS_ACCOUNT_ID`, `ALLOWED_ORIGIN`) is a plaintext Lambda env var in `.chalice/config.json`, which `chalice local` applies too. The credential keys also appear there as `""`: an empty value means "read it from the stage's secret".
    >
    > ⚠️ The `SQS_*` variables and `S3_BRONZE_BUCKET` have **no Secrets Manager fallback** — they are read only from the environment (Lambda env vars from `config.json`, or the `chalice local` injection). They must always be set to real values, or the SQS consumer and bronze storage will break: an empty `S3_BRONZE_BUCKET` raises a clear `ValueError` on first use.
 
@@ -97,13 +101,14 @@ When you run `chalice deploy`, the following resources are created:
    ```
     *Your API will now be running and accessible at `http://127.0.0.1:8000` (e.g. the `/skin-data/items` endpoint).*
 
-### Local AWS Credentials (bronze S3)
+### Local AWS Credentials (Secrets Manager + bronze S3)
 
-`chalice local` runs with **your laptop's AWS credentials** (the default credential chain: `~/.aws/credentials`, SSO, or an assumed role). Do not put AWS access keys in `.env` or any config file.
+`chalice local` runs with **your laptop's AWS credentials** (the default credential chain: `~/.aws/credentials`, SSO, or an assumed role), in `us-east-1` unless `AWS_REGION` says otherwise. Do not put AWS access keys in `.env` or any config file.
 
-Bronze-layer jobs write raw API responses to S3, so local runs of the full pipeline need:
+Local runs need:
 
-- `s3:PutObject` and `s3:GetObject` on the **dev bucket only** (`arn:aws:s3:::skinsense-raw-data-dev/*`).
+- `secretsmanager:GetSecretValue` on the **dev secret only** (`skinsense/dev/config`), for the database URL and API keys. (Running `make update-prod-database` also needs it on `skinsense/production/config`; give that only to whoever applies production migrations.)
+- `s3:PutObject` and `s3:GetObject` on the **dev bucket only** (`arn:aws:s3:::skinsense-raw-data-dev/*`), for bronze-layer jobs that write raw API responses.
 
 Example minimal IAM policy for a local development user:
 
@@ -113,12 +118,19 @@ Example minimal IAM policy for a local development user:
   "Statement": [
     {
       "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:us-east-1:<account-id>:secret:skinsense/dev/config-*"
+    },
+    {
+      "Effect": "Allow",
       "Action": ["s3:PutObject", "s3:GetObject"],
       "Resource": "arn:aws:s3:::skinsense-raw-data-dev/*"
     }
   ]
 }
 ```
+
+> Local runs use the **dev** database and the **dev** SQS queue: the admin panel's "Run now" buttons start real dev runs.
 
 > The test suite does **not** need AWS credentials: S3 is mocked with [moto](https://github.com/getmoto/moto) under the bucket name from `chalicelib/tests/.env.test`.
 
@@ -192,7 +204,7 @@ When everything is confirmed, apply exactly one clean migration to production:
 make update-prod-database
 ```
 
-This shows the production host, asks for confirmation, runs `alembic upgrade head` (using `DB_URL` from `backend/.env`), and prints the landed revision via `alembic current`.
+This shows the production host, asks for confirmation, runs `alembic upgrade head` against the `DB_URL` in the `skinsense/production/config` secret (a `DB_URL` in `backend/.env` overrides it), and prints the landed revision via `alembic current`.
 
 > **Run-log reset (`d2b8f6a4c9e7`):** the event → manager → job → operation migration drops and recreates the run-log tables, so their history is **purged**, and renames the silver lineage columns `ins_job_id`/`upd_job_id` to `ins_op_id`/`upd_op_id` (values kept). Deploy the backend right after it lands: older code still writes the old log tables.
 
@@ -227,13 +239,12 @@ The frontend is a lightweight, responsive dashboard built with **Vite**, **React
    npm install
    ```
 
-3. **Configure Environment Variables (Optional):**
-   By default, the frontend attempts to contact the Chalice local backend on port `8000`. You can explicitly set this using an `.env` file or environment variable if you host the backend elsewhere:
+3. **Configure Environment Variables:**
+   By default, the frontend contacts the Chalice local backend on port `8000`; set `VITE_API_URL` in `frontend/.env` if you host the backend elsewhere:
    ```env
    VITE_API_URL=http://127.0.0.1:8000
-   # Show the ⚙️ admin toggle (UI only; the backend enforces auth either way)
-   VITE_ENABLE_ADMIN=true
    ```
+   The app opens on the login page; see [Login (Cognito)](#-login-cognito).
 
 4. **Launch the Vite development server:**
    ```bash
@@ -243,42 +254,46 @@ The frontend is a lightweight, responsive dashboard built with **Vite**, **React
 
 ---
 
-## 🔐 Admin Login (Cognito)
+## 🔐 Login (Cognito)
 
-The admin panel (event triggers + logs) sits behind a Cognito login. The public dashboard needs no login and never loads Amplify.
+The whole app sits behind a Cognito login: nothing but the sign-in form renders until someone signs in, and every API route except `GET /config` needs a signed-in user's token. The admin panel (run controls, run log, pipeline health) is for members of the `admin` group only.
 
 ### How it works
 
-1. **Toggle (UI only).** `VITE_ENABLE_ADMIN=true` shows the ⚙️ button. It only hides UI; real protection is on the backend.
-2. **Lazy chunk.** Opening the panel lazy-loads `frontend/src/admin/AdminRoot.jsx` (Amplify + Amplify UI live in that separate chunk, not in the dashboard bundle).
-3. **Runtime config.** The chunk calls the public `GET /config`, which returns `cognito_user_pool_id` and `cognito_client_id`, and runs `Amplify.configure(...)` once. **No Amplify CLI, no `amplify/` folder, no `aws-exports.js`, and no build-time Cognito env vars**: each stage's IDs come from its own backend.
-4. **Login.** `<Authenticator hideSignUp loginMechanisms={['email']}>` shows the sign-in form (email + password, no sign-up). First-login forced password change and "Forgot your password?" are handled by the Authenticator.
-5. **Authenticated requests.** `frontend/src/api/adminFetch.js` sends `Authorization: Bearer <ID token>` on `GET /logs` and `POST /events/sync`. The **ID token** is used because it carries `cognito:groups`, and the API Gateway authorizer has no OAuth scopes configured. Public calls (`/skin-data/items`, `/config`) are sent without a token.
-6. **Backend check.** API Gateway's Cognito authorizer validates the token, then `require_admin_group` (`backend/chalicelib/routes/access.py`) checks for the `admin` group.
+1. **Runtime config.** `frontend/src/auth/AuthGate.jsx` calls the public `GET /config`, which returns `cognito_user_pool_id` and `cognito_client_id`, and runs `Amplify.configure(...)` once. **No Amplify CLI, no `amplify/` folder, no `aws-exports.js`, and no build-time Cognito env vars**: each stage's IDs come from its own backend.
+2. **Login.** `<Authenticator hideSignUp loginMechanisms={['email']}>` wraps the whole app and shows the sign-in form (email + password, no sign-up). First-login forced password change and "Forgot your password?" are handled by the Authenticator.
+3. **Admin toggle.** The ⚙️ button shows only when the ID token's `cognito:groups` includes `admin`. This only hides UI; the backend checks the group itself. The admin console is a separate chunk, loaded when an admin opens it.
+4. **Authenticated requests.** `frontend/src/api/authFetch.js` sends `Authorization: Bearer <ID token>` on every API call except `GET /config`. The **ID token** is used because it carries `cognito:groups`, and the API Gateway authorizer has no OAuth scopes configured.
+5. **Backend check.** Every route declares an access level in `ROUTE_ACCESS` (`backend/chalicelib/routes/access.py`):
+   - `admin` — Cognito authorizer + `require_admin_group` (403 without the `admin` group).
+   - `user` — Cognito authorizer + `require_signed_in` (401 without a signed-in user's claims).
+   - `public` — no auth. Only `GET /config`, which the login page needs.
+
+   `validate_route_access` runs at import time and fails the deploy if a route has no level, or if its authorizer doesn't match its level (an `admin`/`user` route without the authorizer, or a `public` route with one).
 
 | Status | Meaning | Frontend behaviour |
 |---|---|---|
 | **401** | Token missing, invalid or expired (rejected by API Gateway before the Lambda runs) | Signs out and returns to the login form with "Your session has expired" |
-| **403** | Valid token, but the user isn't in the `admin` group | Shows "Your account isn't in the admin group" plus a sign-out button; no retries |
+| **403** | Valid token, but the user isn't in the `admin` group (admin routes) | Shows "Your account isn't in the admin group" plus a sign-out button; no retries |
 | other | Backend error | Shows the backend's `message` field |
 
-> **Deployed 401s and CORS:** API Gateway's own authorizer responses don't carry CORS headers (Chalice doesn't configure gateway responses), so the browser reports a deployed 401 as a network error, not a status. `adminFetch` handles the common case (an expired session that can't be refreshed) as a 401 locally before sending anything. Any other network failure is shown as "Couldn't reach the API".
+> **Deployed 401s and CORS:** API Gateway's own authorizer responses don't carry CORS headers (Chalice doesn't configure gateway responses), so the browser reports a deployed 401 as a network error, not a status. `authFetch` handles the common case (an expired session that can't be refreshed) as a 401 locally before sending anything. Any other network failure is shown as "Couldn't reach the API".
 >
-> **`chalice local` doesn't verify tokens:** it decodes the JWT without checking the signature or expiry, and it never returns 401. A request with no token reaches the handler without claims and gets a 403. Test the 401 path against a deployed stage.
+> **`chalice local` doesn't verify tokens:** it decodes the JWT without checking the signature or expiry, and it never returns 401 itself. A request with no token reaches the handler without claims: admin routes return 403 and user routes return 401 (from `require_signed_in`). Test the authorizer's 401 path against a deployed stage.
 
-### Adding an admin
+### Adding a user or admin
 
 1. In the AWS console → **Cognito** → the stage's user pool → **Users** → **Create user**. Enter their email, choose **Send an email invitation** (or set a temporary password), and mark the email as verified.
-2. Open the user → **Group memberships** → **Add user to group** → `admin`.
+2. For an admin only: open the user → **Group memberships** → **Add user to group** → `admin`.
 3. The user signs in with the temporary password. The Authenticator then makes them set a new one (the user starts in `FORCE_CHANGE_PASSWORD`).
 
-A user who isn't in `admin` can sign in but gets the 403 message. Self sign-up is hidden in the UI. It must also be disabled on the pool ("Only allow administrators to create users"), because hiding the form doesn't stop direct API calls.
+A user who isn't in `admin` can sign in and see the dashboard, but not the admin panel. Self sign-up is hidden in the UI. It must also be disabled on the pool ("Only allow administrators to create users"), because hiding the form doesn't stop direct API calls, and anyone who signs up could read every `user` route.
 
 The app client must be a **public client (no client secret)** with `ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`. Browser apps can't keep a secret, and Amplify can't sign in with a client that has one.
 
 ### Deploy note
 
-`build_admin_authorizer()` runs **at import time** (from `register_all_routes`), so `chalice deploy` (and `chalice local`) must be able to resolve `COGNITO_USER_POOL_ID`: either as an env var in `.chalice/config.json` for the stage, or through AWS credentials that can read the stage's secret (`SECRETS_SECRET_NAME`). If it can't, the deploy fails with a `RuntimeError`. **This is intentional:** deploying admin routes without an authorizer would leave them unprotected. `AWS_ACCOUNT_ID` must be set for the same reason.
+`build_cognito_authorizer()` runs **at import time** (from `register_all_routes`), so `chalice deploy` (and `chalice local`) must be able to resolve `COGNITO_USER_POOL_ID`, set for each stage in `.chalice/config.json`. If it's missing, the deploy fails with a `RuntimeError`. **This is intentional:** deploying admin and user routes without an authorizer would leave them unprotected. `AWS_ACCOUNT_ID` must be set for the same reason.
 
 ---
 
@@ -299,9 +314,9 @@ The **`once_daily`** schedule (06:00 UTC; currently **disabled** with `enabled=F
 The `sqs-consumer` Lambda runs one manager at a time (reserved concurrency 1), so no two datasources write silver at once. Within a manager, jobs run in order; a failed job marks the rest `Skipped` and fails the manager, while other managers still run. Managers, jobs and operations each end `Completed` or `Failed` with an error message; an event only records what fired, and its status is derived from its managers. Failures are never re-raised to SQS (no automatic retries); re-run from the admin panel or `POST /events/sync`. Silver rows carry `ins_op_id`/`upd_op_id` lineage back to the `bronze_load` operation. See [docs/pipeline.md](docs/pipeline.md) for the full model.
 
 ### 📡 REST API Endpoints
-Access levels are declared in `ROUTE_ACCESS` (`backend/chalicelib/routes/access.py`). Admin routes need a Cognito ID token for a user in the `admin` group (see [Admin Login](#-admin-login-cognito)).
+Access levels are declared in `ROUTE_ACCESS` (`backend/chalicelib/routes/access.py`). User routes need a signed-in user's Cognito ID token; admin routes also need the `admin` group (see [Login](#-login-cognito)).
 
-- **`GET /skin-data/items`** (public) — returns the current item master list from the database.
+- **`GET /skin-data/items`** (user) — returns the current item master list from the database.
 - **`POST /events/sync`** (admin) — starts a manual run (returns `202` with the `event_id`). The body names exactly one of a schedule, a manager or a job:
   ```json
   {"schedule": "once_daily"}
@@ -310,7 +325,7 @@ Access levels are declared in `ROUTE_ACCESS` (`backend/chalicelib/routes/access.
   ```
   Only a job takes `params`; it runs inside a one-job manager named `manual_<job>`. Without `market_hash_names`, both listing-details jobs use every item with `item_master.track_listings = true` (for market.csgo.com the names narrow the silver load; the full export always lands in bronze, JSON + Parquet).
 - **`GET /logs`** (admin) — returns the 50 most recent events, each with its managers, their jobs and the jobs' operations nested (`{"events": [...]}`). Each event's `status` is derived from its managers.
-- **`GET /config`** (public) — returns frontend auth configuration (Cognito user pool and app client IDs — public identifiers).
+- **`GET /config`** (public, the only public route) — returns frontend auth configuration (Cognito user pool and app client IDs — public identifiers).
 
 ### 📦 Listing-Level Data (S3 bronze + Neon silver)
 Listing details (per-listing price, float, paint seed/index, StatTrak™/Souvenir flags) are pulled per item for both **CSFloat** (`csfloat_item_listing_details`) and **market.csgo.com** (`market_csgo_item_listing_details`). CSFloat paginates its `/listings` endpoint per item; market.csgo.com's by-item search endpoint carries no float data, so its job downloads the full export (all chunks) to S3 bronze — one gzipped JSON object per API file under `market_csgo/item_listing_details/<op_id>/` — and the silver transform reads back only the tracked (or requested) items. The same bronze load also writes the whole snapshot as **one Parquet file** sorted by `market_hash_name` under `market_csgo/item_listing_details_parquet/snapshot_date=<YYYY-MM-DD>/<op_id>.parquet`, so history across snapshots can be queried directly (e.g. DuckDB `read_parquet('s3://<bucket>/market_csgo/item_listing_details_parquet/*/*.parquet', hive_partitioning = true, union_by_name = true)`). The silver transform reads only this Parquet file, decoding just the row groups that hold tracked names; an operation with no Parquet file fails its silver stage. The JSON stays the source of truth; the Parquet copy can be rebuilt from it. Both sources upsert into the shared `skinsense.item_listing_detail` table (keyed on `datasource_id` + listing identity). **Silver prices are stored in dollars** for every datasource (CSFloat cents and market.csgo.com mills are converted on load; bronze keeps the raw native units).

@@ -28,8 +28,10 @@ update-test-database:
 	DB_URL="$$TEST_URL" ./venv/bin/alembic upgrade head
 
 # Apply the newest migration revision to the PRODUCTION database
-# (URL resolved from AWS Secrets Manager via chalicelib.utils.config.get_db_url).
+# (URL resolved from the production secret via
+# chalicelib.utils.config.get_db_url; a DB_URL in .env overrides it).
 # Asks for confirmation first.
+update-prod-database: export SECRETS_SECRET_NAME = skinsense/production/config
 update-prod-database:
 	@PROD_HOST=$$(./venv/bin/python -c "from chalicelib.utils.config import get_db_url; print(get_db_url().split('@')[1])"); \
 	echo "Target: PRODUCTION ($$PROD_HOST)"; \

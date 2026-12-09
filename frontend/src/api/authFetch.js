@@ -2,14 +2,14 @@ import { fetchAuthSession } from 'aws-amplify/auth';
 import { apiBaseUrl } from './apiBaseUrl';
 
 /**
- * Error thrown by adminFetch for any non-2xx response (or a missing/expired
+ * Error thrown by authFetch for any non-2xx response (or a missing/expired
  * session, reported as status 401). `status` is the HTTP status, or 0 when the
  * request never got a response (network failure or a CORS rejection).
  */
-export class AdminApiError extends Error {
+export class ApiError extends Error {
   constructor(status, message) {
     super(message);
-    this.name = 'AdminApiError';
+    this.name = 'ApiError';
     this.status = status;
   }
 }
@@ -34,21 +34,20 @@ async function getIdToken() {
   // an expired token so we don't send one API Gateway will reject.
   const exp = idToken?.payload?.exp;
   if (!idToken || (exp && exp * 1000 <= Date.now())) {
-    throw new AdminApiError(401, 'Your session has expired. Please sign in again.');
+    throw new ApiError(401, 'Your session has expired. Please sign in again.');
   }
   return idToken.toString();
 }
 
 /**
- * fetch() for admin routes: sends `Authorization: Bearer <ID token>` and
- * parses the JSON body. Throws AdminApiError on any failure:
+ * fetch() for every API route except the public GET /config: sends
+ * `Authorization: Bearer <ID token>` and parses the JSON body. Throws
+ * ApiError on any failure:
  *   401 — missing/invalid/expired session (caller should sign out)
- *   403 — signed in but not in the Cognito `admin` group
+ *   403 — signed in but not allowed (admin routes: not in the `admin` group)
  *   other — the backend's `message` field when present
- *
- * Public routes (/skin-data/items, /config) must use plain fetch instead.
  */
-export async function adminFetch(path, { headers, ...options } = {}) {
+export async function authFetch(path, { headers, ...options } = {}) {
   const token = await getIdToken();
 
   let response;
@@ -60,7 +59,7 @@ export async function adminFetch(path, { headers, ...options } = {}) {
   } catch {
     // API Gateway's own 401/403 responses carry no CORS headers, so the
     // browser surfaces them as a network error rather than a status code.
-    throw new AdminApiError(
+    throw new ApiError(
       0,
       "Couldn't reach the API (network or CORS error). If this keeps happening, sign out and back in.",
     );
@@ -74,7 +73,7 @@ export async function adminFetch(path, { headers, ...options } = {}) {
   }
 
   if (!response.ok) {
-    throw new AdminApiError(
+    throw new ApiError(
       response.status,
       body?.message || `Request failed with status ${response.status}`,
     );

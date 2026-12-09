@@ -8,7 +8,7 @@
       "iam_policy_file": "dev-policy.json",
       "environment_variables": {
         "DB_URL": "",
-        "COGNITO_CLIENT_ID": "3qlie073apo3stn0hj9h12af9p",
+        "COGNITO_CLIENT_ID": "1ji64r1u2sc19h90tfaiq5e5d8",
         "COGNITO_USER_POOL_ID": "us-east-1_ultPRXTvR",
         "CSFLOAT_API_KEY": "",
         "MARKET_CSGO_API_KEY": "",
@@ -38,8 +38,8 @@
       "autogen_policy": false,
       "environment_variables": {
         "DB_URL": "",
-        "COGNITO_CLIENT_ID": "",
-        "COGNITO_USER_POOL_ID": "",
+        "COGNITO_CLIENT_ID": "1ji64r1u2sc19h90tfaiq5e5d8",
+        "COGNITO_USER_POOL_ID": "us-east-1_ultPRXTvR",
         "CSFLOAT_API_KEY": "",
         "MARKET_CSGO_API_KEY": "",
         "SQS_QUEUE_NAME": "skinsense-job-queue-prod",
