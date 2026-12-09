@@ -197,6 +197,8 @@
 .run-rect--large .run-rect-name { font-size: 20px; }
 
 .run-rect-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--text-secondary); }
+.run-rect-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.run-rect-link:hover { color: var(--text-primary); }
 
 .run-rect-error {
   font-size: 13px;

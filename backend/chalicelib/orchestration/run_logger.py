@@ -125,9 +125,16 @@ def create_manager(event_id: str, manager_name: str, position: int) -> str:
     return manager_id
 
 
-def claim_manager(manager_id: str) -> str:
+def claim_manager(
+    manager_id: str,
+    log_group: str | None = None,
+    log_stream: str | None = None,
+    lambda_request_id: str | None = None,
+) -> str:
     """
-    Moves a Queued manager to Running, just before the consumer runs it.
+    Moves a Queued manager to Running, just before the consumer runs it,
+    and records where the consumer Lambda invocation logs (CloudWatch log
+    group, log stream and request ID; None outside Lambda).
 
     Returns:
         str: The outcome:
@@ -153,6 +160,9 @@ def claim_manager(manager_id: str) -> str:
             return 'interrupted'
         manager.status = 'Running'
         manager.start_time = _now()
+        manager.log_group = log_group
+        manager.log_stream = log_stream
+        manager.lambda_request_id = lambda_request_id
         db.commit()
         return 'claimed'
 

@@ -101,6 +101,15 @@ def get_csfloat_api_key():
 def get_market_csgo_api_key():
     return os.environ.get('MARKET_CSGO_API_KEY') or get_secrets().get('MARKET_CSGO_API_KEY')
 
+def get_enabled_schedules() -> tuple[str, ...]:
+    """
+    The SCHEDULES that get an EventBridge rule in this stage: the
+    comma-separated ENABLED_SCHEDULES environment variable (set per stage
+    in .chalice/config.json). Unset or empty means none (manual runs only).
+    """
+    raw = os.environ.get('ENABLED_SCHEDULES') or ''
+    return tuple(name.strip() for name in raw.split(',') if name.strip())
+
 def get_sqs_queue_url():
     return os.environ.get('SQS_QUEUE_URL')
 

@@ -17,7 +17,8 @@
         "S3_BRONZE_BUCKET": "skinsense-raw-data-dev",
         "SECRETS_SECRET_NAME": "skinsense/dev/config",
         "AWS_ACCOUNT_ID": "538712952225",
-        "ALLOWED_ORIGIN": "http://localhost:3000"
+        "ALLOWED_ORIGIN": "http://localhost:3000",
+        "ENABLED_SCHEDULES": "once_daily"
       },
       "lambda_functions": {
         "sqs-consumer": {
@@ -47,7 +48,8 @@
         "S3_BRONZE_BUCKET": "skinsense-raw-data",
         "SECRETS_SECRET_NAME": "skinsense/production/config",
         "AWS_ACCOUNT_ID": "538712952225",
-        "ALLOWED_ORIGIN": "REPLACE_WITH_FRONTEND_ORIGIN"
+        "ALLOWED_ORIGIN": "REPLACE_WITH_FRONTEND_ORIGIN",
+        "ENABLED_SCHEDULES": ""
       },
       "lambda_functions": {
         "sqs-consumer": {

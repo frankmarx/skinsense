@@ -32,6 +32,17 @@ export function RunRectangle({ node, depth, onSelect, children }) {
       {formatDuration(node.startTime, node.endTime) && <span>{formatDuration(node.startTime, node.endTime)}</span>}
       {summarize(node) && <span>{summarize(node)}</span>}
       {large && node.level === 'event' && <span>{node.details.source}</span>}
+      {large && node.level === 'manager' && node.details.cloudwatchUrl && (
+        <a
+          className="run-rect-link"
+          href={node.details.cloudwatchUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={node.details.requestId ? `Lambda request ${node.details.requestId}` : undefined}
+        >
+          CloudWatch logs ↗
+        </a>
+      )}
     </div>
   );
 

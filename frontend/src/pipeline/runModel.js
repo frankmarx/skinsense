@@ -66,6 +66,7 @@ export function buildRunTree(rawEvents = []) {
         startTime: manager.start_time,
         endTime: manager.end_time,
         errorMessage: manager.error_message,
+        details: { cloudwatchUrl: manager.cloudwatch_url, requestId: manager.lambda_request_id },
       }, eventNode));
 
       managerNode.children = (manager.jobs ?? []).map((job) => {
