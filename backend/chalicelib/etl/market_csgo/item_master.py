@@ -30,8 +30,6 @@ import logging
 import uuid
 from collections import Counter, defaultdict
 
-import pyarrow as pa
-
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
 from chalicelib.etl.market_csgo.item_listing_details import (
@@ -115,6 +113,11 @@ class MarketCsgoItemMasterETL(FeedETL):
         Returns:
             int: item_master rows inserted or updated.
         """
+        # Imported here, not at module level: app.py imports every ETL, and
+        # only the sqs-consumer Lambda has pyarrow (from the AWS SDK for
+        # pandas layer). A top-level import crashes the API Lambda.
+        import pyarrow as pa
+
         op_uuid = uuid.UUID(str(op_id))
         pointer = get_bronze(bronze_key(DATASOURCE, FEED, op_id))
         table, parquet_uri = read_snapshot(pointer['source_op_id'], columns=PARQUET_ITEM_COLUMNS)
