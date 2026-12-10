@@ -1,31 +1,87 @@
 # skinsense — CS2 Price Aggregator
 
-A professional-grade, serverless full-stack Counter-Strike 2 (CS2) market price aggregator. The application fetches up-to-date pricing data using a scheduled lambda function, stores it in a secure PostgreSQL index, and serves it through a clean, modern, and minimalistic single-page dashboard.
+Skinsense collects Counter-Strike 2 (CS2) skin market data from three marketplaces (CSFloat, Skinport and market.csgo.com) so prices and listings can be compared across them. EventBridge schedules put work on an SQS queue; a consumer Lambda runs each queued manager's jobs, and each job extracts from a marketplace API, stores the raw response in S3 (bronze) and loads normalized rows into Neon PostgreSQL (silver). A React frontend, behind Cognito login, shows the data and gives admins a console to start runs and a pipeline health page.
 
----
+## Architecture
 
-## 📂 Project Structure
+```mermaid
+flowchart LR
+    EB["EventBridge<br/>cron rule"] --> SCH["Scheduler Lambda"]
+    SCH --> SQS["SQS queue<br/>(one message per manager)"]
+    SQS --> CON["Consumer Lambda<br/>manager → jobs → operations"]
+    CON -->|extract| MKT["Marketplace APIs<br/>CSFloat · Skinport · market.csgo.com"]
+    CON -->|bronze_load| S3[("S3 bronze<br/>raw gzipped JSON")]
+    S3 -->|silver_transform| NEON[("Neon PostgreSQL<br/>silver + run logs")]
+    SCH -. event and manager rows .-> NEON
+
+    UI["React frontend<br/>(Vite)"] -->|sign in| COG["Cognito user pool"]
+    UI -->|ID token| APIGW["API Gateway<br/>Cognito authorizer"]
+    APIGW -. validates token .-> COG
+    APIGW --> API["API Lambda<br/>(Chalice routes)"]
+    API --> NEON
+    API -->|manual runs| SQS
+```
+
+The consumer runs one manager at a time (`reserved_concurrency: 1`). Job failures are recorded in the run logs and are not re-raised to SQS; re-runs are started manually from the admin console or `POST /events/sync`. [docs/pipeline.md](docs/pipeline.md) describes the full run model.
+
+## Design decisions
+
+- **Template Method for ETLs.** `FeedETL` defines the stages `extract` → `bronze_load` → `silver_transform`, and one generic `run_job` executes any ETL, logging each stage as an operation. A job can run a prefix of the stages (a connection test runs only `extract`). Files: `backend/chalicelib/etl/feed_etl.py`, `backend/chalicelib/orchestration/runner.py`.
+- **Orchestration declared as data.** Jobs (`JOB_DEFINITIONS`), managers (ordered job lists, `MANAGERS`) and schedules (`SCHEDULES`) are plain declarations. A new feed needs its ETL class plus entries in this file, not new handlers or queue code. File: `backend/chalicelib/orchestration/definitions.py`.
+- **Fail fast on bad config.** Definitions are validated when `runner.py` is imported (snake_case names, known jobs and managers, stages that are a prefix of the ETL stages and implemented by the ETL class, valid cron), and every route's access level is checked against its authorizer when routes are registered. `chalice deploy` imports the app, so a bad definition fails the deploy instead of silently never running. Files: `backend/chalicelib/orchestration/runner.py`, `backend/chalicelib/routes/access.py`.
+- **Replayable transforms.** `silver_transform` receives the `bronze_load` operation's ID and reads its input back from S3 by that ID, never from the in-memory extract, so silver can be rebuilt from any stored bronze object. Files: `backend/chalicelib/etl/feed_etl.py`, `backend/chalicelib/storage/bronze_s3.py`.
+- **Idempotency.** Bronze objects are keyed `<datasource>/<feed>/<op_id>.json.gz`, so writing the same key again overwrites it. A scheduled event stores the EventBridge event ID in a unique column, so a duplicate delivery dispatches nothing. A redelivered SQS message for a manager that already finished is skipped, and one that was still running (the Lambda timed out or crashed) is marked `Failed` instead of being run twice. Files: `backend/chalicelib/storage/bronze_s3.py`, `backend/chalicelib/orchestration/run_logger.py`, `backend/chalicelib/orchestration/enqueue.py`.
+- **Change-only upserts with lineage.** `conditional_upsert` does `INSERT ... ON CONFLICT DO UPDATE ... WHERE <column> IS DISTINCT FROM excluded.<column>`, so unchanged rows are not rewritten. New rows get `ins_op_id` and `upd_op_id`; `upd_op_id` changes only when data changes. Every silver row traces back to the bronze object and run that wrote it. File: `backend/chalicelib/etl/shared/upsert.py`.
+- **Four-level run logging.** Every run is logged as event → manager → job → operation. Each log write opens its own short session and commits, so rows already written survive a later crash. Stages record bad source rows as `bad_rows=<n>` on the operation, managers store their CloudWatch log location, and the admin console's pipeline health page shows the whole tree. Files: `backend/chalicelib/orchestration/run_logger.py`, `frontend/src/pipeline/`.
+- **Clients raise on failure.** Marketplace clients call `raise_for_status()` and let the error propagate, so a failed API call fails its operation and the logged status is accurate. The one exception today is CSFloat's price-list call (`get_item_listings`), which still returns an empty list on error. The CSFloat listings client reads `X-RateLimit-Reset` on a 429 and waits for the window (capped at 60 seconds); market.csgo.com requests are throttled to 4 per second, under that API's 5 per second limit. Files: `backend/chalicelib/connectors/*/client.py`, `docs/adding_datasource.md`.
+
+## Project structure
 
 ```text
 skinsense/
-├── README.md               # Main instructions and setup guide
-├── backend/                # Serverless AWS Chalice Python Backend
-│   ├── .chalice/
-│   │   └── config.json     # AWS Chalice stage configurations
-│   ├── app.py              # Backend API routes, scheduled tasks & helpers
-│   └── requirements.txt    # Python package dependencies
-└── frontend/               # Modern Vite + React Frontend Dashboard
-    ├── index.html          # HTML Entrypoint
-    ├── package.json        # JS/Node dependencies and scripts
-    ├── vite.config.js      # Vite configuration (runs on port 3000)
+├── README.md
+├── docs/                     # Pipeline model, datasource guide, design plans
+│   └── plans/                # Design notes for past features
+├── backend/                  # AWS Chalice app (Python)
+│   ├── app.py                # Entry point: CORS, scheduler and SQS consumer Lambdas, route registration
+│   ├── .chalice/             # Per-stage config (dev, prod) and IAM policies
+│   ├── chalicelib/
+│   │   ├── orchestration/    # Job/manager/schedule definitions, enqueue, SQS consumer, runner, run logging
+│   │   ├── etl/              # FeedETL base class, one ETL per feed per marketplace, shared silver helpers
+│   │   ├── connectors/       # Marketplace API clients and pydantic schemas (csfloat, skinport, market_csgo)
+│   │   ├── storage/          # S3 bronze helpers (gzipped JSON, Parquet snapshots)
+│   │   ├── models/           # SQLAlchemy models: silver tables and run-log tables
+│   │   ├── routes/           # API routes and the per-route access policy (Cognito)
+│   │   ├── utils/            # Config (env vars with Secrets Manager fallback), CloudWatch links
+│   │   ├── tests/            # pytest suite
+│   │   └── db.py             # SQLAlchemy engine and sessions
+│   ├── migrations/           # Alembic migrations
+│   ├── dev-scripts/          # Manual dispatch, API Gateway throttling and gateway responses, backfills
+│   ├── Makefile              # Deploy and migration commands
+│   ├── requirements.txt      # Packaged into the Lambdas
+│   └── requirements-dev.txt  # Adds chalice CLI, pytest, moto, pyarrow for local work
+└── frontend/                 # Vite + React app
+    ├── index.html
+    ├── vite.config.js        # Dev server on port 3000
     └── src/
-        ├── main.jsx        # React DOM mounting
-        ├── App.jsx         # Minimalist single-page dashboard component
-        ├── auth/           # Login gate: Amplify config + Cognito Authenticator around the whole app
-        ├── admin/          # Lazy-loaded admin console (admins only)
-        ├── api/            # API base URL + authFetch (ID-token-authenticated requests)
-        └── index.css       # Core styling & Light/Dark design variables
+        ├── App.jsx           # Signed-in app shell: price dashboard and admin console
+        ├── auth/             # Amplify config and the Cognito login gate
+        ├── api/              # API base URL and authFetch (ID-token requests)
+        ├── pages/            # Dashboard and admin panel pages
+        ├── admin/            # Lazy-loaded admin console (admins only)
+        ├── pipeline/         # Pipeline health page: run list, run tree and status views
+        └── components/       # Shared components (header)
 ```
+
+## Testing
+
+The backend has 153 pytest tests (as collected by `pytest --collect-only`). Run them from `backend/`:
+
+```bash
+./venv/bin/python -m pytest chalicelib/tests -v
+```
+
+S3 is mocked with [moto](https://github.com/getmoto/moto) (the `mock_s3` fixture in `chalicelib/tests/conftest.py`). Pipeline and database tests run against a Neon test branch set in `chalicelib/tests/.env.test`, and a few connection tests call the live marketplace APIs.
 
 ---
 
