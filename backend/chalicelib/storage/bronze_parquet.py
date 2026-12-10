@@ -19,7 +19,7 @@ file when filtering on the sort column, e.g.::
     WHERE market_hash_name = 'AK-47 | Redline (Field-Tested)'
 
 pyarrow is **not** in requirements.txt: the SQS consumer Lambda gets it from
-the AWS SDK for pandas managed layer (see README, "Deploying"), and it is
+the AWS SDK for pandas managed layer (see README, "Upgrading the pyarrow layer"), and it is
 imported lazily inside the functions below so the API and scheduler Lambdas
 (which import the same modules but have no layer) still start.
 

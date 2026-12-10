@@ -38,7 +38,7 @@ if _allowed_origin == ALLOWED_ORIGIN_PLACEHOLDER:
     _chalice_logger.warning(
         "ALLOWED_ORIGIN is still the placeholder %r — every browser request "
         "to this API will fail CORS until it is set to the frontend's origin "
-        "in .chalice/config.json for this stage. See README.md (Login).",
+        "in .chalice/config.json for this stage. See README.md (Deployment).",
         ALLOWED_ORIGIN_PLACEHOLDER,
     )
 app.api.cors = CORSConfig(
