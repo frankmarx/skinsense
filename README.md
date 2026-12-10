@@ -1,39 +1,25 @@
 # Skinsense
 
-Skinsense collects Counter-Strike 2 skin market data from CSFloat, Skinport and market.csgo.com so prices and listings can be compared across marketplaces. Scheduled jobs pull each marketplace's API, store the raw responses in S3 (bronze) and load normalized rows into Neon PostgreSQL (silver). A React frontend behind Cognito login shows the data and gives admins run controls and a pipeline health page.
+Skinsense collects Counter-Strike 2 skin market data from CSFloat, Skinport and market.csgo.com so prices and listings can be compared across marketplaces. [Read more about the data sources.](docs/skinsense_datasources.md)
 
-## Architecture
+## Documentation
 
-```mermaid
-flowchart LR
-    EB["EventBridge<br/>cron rule"] --> SCH["Scheduler Lambda"]
-    SCH --> SQS["SQS queue<br/>(one message per manager)"]
-    SQS --> CON["Consumer Lambda<br/>manager → jobs → operations"]
-    CON -->|extract| MKT["Marketplace APIs<br/>CSFloat · Skinport · market.csgo.com"]
-    CON -->|bronze_load| S3[("S3 bronze<br/>raw gzipped JSON")]
-    S3 -->|silver_transform| NEON[("Neon PostgreSQL<br/>silver + run logs")]
-    SCH -. event and manager rows .-> NEON
+| Doc | What's in it |
+|---|---|
+| [Architecture](docs/architecture.md) | System diagram, how the AWS services connect, and the main design decisions |
+| [Pipeline](docs/pipeline.md) | How a run flows: events, managers, jobs and operations, statuses, ordering and lineage |
+| [Data sources](docs/skinsense_datasources.md) | Each marketplace feed: endpoint, S3 location, silver table, keys and unit conversions |
+| [Adding a data source](docs/adding_datasource.md) | Step-by-step guide to adding a marketplace or feed |
+| [API](docs/api.md) | REST endpoints, access levels and request bodies |
+| [Login (Cognito)](docs/auth.md) | How sign-in, tokens and admin access work end to end |
 
-    UI["React frontend<br/>(Vite)"] -->|sign in| COG["Cognito user pool"]
-    UI -->|ID token| APIGW["API Gateway<br/>Cognito authorizer"]
-    APIGW -. validates token .-> COG
-    APIGW --> API["API Lambda<br/>(Chalice routes)"]
-    API --> NEON
-    API -->|manual runs| SQS
-```
+## How it works
 
-The consumer runs one manager at a time. Failed jobs are logged and re-run manually from the admin console. See [docs/pipeline.md](docs/pipeline.md) for the full run model.
+An EventBridge schedule triggers a scheduler Lambda, which queues one SQS message per manager (an ordered group of jobs, usually one per marketplace). A consumer Lambda takes one message at a time and runs each job's three stages: extract from the marketplace API, save the raw response to S3 (bronze), and transform it into normalized tables in Neon PostgreSQL (silver). Every step is logged to Postgres.
 
-## Design decisions
+The React frontend signs users in with Cognito and calls a Chalice API behind API Gateway, which reads from Postgres and lets admins start runs manually and watch them on the pipeline health page.
 
-- **One ETL contract.** Every feed subclasses `FeedETL` (extract → bronze_load → silver_transform), and one generic runner executes any of them. (`etl/feed_etl.py`, `orchestration/runner.py`)
-- **Orchestration as data.** Jobs, managers and schedules are declarations, so a new feed needs an ETL class and a few entries, not new handlers. (`orchestration/definitions.py`)
-- **Fail fast.** Definitions and route access levels are validated at import time, so a bad config fails the deploy. (`orchestration/runner.py`, `routes/access.py`)
-- **Replayable transforms.** Silver reads its input from bronze by operation ID, never from memory. (`storage/bronze_s3.py`)
-- **Idempotent runs.** Duplicate EventBridge and SQS deliveries are detected, and upserts only write rows that changed (`IS DISTINCT FROM`), stamping `ins_op_id`/`upd_op_id` for lineage. (`etl/shared/upsert.py`, `orchestration/run_logger.py`)
-- **Observable.** Each run is logged as event → manager → job → operation, every row committed on its own so it survives a crash, and shown on the pipeline health page. (`orchestration/run_logger.py`, `frontend/src/pipeline/`)
-
-Backend paths are relative to `backend/chalicelib/`.
+See [docs/architecture.md](docs/architecture.md) for the diagram and design decisions.
 
 ## Project structure
 
@@ -217,7 +203,7 @@ aws lambda get-function-configuration --function-name skinsense-backend-dev-sqs-
   --query '[Runtime,MemorySize,Layers[].Arn]'
 ```
 
-Then start a run from the admin console (or `venv/bin/python dev-scripts/aws-dev.py --stage <stage> <schedule|manager|job>`) and check it on the pipeline health page.
+Then start a run from the admin console (or `venv/bin/python dev-scripts/aws-dev.py --stage <stage> <schedule|manager|job>`) and check it on the pipeline health page. [docs/pipeline.md](docs/pipeline.md) explains the statuses you'll see.
 
 ### Upgrading the pyarrow layer
 
@@ -236,12 +222,4 @@ If the Python runtime changes, switch to the matching layer (e.g. `AWSSDKPandas-
 2. For an admin, open the user → Group memberships → Add user to group → `admin`.
 3. The user signs in and sets a new password.
 
-The user pool must have self sign-up disabled ("Only allow administrators to create users"). The app client must be a public client (no secret) with `ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`.
-
-## Further reading
-
-- [docs/pipeline.md](docs/pipeline.md): events, managers, jobs, operations, statuses and lineage
-- [docs/skinsense_datasources.md](docs/skinsense_datasources.md): what each feed ingests and where it lands
-- [docs/adding_datasource.md](docs/adding_datasource.md): adding a marketplace or feed
-- [docs/api.md](docs/api.md): REST endpoints
-- [docs/auth.md](docs/auth.md): Cognito login and access levels
+The user pool must have self sign-up disabled ("Only allow administrators to create users"). The app client must be a public client (no secret) with `ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`. See [docs/auth.md](docs/auth.md) for how login and admin access work.
