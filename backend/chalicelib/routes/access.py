@@ -1,6 +1,6 @@
 """
 Route access policy: the single source of truth for who may call each
-route (see README.md, Login (Cognito)).
+route (see docs/auth.md).
 
 Every route must declare a level here:
 
@@ -67,7 +67,7 @@ def build_cognito_authorizer():
         raise RuntimeError(
             "COGNITO_USER_POOL_ID is not configured for this stage; the "
             "Cognito authorizer cannot be built. Set it in .chalice/config.json "
-            "(see README.md, Login (Cognito))."
+            "(see docs/auth.md)."
         )
     account_id = get_aws_account_id()
     if not account_id:
