@@ -85,3 +85,10 @@ def test_api_can_read_the_consumer_logs(stage):
         app_name = json.load(f)['app_name']
     group = f'/aws/lambda/{app_name}-{stage}-sqs-consumer'
     assert _allowed(policy, 'logs:GetLogEvents', f'arn:aws:logs:us-east-1:{account}:log-group:{group}:*')
+def test_parquet_codec_is_in_the_lambda_layer():
+    """
+    The AWS SDK for pandas layer's pyarrow is built without zstd, so bronze
+    Parquet must use a codec it has (snappy) or sqs-consumer fails writing it.
+    """
+    from chalicelib.storage.bronze_parquet import DEFAULT_COMPRESSION
+    assert DEFAULT_COMPRESSION == 'snappy'
