@@ -40,7 +40,7 @@ export function RunExplorer({ node, onSelect, onExit, onRefresh }) {
       <div className="run-explorer-body">
         {/* Keyed by event, so hand-opened folders reset when switching events. */}
         <RunTreeSidebar key={path[0].key} root={path[0]} focus={node} path={path} onSelect={onSelect} />
-        <RunCanvas node={node} onSelect={onSelect} />
+        <RunCanvas node={node} onSelect={onSelect} onRefresh={onRefresh} />
       </div>
     </div>
   );

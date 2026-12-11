@@ -37,6 +37,11 @@
       "Effect": "Allow",
       "Action": "s3:ListBucket",
       "Resource": "arn:aws:s3:::skinsense-raw-data-dev"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "logs:GetLogEvents",
+      "Resource": "arn:aws:logs:us-east-1:538712952225:log-group:/aws/lambda/skinsense-backend-dev-sqs-consumer:*"
     }
   ]
 }
