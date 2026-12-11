@@ -57,7 +57,11 @@ logger = logging.getLogger('chalice')
 
 PARQUET_FEED_SUFFIX = '_parquet'
 PARQUET_CONTENT_TYPE = 'application/vnd.apache.parquet'
-DEFAULT_COMPRESSION = 'zstd'
+# Snappy, not zstd: the sqs-consumer's pyarrow comes from the AWS SDK for
+# pandas layer, which is built without zstd ("Support for codec 'zstd' not
+# built"). Snappy is the layer's own default. A zstd file written locally
+# can't be read in Lambda either.
+DEFAULT_COMPRESSION = 'snappy'
 # Small row groups keep each group's min/max range on the sort column
 # narrow, so filtered reads skip most of the file (~26 groups for a
 # 1.3M-row market.csgo.com export).
