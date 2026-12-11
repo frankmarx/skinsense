@@ -19,6 +19,7 @@ Conventions:
 import time
 
 import requests
+from chalicelib.connectors import REQUEST_TIMEOUT
 
 from chalicelib.utils.config import get_market_csgo_api_key
 
@@ -60,7 +61,7 @@ def _get_json(url: str, params: dict = None) -> dict | list:
     'Failed' statuses.
     """
     _throttle()
-    response = requests.get(url, params=params, headers=_headers)
+    response = requests.get(url, params=params, headers=_headers, timeout=REQUEST_TIMEOUT)
     response.raise_for_status()
     return response.json()
 
@@ -113,7 +114,7 @@ def test_connection():
     full-export index endpoint.
     """
     try:
-        response = requests.get(FULL_EXPORT_INDEX_URL, headers=_headers)
+        response = requests.get(FULL_EXPORT_INDEX_URL, headers=_headers, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
         return {"status": "success", "status_code": response.status_code}
     except requests.exceptions.RequestException as e:
