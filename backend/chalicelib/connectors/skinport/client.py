@@ -1,4 +1,5 @@
 import requests
+from chalicelib.connectors import REQUEST_TIMEOUT
 from typing import List, Optional
 
 # Configuration
@@ -22,7 +23,7 @@ def _request(url, params):
         "Accept-Encoding": "br",
         "User-Agent": "Skinsense-Price-Aggregator/1.0"
     }
-    response = requests.get(url, params=params, headers=headers)
+    response = requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
     response.raise_for_status()
     return response.json()
 
@@ -81,7 +82,7 @@ def test_connection():
     }
 
     try:
-        response = requests.get(SKINPORT_ITEMS_URL, headers=headers)
+        response = requests.get(SKINPORT_ITEMS_URL, headers=headers, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
         return {"status": "success", "status_code": response.status_code}
     except requests.exceptions.RequestException as e:

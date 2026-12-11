@@ -1,6 +1,7 @@
 import json
 import time
 import requests
+from chalicelib.connectors import REQUEST_TIMEOUT
 from typing import List, Optional
 from chalicelib.utils.config import get_csfloat_api_key
 
@@ -26,7 +27,7 @@ def _get_with_rate_limit(url: str, params: Optional[dict], headers: dict) -> dic
     statuses and SQS can retry the whole job in a fresh rate-limit window.
     """
     for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
-        response = requests.get(url, params=params, headers=headers)
+        response = requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
         if response.status_code == 429 and attempt < MAX_RATE_LIMIT_RETRIES:
             reset_raw = response.headers.get("X-RateLimit-Reset", "")
             try:
@@ -60,7 +61,7 @@ def fetch_endpoint(endpoint: str, params: Optional[dict] = None) -> dict:
         "User-Agent": "Skinsense-Price-Aggregator/1.0"
     }
 
-    response = requests.get(url, params=params, headers=headers)
+    response = requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
     response.raise_for_status()
     data = response.json()
     print(json.dumps(data, indent=2))
@@ -83,7 +84,7 @@ def get_item_listings() -> List[dict]:
     }
 
     try:
-        response = requests.get(CSFLOAT_PRICE_LIST_URL, headers=headers)
+        response = requests.get(CSFLOAT_PRICE_LIST_URL, headers=headers, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
         data = response.json()
 
@@ -146,7 +147,7 @@ def test_connection():
     }
 
     try:
-        response = requests.get(CSFLOAT_PRICE_LIST_URL, headers=headers)
+        response = requests.get(CSFLOAT_PRICE_LIST_URL, headers=headers, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
         return {"status": "success", "status_code": response.status_code}
     except requests.exceptions.RequestException as e:

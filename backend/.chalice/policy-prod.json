@@ -32,6 +32,11 @@
         "s3:GetObject"
       ],
       "Resource": "arn:aws:s3:::skinsense-raw-data/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::skinsense-raw-data"
     }
   ]
 }
