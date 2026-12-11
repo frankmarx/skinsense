@@ -3,7 +3,11 @@ from chalicelib.routes.access import (
     build_cognito_authorizer,
     validate_route_access,
 )
-from chalicelib.routes.admin import trigger_sync_handler, get_logs_handler
+from chalicelib.routes.admin import (
+    get_logs_handler,
+    get_manager_logs_handler,
+    trigger_sync_handler,
+)
 from chalicelib.routes.auth import get_auth_config_handler
 from chalicelib.routes.skin_data import get_item_master_handler
 
@@ -30,6 +34,10 @@ def register_all_routes(app):
     @app.route('/logs', methods=['GET'], cors=True, authorizer=cognito_authorizer)
     def get_logs():
         return get_logs_handler(app)
+
+    @app.route('/logs/managers/{manager_id}', methods=['GET'], cors=True, authorizer=cognito_authorizer)
+    def get_manager_logs(manager_id):
+        return get_manager_logs_handler(app, manager_id)
 
     @app.route('/config', methods=['GET'], cors=True)
     def get_config():

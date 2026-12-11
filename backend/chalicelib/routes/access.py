@@ -41,6 +41,7 @@ AUTHENTICATED_LEVELS = {'admin', 'user'}
 ROUTE_ACCESS = {
     'POST /events/sync': 'admin',
     'GET /logs': 'admin',
+    'GET /logs/managers/{manager_id}': 'admin',
     'GET /config': 'public',
     'GET /skin-data/items': 'user',
 }

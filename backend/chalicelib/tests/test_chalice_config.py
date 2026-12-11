@@ -70,3 +70,18 @@ def test_sqs_consumer_timeout_and_memory(stage):
     consumer = config['lambda_functions']['sqs-consumer']
     assert consumer['lambda_timeout'] == 900
     assert consumer['lambda_memory_size'] == 2048
+
+
+@pytest.mark.parametrize('stage', ['dev', 'prod'])
+def test_api_can_read_the_consumer_logs(stage):
+    """
+    GET /logs/managers/{manager_id} (the health page's live logs) calls
+    GetLogEvents on the sqs-consumer's log streams. Without this the route
+    returns 502 AccessDenied in the deployed API Lambda.
+    """
+    config, policy = _stage_policy(stage)
+    account = config['environment_variables']['AWS_ACCOUNT_ID']
+    with open(os.path.join(CHALICE_DIR, 'config.json')) as f:
+        app_name = json.load(f)['app_name']
+    group = f'/aws/lambda/{app_name}-{stage}-sqs-consumer'
+    assert _allowed(policy, 'logs:GetLogEvents', f'arn:aws:logs:us-east-1:{account}:log-group:{group}:*')

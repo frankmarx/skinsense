@@ -1,3 +1,7 @@
+import logging
+import uuid
+
+from botocore.exceptions import BotoCoreError, ClientError
 from chalice import Response
 
 from chalicelib.db import SessionLocal
@@ -11,7 +15,9 @@ from chalicelib.orchestration import run_logger
 from chalicelib.orchestration.definitions import JOB_DEFINITIONS, MANAGERS, SCHEDULES
 from chalicelib.orchestration.enqueue import dispatch_job, dispatch_manager, dispatch_schedule
 from chalicelib.routes.access import require_admin_group
-from chalicelib.utils.cloudwatch import cloudwatch_log_url
+from chalicelib.utils.cloudwatch import cloudwatch_log_url, fetch_log_lines
+
+logger = logging.getLogger('chalice')
 
 # Input limits for POST /events/sync.
 MAX_BODY_BYTES = 10 * 1024
@@ -269,3 +275,67 @@ def get_logs_handler(app):
             status_code=200,
             headers={"Content-Type": "application/json"},
         )
+
+
+# Longest next_token accepted by GET /logs/managers/{manager_id}.
+# CloudWatch forward tokens are about 60 characters.
+MAX_LOG_TOKEN_LENGTH = 512
+
+
+@require_admin_group
+def get_manager_logs_handler(app, manager_id):
+    """
+    Returns a manager's CloudWatch log lines, for the health page's live
+    log panel. Admin only.
+
+    Query string: optional ``next_token`` from the previous response.
+    Without it, lines start at the manager's start time; with it, only
+    lines written since the previous call come back. The page polls with
+    the returned token while ``status`` is 'Running'.
+
+    Response: ``{"manager_id", "status", "lines": [{"timestamp": <epoch
+    ms>, "message"}], "next_token", "cloudwatch_url"}``. A manager that
+    hasn't been claimed by a consumer yet (no log stream) returns no lines
+    and a null token. 404 for an unknown manager, 502 when CloudWatch
+    can't be read.
+    """
+    try:
+        manager_uuid = uuid.UUID(manager_id)
+    except (TypeError, ValueError):
+        return _error_response("manager_id must be a UUID")
+
+    query = app.current_request.query_params or {}
+    next_token = query.get('next_token') or None
+    if next_token is not None and len(next_token) > MAX_LOG_TOKEN_LENGTH:
+        return _error_response("next_token is too long")
+
+    with SessionLocal() as db:
+        manager = db.query(ManagerLogDetails).filter(
+            ManagerLogDetails.manager_id == manager_uuid
+        ).one_or_none()
+        if manager is None:
+            return _error_response(f"Unknown manager: {manager_id}", status_code=404)
+        status = manager.status
+        log_group, log_stream = manager.log_group, manager.log_stream
+        start_time, end_time = manager.start_time, manager.end_time
+
+    body = {
+        "manager_id": str(manager_uuid),
+        "status": status,
+        "lines": [],
+        "next_token": None,
+        "cloudwatch_url": cloudwatch_log_url(log_group, log_stream, start_time, end_time),
+    }
+    if log_group and log_stream:
+        try:
+            body.update(fetch_log_lines(
+                log_group, log_stream, start_time,
+                # Open-ended while running, so new lines keep coming.
+                end_time if status != 'Running' else None,
+                next_token,
+            ))
+        except (BotoCoreError, ClientError) as error:
+            logger.exception("Reading CloudWatch logs for manager %s failed", manager_id)
+            return _error_response(f"Couldn't read CloudWatch logs: {error}", status_code=502)
+
+    return Response(body=body, status_code=200, headers={"Content-Type": "application/json"})
