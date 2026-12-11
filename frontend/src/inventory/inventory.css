@@ -1,0 +1,33 @@
+/* Home page inventory grid. Colors come from the theme variables in index.css. */
+.inventory-page { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+
+.inventory-toolbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.inventory-summary { color: var(--text-secondary); font-size: 14px; }
+.inventory-search {
+  min-width: 240px; padding: 8px 12px; border-radius: 8px; font-size: 14px;
+  border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary);
+}
+.inventory-status { color: var(--text-secondary); font-size: 14px; }
+
+.inventory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+
+.inventory-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 14px;
+  background: var(--bg-secondary); border: 1px solid var(--border-color);
+  border-radius: 10px; box-shadow: var(--card-shadow);
+}
+.inventory-card__header { display: flex; justify-content: space-between; color: var(--text-secondary); font-size: 13px; }
+.inventory-card__amount { font-weight: 600; color: var(--text-primary); }
+.inventory-card__finish { font-size: 16px; font-weight: 600; }
+.inventory-card__tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.inventory-card__details { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
+.inventory-card__details dt { color: var(--text-secondary); }
+.inventory-card__note { font-size: 12px; color: var(--text-secondary); font-style: italic; }
+
+.inventory-tag {
+  font-size: 12px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--border-color); color: var(--text-primary);
+}
+.inventory-tag--stattrak { border-color: #f97316; color: #f97316; }
+.inventory-tag--souvenir { border-color: #eab308; color: #ca8a04; }
+.inventory-tag--muted { color: var(--text-secondary); }

@@ -1,0 +1,116 @@
+{
+  "steam_id": "76561198000000001",
+  "fetched_at": "2026-12-10T18:00:00Z",
+  "items": [
+    {
+      "asset_id": "38211477201",
+      "market_hash_name": "AK-47 | Redline (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.2213,
+      "paint_seed": 661,
+      "acquired_at": "2025-03-14T21:05:00Z"
+    },
+    {
+      "asset_id": "38211477202",
+      "market_hash_name": "StatTrak™ AK-47 | Asiimov (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.3018,
+      "paint_seed": 128,
+      "acquired_at": "2025-06-02T16:40:00Z"
+    },
+    {
+      "asset_id": "38211477203",
+      "market_hash_name": "AWP | Asiimov (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.2745,
+      "paint_seed": 902,
+      "acquired_at": "2024-11-20T02:12:00Z"
+    },
+    {
+      "asset_id": "38211477204",
+      "market_hash_name": "★ Karambit | Fade (Factory New)",
+      "amount": 1,
+      "tradable": false,
+      "marketable": true,
+      "float_value": 0.0112,
+      "paint_seed": 412,
+      "acquired_at": "2026-12-05T19:30:00Z"
+    },
+    {
+      "asset_id": "38211477205",
+      "market_hash_name": "★ Sport Gloves | Vice (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.2391,
+      "paint_seed": 77,
+      "acquired_at": "2025-09-09T23:15:00Z"
+    },
+    {
+      "asset_id": "38211477206",
+      "market_hash_name": "M4A1-S | Printstream (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0874,
+      "paint_seed": 331,
+      "acquired_at": "2025-01-27T14:00:00Z"
+    },
+    {
+      "asset_id": "38211477207",
+      "market_hash_name": "USP-S | Kill Confirmed (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1102,
+      "paint_seed": 545,
+      "acquired_at": "2024-08-18T20:45:00Z"
+    },
+    {
+      "asset_id": "38211477208",
+      "market_hash_name": "Glock-18 | Fade (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0231,
+      "paint_seed": 873,
+      "acquired_at": "2025-12-01T11:10:00Z"
+    },
+    {
+      "asset_id": "38211477209",
+      "market_hash_name": "Desert Eagle | Blaze (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0089,
+      "paint_seed": 19,
+      "acquired_at": "2025-04-22T09:55:00Z"
+    },
+    {
+      "asset_id": "38211477210",
+      "market_hash_name": "Sticker | NiKo | Paris 2023",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "acquired_at": "2023-05-21T17:00:00Z"
+    },
+    {
+      "asset_id": "38211477211",
+      "market_hash_name": "Kilowatt Case",
+      "amount": 3,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "acquired_at": "2026-11-30T22:00:00Z"
+    }
+  ]
+}
