@@ -224,4 +224,12 @@ If the Python runtime changes, switch to the matching layer (e.g. `AWSSDKPandas-
 2. For an admin, open the user → Group memberships → Add user to group → `admin`.
 3. The user signs in and sets a new password.
 
-The user pool must have self sign-up disabled ("Only allow administrators to create users"). The app client must be a public client (no secret) with `ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`. See [docs/auth.md](docs/auth.md) for how login and admin access work.
+The user pool must have self sign-up disabled ("Only allow administrators to create users"). The app client must be a public client (no secret) with `ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`.
+
+For "Forgot your password?" to work, the user pool also needs:
+
+- **Account recovery:** "Email only" (Sign-in experience → Account recovery), with self-service recovery on.
+- **Attribute verification:** "Send email message, verify email address" (Sign-up experience → Attribute verification and user account confirmation). Without it, Cognito answers every reset request with "no registered/verified email".
+- **Verified email on each user:** `email_verified` = true. Users created without "Mark email address as verified" can't reset; open the user → Edit → tick it.
+
+A user still on their temporary password (status "Force change password") can't reset either: they sign in with the temporary password first, or an admin resends the invitation. See [docs/auth.md](docs/auth.md) for how login and admin access work.
