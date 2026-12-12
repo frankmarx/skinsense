@@ -38,7 +38,7 @@ function ManagerLogsBody({ managerId, onFinished }) {
   return (
     <>
       <span className="run-muted run-logs-meta">
-        {live && <span className="run-logs-live">● Live</span>}
+        {live && <span className="run-logs-live">Live</span>}
         {live && ' updates every few seconds'}
         {dropped > 0 && ` · ${dropped.toLocaleString()} older lines hidden`}
       </span>

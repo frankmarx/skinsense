@@ -23,38 +23,42 @@ export function InventoryPage({ itemMaster, itemMasterLoading, itemMasterError }
   const totalItems = rows.reduce((sum, row) => sum + row.amount, 0);
 
   return (
-    <main className="inventory-page">
-      <section className="inventory-toolbar">
+    <main className="page">
+      <header className="page-header">
         <div>
-          <h2>Your inventory</h2>
+          <span className="eyebrow">Inventory</span>
+          <h2>Your items</h2>
           {inventory && (
-            <p className="inventory-summary">
+            <p className="muted">
               {totalItems} items · Steam ID {inventory.steam_id}
             </p>
           )}
         </div>
-        <input
-          type="search"
-          className="inventory-search"
-          placeholder="Search your items"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search your items"
-        />
-      </section>
+        <div className="toolbar">
+          <input
+            type="search"
+            className="input"
+            placeholder="Search your items"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search your items"
+          />
+        </div>
+      </header>
 
-      {itemMasterLoading && <p className="inventory-status">Loading market data…</p>}
-      {itemMasterError && (
-        <p className="inventory-status" role="alert">Couldn't load market data: {itemMasterError}</p>
-      )}
+      <div className="inventory-status">
+        {itemMasterLoading && <p className="muted">Loading market data…</p>}
+        {itemMasterError && (
+          <p className="error-text" role="alert">Couldn't load market data: {itemMasterError}</p>
+        )}
+        {loading && <p className="muted">Loading inventory…</p>}
+        {error && <p className="error-text" role="alert">Couldn't load your inventory: {error}</p>}
+        {inventory && visible.length === 0 && (
+          <p className="muted">{query ? 'No items match your search.' : 'Your inventory is empty.'}</p>
+        )}
+      </div>
 
-      {loading && <p className="inventory-status">Loading inventory…</p>}
-      {error && <p className="inventory-status" role="alert">Couldn't load your inventory: {error}</p>}
-      {inventory && visible.length === 0 && (
-        <p className="inventory-status">{query ? 'No items match your search.' : 'Your inventory is empty.'}</p>
-      )}
-
-      <div className="inventory-grid">
+      <div className="card-grid">
         {visible.map((row) => (
           <InventoryCard key={row.asset_id} row={row} />
         ))}

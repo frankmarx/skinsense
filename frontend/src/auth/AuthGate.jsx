@@ -38,8 +38,8 @@ export function AuthGate({ children }) {
   const components = useMemo(
     () => ({
       Header: () => (
-        <div style={styles.brand}>
-          <span aria-hidden="true">🏷️</span> skinsense
+        <div className="brand" style={styles.brand}>
+          Skin<span className="brand-accent">sense</span>
         </div>
       ),
       SignIn: {
@@ -55,14 +55,14 @@ export function AuthGate({ children }) {
   );
 
   if (configState.status === 'loading') {
-    return <p style={styles.status}>Loading sign-in…</p>;
+    return <p className="muted" style={styles.status}>Loading sign-in…</p>;
   }
 
   if (configState.status === 'error') {
     return (
       <section style={styles.status}>
         <p role="alert">Couldn't load the sign-in configuration: {configState.error}</p>
-        <button onClick={loadConfig} style={styles.button}>
+        <button type="button" onClick={loadConfig} className="btn btn-secondary" style={{ marginTop: '12px' }}>
           Retry
         </button>
       </section>
@@ -127,24 +127,13 @@ const styles = {
   wrapper: { minHeight: '100vh' },
   status: { padding: '24px' },
   brand: {
-    padding: '48px 0 16px',
+    padding: '64px 0 24px',
     textAlign: 'center',
     fontSize: '22px',
-    fontWeight: 700,
-    color: 'var(--text-primary)',
   },
   notice: {
     padding: '16px 32px 0',
     color: 'var(--text-primary)',
     fontSize: '14px',
-  },
-  button: {
-    marginTop: '12px',
-    padding: '6px 12px',
-    border: '1px solid var(--border-color)',
-    borderRadius: '6px',
-    background: 'var(--bg-secondary)',
-    color: 'var(--text-primary)',
-    cursor: 'pointer',
   },
 };

@@ -79,13 +79,14 @@ export function AdminConsole({ signOut, sessionExpired, userLabel }) {
 
   if (forbidden) {
     return (
-      <section style={styles.forbidden}>
-        <h2>Admin Panel</h2>
+      <section className="page" style={{ maxWidth: '520px' }}>
+        <span className="eyebrow">Admin</span>
+        <h2>No access</h2>
         <p role="alert" style={{ margin: '12px 0' }}>
           Your account isn't in the admin group.
           {userLabel ? ` (signed in as ${userLabel})` : ''}
         </p>
-        <button onClick={signOut} style={styles.button}>
+        <button type="button" onClick={signOut} className="btn btn-secondary">
           Sign out
         </button>
       </section>
@@ -103,15 +104,3 @@ export function AdminConsole({ signOut, sessionExpired, userLabel }) {
     />
   );
 }
-
-const styles = {
-  forbidden: { maxWidth: '480px' },
-  button: {
-    padding: '6px 12px',
-    border: '1px solid var(--border-color)',
-    borderRadius: '6px',
-    background: 'var(--bg-secondary)',
-    color: 'var(--text-primary)',
-    cursor: 'pointer',
-  },
-};
