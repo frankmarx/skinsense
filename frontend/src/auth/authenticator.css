@@ -28,4 +28,32 @@ html[data-theme] {
   --amplify-colors-primary-90: var(--accent-hover);
   --amplify-colors-primary-100: var(--accent-hover);
   --amplify-components-authenticator-router-box-shadow: var(--card-shadow);
+  --amplify-components-authenticator-router-border-width: 1px;
+  --amplify-components-authenticator-router-border-color: var(--border-color);
+  --amplify-components-button-primary-color: var(--accent-contrast);
+  --amplify-components-button-primary-hover-color: var(--accent-contrast);
+  --amplify-components-button-primary-focus-color: var(--accent-contrast);
+  --amplify-components-button-primary-active-color: var(--accent-contrast);
+  --amplify-components-button-border-radius: var(--radius-sm);
+  --amplify-components-button-font-weight: 600;
+  --amplify-components-fieldcontrol-border-radius: var(--radius-sm);
+  --amplify-components-fieldcontrol-focus-border-color: var(--accent-color);
+  --amplify-components-fieldcontrol-focus-box-shadow: 0 0 0 3px var(--accent-soft);
+  --amplify-components-button-link-color: var(--accent-color);
+  --amplify-components-button-link-hover-color: var(--accent-hover);
+  --amplify-components-button-link-hover-background-color: transparent;
+}
+
+/* Rounded card like the rest of the app. */
+[data-amplify-authenticator] [data-amplify-router] {
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+[data-amplify-authenticator] .amplify-button--primary {
+  font-size: 0.9375rem;
+  letter-spacing: 0.01em;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+[data-amplify-authenticator] .amplify-button--primary:hover {
+  box-shadow: 0 8px 24px var(--accent-soft);
 }

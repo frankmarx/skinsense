@@ -1,13 +1,6 @@
 import React, { useState } from 'react';
 import { PipelineHealthPage } from '../pipeline/PipelineHealthPage';
 
-const STATUS_COLORS = {
-  Completed: '#16a34a',
-  Failed: '#dc2626',
-  Skipped: 'var(--text-secondary)',
-  Running: '#2563eb',
-  Queued: 'var(--text-secondary)',
-};
 
 const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—');
 
@@ -18,27 +11,27 @@ const formatDuration = (start, end) => {
 };
 
 const Status = ({ value }) => (
-  <span style={{ color: STATUS_COLORS[value] ?? 'var(--text-primary)', fontWeight: 600 }}>{value}</span>
+  <span className={`status-text status-text--${String(value).toLowerCase()}`}>{value}</span>
 );
 
-const Note = ({ text }) => (text ? <div style={styles.note}>{text}</div> : null);
+const Note = ({ text }) => (text ? <div className="run-row-note">{text}</div> : null);
 
 // One run level as a collapsible row: name, status, duration, then children.
 const RunRow = ({ title, status, start, end, error, open, children }) => (
-  <details open={open} style={styles.details}>
-    <summary style={styles.summary}>
+  <details open={open} className="run-row-details">
+    <summary className="run-row-summary">
       <span>{title}</span>
       <Status value={status} />
-      <span style={styles.muted}>{formatTime(start)}</span>
-      <span style={styles.muted}>{formatDuration(start, end)}</span>
+      <span className="muted">{formatTime(start)}</span>
+      <span className="muted">{formatDuration(start, end)}</span>
     </summary>
     <Note text={error} />
-    <div style={styles.children}>{children}</div>
+    <div className="run-row-children">{children}</div>
   </details>
 );
 
 const Operations = ({ operations }) => (
-  <table style={styles.table}>
+  <table className="ops-table">
     <thead>
       <tr><th>Stage</th><th>Status</th><th>Records</th><th>Duration</th><th>Note</th></tr>
     </thead>
@@ -49,7 +42,7 @@ const Operations = ({ operations }) => (
           <td><Status value={op.status} /></td>
           <td>{op.record_count ?? '—'}</td>
           <td>{formatDuration(op.start_time, op.end_time)}</td>
-          <td style={styles.muted}>{op.error_message ?? ''}</td>
+          <td className="muted">{op.error_message ?? ''}</td>
         </tr>
       ))}
     </tbody>
@@ -71,16 +64,21 @@ export const AdminPanel = ({
 }) => {
   const [tab, setTab] = useState('runs');
   return (
-  <section>
-    <h2>Admin Panel</h2>
-    <div role="tablist" style={styles.tabs}>
+  <main className="page">
+    <header className="page-header">
+      <div>
+        <span className="eyebrow">Admin</span>
+        <h2>Control room</h2>
+      </div>
+    </header>
+    <div role="tablist" className="tabs">
       {[['runs', 'Runs'], ['health', 'Pipeline health']].map(([key, label]) => (
         <button
           key={key}
           role="tab"
           aria-selected={tab === key}
           onClick={() => setTab(key)}
-          style={{ ...styles.tab, ...(tab === key ? styles.tabActive : {}) }}
+          className="tab"
         >
           {label}
         </button>
@@ -90,11 +88,16 @@ export const AdminPanel = ({
       <PipelineHealthPage events={events} error={logsError} onRefresh={refreshLogs} />
     ) : (
     <>
-    <div style={{ margin: '20px 0' }}>
-      <h3>Run now</h3>
-      <div style={styles.actions}>
-        {actions.map((action) => (
-          <button key={action.label} onClick={() => runAction(action)} style={styles.button}>
+    <div className="panel">
+      <div className="panel-title"><h3>Run now</h3></div>
+      <div className="action-row">
+        {actions.map((action, index) => (
+          <button
+            key={action.label}
+            type="button"
+            onClick={() => runAction(action)}
+            className={`btn btn-sm ${index === 0 ? 'btn-primary' : 'btn-secondary'}`}
+          >
             {action.label}
           </button>
         ))}
@@ -102,20 +105,22 @@ export const AdminPanel = ({
       {actionMessage && (
         <p
           role={actionMessage.type === 'error' ? 'alert' : 'status'}
-          style={{ marginTop: '8px', color: actionMessage.type === 'error' ? '#dc2626' : 'var(--text-secondary)' }}
+          className={actionMessage.type === 'error' ? 'error-text' : 'muted'}
+          style={{ marginTop: '12px' }}
         >
           {actionMessage.text}
         </p>
       )}
     </div>
-    <div style={styles.titleRow}>
+    <div className="panel">
+    <div className="panel-title">
       <h3>Runs</h3>
-      <button onClick={refreshLogs} style={styles.button}>Refresh</button>
+      <button type="button" onClick={refreshLogs} className="btn btn-secondary btn-sm">Refresh</button>
     </div>
     {logsError ? (
-      <p role="alert" style={{ color: '#dc2626' }}>Couldn't load logs: {logsError}</p>
+      <p role="alert" className="error-text">Couldn't load logs: {logsError}</p>
     ) : events.length === 0 ? (
-      <p style={styles.muted}>No runs yet.</p>
+      <p className="muted">No runs yet.</p>
     ) : (
       events.map((event) => (
         <RunRow
@@ -154,23 +159,9 @@ export const AdminPanel = ({
         </RunRow>
       ))
     )}
+    </div>
     </>
     )}
-  </section>
+  </main>
   );
-};
-
-const styles = {
-  tabs: { display: 'flex', gap: '4px', borderBottom: '1px solid var(--border-color)', margin: '16px 0 20px' },
-  tab: { padding: '8px 14px', border: 'none', borderBottom: '2px solid transparent', background: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '14px', fontWeight: 600, marginBottom: '-1px' },
-  tabActive: { color: 'var(--text-primary)', borderBottomColor: 'var(--accent-color)' },
-  titleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' },
-  actions: { display: 'flex', flexWrap: 'wrap', gap: '10px' },
-  button: { padding: '6px 12px', border: '1px solid var(--border-color)', borderRadius: '6px', background: 'var(--bg-secondary)', color: 'var(--text-primary)', cursor: 'pointer' },
-  details: { borderLeft: '2px solid var(--border-color)', margin: '6px 0', paddingLeft: '10px' },
-  summary: { display: 'grid', gridTemplateColumns: 'minmax(180px, 2fr) 100px minmax(150px, 1fr) 70px', gap: '12px', cursor: 'pointer', padding: '4px 0' },
-  children: { marginLeft: '8px' },
-  note: { color: 'var(--text-secondary)', fontSize: '13px', margin: '2px 0 6px', whiteSpace: 'pre-wrap' },
-  muted: { color: 'var(--text-secondary)', fontSize: '13px' },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: '13px', margin: '4px 0 8px' },
 };
