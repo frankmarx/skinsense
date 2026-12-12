@@ -1,6 +1,6 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Header } from './components/Header';
-import { PriceGrid as DashboardPage } from './pages/DashboardPage';
+import { InventoryPage } from './inventory/InventoryPage';
 import { authFetch } from './api/authFetch';
 import { AuthGate } from './auth/AuthGate';
 
@@ -49,14 +49,13 @@ export default function App() {
 
 function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleTheme }) {
   const [showAdmin, setShowAdmin] = useState(false);
-  const [prices, setPrices] = useState([]);
+  const [itemMaster, setItemMaster] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('name-asc');
 
   // Fetches every item by walking the paginated /skin-data/items endpoint.
-  const fetchPrices = async () => {
+  // The home page joins the user's inventory to these rows by name.
+  const fetchItemMaster = async () => {
     setLoading(true);
     try {
       const items = [];
@@ -70,7 +69,7 @@ function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleThe
         items.push(...page);
         offset += page.length;
       }
-      setPrices(items);
+      setItemMaster(items);
       setError(null);
     } catch (err) {
       if (err.status === 401) sessionExpired();
@@ -81,7 +80,7 @@ function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleThe
   };
 
   useEffect(() => {
-    fetchPrices();
+    fetchItemMaster();
     // Once per sign-in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -104,16 +103,7 @@ function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleThe
           </Suspense>
         </AdminErrorBoundary>
       ) : (
-        <DashboardPage
-          prices={prices}
-          loading={loading}
-          error={error}
-          fetchPrices={fetchPrices}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          sortBy={sortBy}
-          setSortBy={setSortBy}
-        />
+        <InventoryPage itemMaster={itemMaster} itemMasterLoading={loading} itemMasterError={error} />
       )}
     </div>
   );

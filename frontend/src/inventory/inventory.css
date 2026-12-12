@@ -1,0 +1,38 @@
+/*
+ * Home page inventory cards. Page layout, header, toolbar and grid come from
+ * the shared classes in index.css (.page, .page-header, .toolbar, .card-grid);
+ * colors, fonts and radii from its theme variables.
+ */
+.inventory-status:not(:empty) { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+
+.inventory-card {
+  display: flex; flex-direction: column; gap: 12px; padding: 20px;
+  background: var(--bg-secondary); border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+.inventory-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+
+.inventory-card__header {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-family: var(--font-display); font-size: 0.75rem; font-weight: 600;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-secondary);
+}
+.inventory-card__amount { color: var(--text-primary); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.inventory-card__finish { font-family: var(--font-sans); font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
+
+.inventory-card__tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.inventory-tag {
+  font-size: 0.75rem; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--border-strong); color: var(--text-primary);
+}
+.inventory-tag--stattrak { border-color: #f08a3c; color: #f08a3c; }
+.inventory-tag--souvenir { border-color: var(--highlight); color: var(--highlight); }
+.inventory-tag--muted { color: var(--text-secondary); border-color: var(--border-color); }
+
+.inventory-card__details {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px 12px;
+  font-size: 0.8125rem; font-variant-numeric: tabular-nums;
+}
+.inventory-card__details dt { color: var(--text-secondary); }
+.inventory-card__note { font-size: 0.75rem; color: var(--text-secondary); font-style: italic; }
