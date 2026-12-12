@@ -18,7 +18,7 @@ class AdminErrorBoundary extends React.Component {
   }
   render() {
     if (this.state.error) {
-      return <p role="alert" style={{ padding: '24px' }}>Couldn't load the admin panel: {this.state.error.message}</p>;
+      return <p role="alert" className="page error-text">Couldn't load the admin panel: {this.state.error.message}</p>;
     }
     return this.props.children;
   }
@@ -28,7 +28,7 @@ const PAGE_SIZE = 500; // backend caps limit at 500
 
 /**
  * Nothing renders until someone signs in: AuthGate shows the Cognito login
- * first. The ⚙️ admin panel is offered only to members of the `admin` group
+ * first. The admin panel (sliders icon in the header) is offered only to members of the `admin` group
  * (the backend enforces the group on admin routes either way).
  */
 export default function App() {
@@ -91,6 +91,7 @@ function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleThe
       <Header
         theme={theme}
         toggleTheme={toggleTheme}
+        showAdmin={showAdmin}
         setShowAdmin={setShowAdmin}
         showAdminToggle={isAdmin}
         userLabel={email}
@@ -98,7 +99,7 @@ function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleThe
       />
       {isAdmin && showAdmin ? (
         <AdminErrorBoundary>
-          <Suspense fallback={<p style={{ padding: '24px' }}>Loading admin panel…</p>}>
+          <Suspense fallback={<p className="page muted">Loading admin panel…</p>}>
             <AdminConsole signOut={signOut} sessionExpired={sessionExpired} userLabel={email} />
           </Suspense>
         </AdminErrorBoundary>
