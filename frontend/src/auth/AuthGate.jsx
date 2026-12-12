@@ -4,6 +4,7 @@ import { fetchAuthSession } from 'aws-amplify/auth';
 import '@aws-amplify/ui-react/styles.css';
 import './authenticator.css';
 import { configureAmplify } from './configureAmplify';
+import { passwordResetServices } from './passwordReset';
 
 // Cognito group that unlocks the admin panel (the backend checks it too).
 const ADMIN_GROUP = 'admin';
@@ -15,6 +16,8 @@ const ADMIN_GROUP = 'admin';
  *
  * Sign-up is hidden: users are created manually in the Cognito console and
  * go through the Authenticator's forced password change on first login.
+ * "Forgot your password?" uses `passwordResetServices`, which turns Cognito's
+ * errors into steps the user can act on.
  *
  * `isAdmin` (from the ID token's cognito:groups) only decides what the UI
  * shows; every API route checks the token and group itself.
@@ -71,7 +74,12 @@ export function AuthGate({ children }) {
 
   return (
     <div style={styles.wrapper}>
-      <Authenticator hideSignUp loginMechanisms={['email']} components={components}>
+      <Authenticator
+        hideSignUp
+        loginMechanisms={['email']}
+        components={components}
+        services={passwordResetServices}
+      >
         {({ signOut, user }) => (
           <SignedIn user={user} signOut={signOut} setNotice={setNotice}>
             {children}
