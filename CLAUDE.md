@@ -6,9 +6,9 @@ CS2 skin market data aggregator: scheduled Lambdas pull marketplace APIs, store 
 
 From `backend/` (venv at `backend/venv`):
 
-- DB-free tests (no `.env.test`, no network): `./venv/bin/python -m pytest chalicelib/tests -m "not db and not live"`
-- Full suite (needs `DB_URL` for the Neon test branch in `chalicelib/tests/.env.test`): `./venv/bin/python -m pytest chalicelib/tests`
-- One test: `./venv/bin/python -m pytest chalicelib/tests/test_runner.py -k <name>`
+- Tests: `make test-local` runs every non-live test against a throwaway local Postgres built from the migrations (no Neon, AWS or `.env.test`). Narrow with `make test-local ARGS='-k <name>'`. In a cloud session, create the venv first (`python3 -m venv venv && ./venv/bin/pip install -r requirements-dev.txt`).
+- No database at all: `./venv/bin/python -m pytest chalicelib/tests -m "not db and not live"`
+- `live` tests call real marketplace APIs and need keys; skip them unless asked.
 - Local API: `chalice local --port 8000`
 - Draft migration on the test branch: `make update-test-database`
 

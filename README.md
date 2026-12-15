@@ -122,6 +122,20 @@ Sign in with a Cognito user from the dev user pool (see [Adding a user or admin]
 
 ### 4. Tests
 
+S3 is mocked with moto. Tests that use the `db_session` fixture are marked `db`; tests that call a real marketplace API are marked `live`. Tests don't create or truncate tables.
+
+**Against a throwaway local Postgres** (needs PostgreSQL installed: `brew install postgresql@16` or `apt install postgresql`):
+
+```bash
+cd backend
+make test-local          # starts Postgres on port 5433, runs the migrations, runs every non-live test
+make test-local-stop     # stop it; dev-scripts/local-test-db.sh reset deletes its data
+```
+
+This also checks that the migrations build the schema from scratch.
+
+**Against the Neon test branch** (needed for the live tests):
+
 ```bash
 cd backend
 cp chalicelib/tests/.env.test.example chalicelib/tests/.env.test
@@ -133,15 +147,11 @@ Set `DB_URL` in `.env.test` to the Neon test branch (and `CSFLOAT_API_KEY` for t
 ./venv/bin/python -m pytest chalicelib/tests -v
 ```
 
-S3 is mocked with moto. Tests don't create or truncate tables; they read the schema from the branch.
-
-To run only the tests that need no database or network (no `.env.test` needed):
+**Without any database or network:**
 
 ```bash
 ./venv/bin/python -m pytest chalicelib/tests -m "not db and not live"
 ```
-
-Tests that use the `db_session` fixture are marked `db` automatically; tests that call a real marketplace API are marked `live`.
 
 ### 5. Database migrations
 

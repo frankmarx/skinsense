@@ -5,7 +5,7 @@ Every place to update for common changes. Paths are relative to `backend/chalice
 ## Silver table column (add, rename, drop)
 
 1. The model in `models/silver/<table>.py`, and its docstring if it lists columns.
-2. Migration: from `backend/`, `make update-test-database`, then run the tests. If the model changes again, delete the draft and reset the test branch rather than stacking a second migration. Only the maintainer applies migrations to production.
+2. Migration: from `backend/`, `make update-test-database`, then `make test-local` (which also rebuilds the schema from every migration). If the model changes again, delete the draft and reset the test branch rather than stacking a second migration. Only the maintainer applies migrations to production.
 3. `DATA_COLUMNS` in the ETLs that write the table, if the column is compared on upsert:
    - `item_day_listing`: `etl/shared/day_listing.py`
    - `item_listing_detail`: `etl/csfloat/item_listing_details.py` and `etl/market_csgo/item_listing_details.py`

@@ -9,6 +9,11 @@ base_dir = os.path.dirname(__file__)
 load_dotenv(os.path.join(base_dir, '..', '.env'))
 load_dotenv(os.path.join(base_dir, '.env.test'), override=True)
 
+# TEST_DB_URL (set by `make test-local`, see dev-scripts/local-test-db.sh)
+# points the suite at a throwaway local Postgres, ahead of .env.test.
+if os.environ.get('TEST_DB_URL'):
+    os.environ['DB_URL'] = os.environ['TEST_DB_URL']
+
 from chalicelib.db import get_db
 
 
