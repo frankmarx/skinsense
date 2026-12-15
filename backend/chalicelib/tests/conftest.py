@@ -12,6 +12,20 @@ load_dotenv(os.path.join(base_dir, '.env.test'), override=True)
 from chalicelib.db import get_db
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "db: needs the Neon test branch (DB_URL in .env.test)")
+    config.addinivalue_line("markers", "live: calls a real marketplace API")
+
+
+def pytest_collection_modifyitems(items):
+    """Marks every test that uses the db_session fixture (directly or through
+    another fixture) as ``db``, so ``-m "not db and not live"`` runs the
+    tests that need no database or network."""
+    for item in items:
+        if 'db_session' in getattr(item, 'fixturenames', ()):
+            item.add_marker(pytest.mark.db)
+
+
 @pytest.fixture
 def db_session():
     """Provides a database session."""

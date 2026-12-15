@@ -1,21 +1,33 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, declarative_base
 from contextlib import contextmanager
+from functools import lru_cache, wraps
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import declarative_base, sessionmaker
+
 from chalicelib.utils.config import get_db_url
 
-# Define Base (does not need DB access)
+# Models import Base; it needs no database.
 Base = declarative_base()
 
-DB_URL = get_db_url()
+# Unbound: each session binds to the engine on first use (see SessionLocal),
+# so importing this module never reads DB_URL or Secrets Manager. Tests that
+# don't touch the database can then run without AWS or a Neon branch.
+_session_factory = sessionmaker(autocommit=False, autoflush=False)
 
-if not DB_URL:
-    raise ValueError("DB_URL is not set.")
 
-# Create SQLAlchemy engine
-engine = create_engine(DB_URL)
+@lru_cache(maxsize=1)
+def get_engine():
+    """The SQLAlchemy engine, created on first call from get_db_url()."""
+    db_url = get_db_url()
+    if not db_url:
+        raise ValueError("DB_URL is not set.")
+    return create_engine(db_url)
 
-# SessionLocal will be used to create a new session for each request
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+def SessionLocal():
+    """A new session bound to the engine. Use as ``with SessionLocal() as db:``."""
+    return _session_factory(bind=get_engine())
+
 
 @contextmanager
 def get_db():
@@ -25,7 +37,6 @@ def get_db():
     finally:
         db.close()
 
-from functools import wraps
 
 def db_transaction(func):
     """
@@ -47,8 +58,9 @@ def db_transaction(func):
                 raise e
     return wrapper
 
+
 def init_db():
     """
     Initializes the database by creating all tables defined in the Base metadata.
     """
-    Base.metadata.create_all(bind=engine)
+    Base.metadata.create_all(bind=get_engine())
