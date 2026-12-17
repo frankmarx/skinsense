@@ -10,7 +10,7 @@ Every place to update for common changes. Paths are relative to `backend/chalice
    - `item_day_listing`: `etl/shared/day_listing.py`
    - `item_listing_detail`: `etl/csfloat/item_listing_details.py` and `etl/market_csgo/item_listing_details.py`
 4. The row dicts built in each of those ETLs' `silver_transform`.
-5. If the API exposes the table: `routes/skin_data.py`, `docs/api.md`, and the frontend page that reads it (`frontend/src/pages/DashboardPage.jsx`).
+5. If the API exposes the table: `routes/skin_data.py`, `docs/api.md`, and the frontend that reads it (`frontend/src/App.jsx` fetches `/skin-data/items`; `frontend/src/inventory/inventoryModel.js` joins it to the inventory).
 6. `docs/skinsense_datasources.md` section 4.
 7. Tests for each affected feed in `tests/<datasource>/`.
 

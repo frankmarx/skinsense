@@ -12,6 +12,7 @@ Skinsense collects Counter-Strike 2 skin market data from CSFloat, Skinport and 
 | [Adding a data source](docs/adding_datasource.md) | Step-by-step guide to adding a marketplace or feed |
 | [API](docs/api.md) | REST endpoints, access levels and request bodies |
 | [Login (Cognito)](docs/auth.md) | How sign-in, tokens and admin access work end to end |
+| [Inventory](docs/inventory.md) | The home page inventory, the mock inventory file and its shape |
 | [Change checklists](docs/checklists.md) | Every file to update for a schema change, a new job or a new data source |
 
 ## How it works
@@ -45,7 +46,8 @@ skinsense/
     └── src/
         ├── auth/           # Cognito login gate
         ├── api/            # Authenticated fetch helper
-        ├── pages/          # Dashboard and admin pages
+        ├── pages/          # Admin page
+        ├── inventory/      # Home page: the user's inventory (mock JSON for now)
         ├── admin/          # Admin console (admins only)
         ├── pipeline/       # Pipeline health page
         └── components/     # Shared components
