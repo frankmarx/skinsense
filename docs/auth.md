@@ -21,7 +21,7 @@ The whole app sits behind a Cognito login: nothing but the sign-in form renders 
 | **403** | Valid token, but the user isn't in the `admin` group (admin routes) | Shows "Your account isn't in the admin group" plus a sign-out button; no retries |
 | other | Backend error | Shows the backend's `message` field |
 
-> **Deployed 401s and CORS:** API Gateway's own authorizer responses don't carry CORS headers (Chalice doesn't configure gateway responses), so the browser reports a deployed 401 as a network error, not a status. `authFetch` handles the common case (an expired session that can't be refreshed) as a 401 locally before sending anything. Any other network failure is shown as "Couldn't reach the API".
+> **Deployed 401s and CORS:** Chalice doesn't add CORS headers to API Gateway's own responses (such as the authorizer's 401), so `make deploy-dev`/`make deploy-prod` add them afterwards with `dev-scripts/apply-gateway-responses.py`. Without that step the browser reports a deployed 401 as a network error. `authFetch` also treats an expired session that can't be refreshed as a 401 before sending anything. Any other network failure shows as "Couldn't reach the API".
 >
 > **`chalice local` doesn't verify tokens:** it decodes the JWT without checking the signature or expiry, and it never returns 401 itself. A request with no token reaches the handler without claims: admin routes return 403 and user routes return 401 (from `require_signed_in`). Test the authorizer's 401 path against a deployed stage.
 

@@ -1,3 +1,5 @@
+import pytest
+
 from chalicelib.models import (
     EventLogDetails,
     JobLogDetails,
@@ -6,6 +8,7 @@ from chalicelib.models import (
 from chalicelib.tests.pipeline_test_utils import run_test_job
 
 
+@pytest.mark.live
 def test_job_csfloat_test_connection(db_session):
     """
     Tests the csfloat_test_connection job against the live CSFloat API:

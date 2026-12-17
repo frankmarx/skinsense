@@ -1,7 +1,3 @@
-# Agent Guidelines
+# Agent guidelines
 
-## Python Coding Standards
-- Use absolute imports for all Python modules (PEP 8).
-
-## Datasource Integration
-- Follow the instructions in `docs/adding_datasource.md` when adding a new Public API datasource.
+See [CLAUDE.md](CLAUDE.md): commands, layout and rules for any coding agent working in this repo.
