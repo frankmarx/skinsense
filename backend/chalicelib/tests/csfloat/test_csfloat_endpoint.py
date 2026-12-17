@@ -1,4 +1,8 @@
+import pytest
+
 from chalicelib.connectors.csfloat.client import fetch_endpoint
+
+pytestmark = pytest.mark.live
 
 # Change these to probe a different endpoint. Run with `pytest -s` to see the JSON.
 # Note: "listings" search requires browser login; "listings/price-list" is public.

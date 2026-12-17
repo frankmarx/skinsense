@@ -16,6 +16,8 @@ import pytest
 from chalicelib.connectors.csfloat.client import fetch_endpoint
 from chalicelib.connectors.csfloat.schemas import Listing, ListingDetail
 
+pytestmark = pytest.mark.live
+
 # A liquid item with many active listings.
 SHAPE_ITEM = "AK-47 | Redline (Field-Tested)"
 

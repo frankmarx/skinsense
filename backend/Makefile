@@ -1,4 +1,4 @@
-.PHONY: update-test-database update-prod-database deploy-dev deploy-prod
+.PHONY: update-test-database update-prod-database deploy-dev deploy-prod test-local test-local-stop
 
 # Deploy a stage, then re-apply what Chalice doesn't manage:
 # - API Gateway stage throttling (a chalice delete + redeploy drops it);
@@ -39,3 +39,14 @@ update-prod-database:
 	if [ "$$CONFIRM" != "y" ] && [ "$$CONFIRM" != "Y" ]; then echo "Aborted."; exit 1; fi; \
 	./venv/bin/alembic upgrade head && \
 	./venv/bin/alembic current
+
+# Run the whole suite (except live API tests) against a throwaway local
+# Postgres built from the migrations. No Neon branch, AWS or .env.test needed.
+# Extra pytest args: make test-local ARGS='-k item_master'
+test-local:
+	@URL=$$(dev-scripts/local-test-db.sh start) && \
+	TEST_DB_URL="$$URL" AWS_DEFAULT_REGION=$${AWS_DEFAULT_REGION:-us-east-1} \
+	./venv/bin/python -m pytest chalicelib/tests -m "not live" $(ARGS)
+
+test-local-stop:
+	@dev-scripts/local-test-db.sh stop

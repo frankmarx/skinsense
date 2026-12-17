@@ -20,6 +20,7 @@ Run just this suite:
 import uuid
 
 import boto3
+import pytest
 from unittest.mock import patch
 
 from chalicelib.models import EventLogDetails, ManagerLogDetails
@@ -104,6 +105,7 @@ def test_job_skinport_item_sales_history(db_session, mock_s3):
     assert get_bronze(f"s3://{mock_s3}/{objects[0]['Key']}") == SAMPLE_SALES_HISTORY
 
 
+@pytest.mark.live
 def test_sales_history_shape_live():
     """
     Live API shape check (one filtered request): every sales-history entry

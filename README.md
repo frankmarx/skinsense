@@ -12,6 +12,7 @@ Skinsense collects Counter-Strike 2 skin market data from CSFloat, Skinport and 
 | [Adding a data source](docs/adding_datasource.md) | Step-by-step guide to adding a marketplace or feed |
 | [API](docs/api.md) | REST endpoints, access levels and request bodies |
 | [Login (Cognito)](docs/auth.md) | How sign-in, tokens and admin access work end to end |
+| [Change checklists](docs/checklists.md) | Every file to update for a schema change, a new job or a new data source |
 
 ## How it works
 
@@ -121,6 +122,20 @@ Sign in with a Cognito user from the dev user pool (see [Adding a user or admin]
 
 ### 4. Tests
 
+S3 is mocked with moto. Tests that use the `db_session` fixture are marked `db`; tests that call a real marketplace API are marked `live`. Tests don't create or truncate tables.
+
+**Against a throwaway local Postgres** (needs PostgreSQL installed: `brew install postgresql@16` or `apt install postgresql`):
+
+```bash
+cd backend
+make test-local          # starts Postgres on port 5433, runs the migrations, runs every non-live test
+make test-local-stop     # stop it; dev-scripts/local-test-db.sh reset deletes its data
+```
+
+This also checks that the migrations build the schema from scratch.
+
+**Against the Neon test branch** (needed for the live tests):
+
 ```bash
 cd backend
 cp chalicelib/tests/.env.test.example chalicelib/tests/.env.test
@@ -132,7 +147,11 @@ Set `DB_URL` in `.env.test` to the Neon test branch (and `CSFLOAT_API_KEY` for t
 ./venv/bin/python -m pytest chalicelib/tests -v
 ```
 
-The suite has 153 tests. S3 is mocked with moto, so tests need no AWS credentials. Tests don't create or truncate tables; they read the schema from the branch.
+**Without any database or network:**
+
+```bash
+./venv/bin/python -m pytest chalicelib/tests -m "not db and not live"
+```
 
 ### 5. Database migrations
 

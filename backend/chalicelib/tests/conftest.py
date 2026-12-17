@@ -9,7 +9,26 @@ base_dir = os.path.dirname(__file__)
 load_dotenv(os.path.join(base_dir, '..', '.env'))
 load_dotenv(os.path.join(base_dir, '.env.test'), override=True)
 
+# TEST_DB_URL (set by `make test-local`, see dev-scripts/local-test-db.sh)
+# points the suite at a throwaway local Postgres, ahead of .env.test.
+if os.environ.get('TEST_DB_URL'):
+    os.environ['DB_URL'] = os.environ['TEST_DB_URL']
+
 from chalicelib.db import get_db
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "db: needs the Neon test branch (DB_URL in .env.test)")
+    config.addinivalue_line("markers", "live: calls a real marketplace API")
+
+
+def pytest_collection_modifyitems(items):
+    """Marks every test that uses the db_session fixture (directly or through
+    another fixture) as ``db``, so ``-m "not db and not live"`` runs the
+    tests that need no database or network."""
+    for item in items:
+        if 'db_session' in getattr(item, 'fixturenames', ()):
+            item.add_marker(pytest.mark.db)
 
 
 @pytest.fixture
