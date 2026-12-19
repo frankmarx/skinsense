@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { NavLink, Outlet, useOutletContext } from 'react-router-dom';
 import { PipelineHealthPage } from '../pipeline/PipelineHealthPage';
 
 
@@ -49,21 +50,18 @@ const Operations = ({ operations }) => (
   </table>
 );
 
+const ADMIN_TABS = [
+  { to: '/admin/actions', label: 'Actions' },
+  { to: '/admin/health', label: 'Pipeline health' },
+];
+
 /**
- * Admin panel: manual run buttons and the run log, nested
- * event → manager → job → operation (stage). An event's status comes from
- * its managers (derived by GET /logs).
+ * Admin panel layout: the header and tabs, then the page for the current
+ * URL (/admin/actions or /admin/health). Each tab is a link, so a page
+ * survives a refresh and can be bookmarked. The admin data comes from
+ * AdminConsole and reaches the pages through the outlet context.
  */
-export const AdminPanel = ({
-  actions,
-  runAction,
-  events,
-  refreshLogs,
-  logsError,
-  actionMessage,
-}) => {
-  const [tab, setTab] = useState('runs');
-  return (
+export const AdminPanel = (props) => (
   <main className="page">
     <header className="page-header">
       <div>
@@ -71,23 +69,32 @@ export const AdminPanel = ({
         <h2>Control room</h2>
       </div>
     </header>
-    <div role="tablist" className="tabs">
-      {[['runs', 'Runs'], ['health', 'Pipeline health']].map(([key, label]) => (
-        <button
-          key={key}
-          role="tab"
-          aria-selected={tab === key}
-          onClick={() => setTab(key)}
-          className="tab"
-        >
-          {label}
-        </button>
+    <nav className="tabs" aria-label="Admin pages">
+      {ADMIN_TABS.map((tab) => (
+        <NavLink key={tab.to} to={tab.to} className="tab">
+          {tab.label}
+        </NavLink>
       ))}
-    </div>
-    {tab === 'health' ? (
-      <PipelineHealthPage events={events} error={logsError} onRefresh={refreshLogs} />
-    ) : (
-    <>
+    </nav>
+    <Outlet context={props} />
+  </main>
+);
+
+/** /admin/health: the pipeline health view of the run logs. */
+export const AdminHealthView = () => {
+  const { events, logsError, refreshLogs } = useOutletContext();
+  return <PipelineHealthPage events={events} error={logsError} onRefresh={refreshLogs} />;
+};
+
+/**
+ * /admin/actions: manual run buttons and the run log, nested
+ * event → manager → job → operation (stage). An event's status comes from
+ * its managers (derived by GET /logs).
+ */
+export const AdminActionsView = () => {
+  const { actions, runAction, events, refreshLogs, logsError, actionMessage } = useOutletContext();
+  return (
+  <>
     <div className="panel">
       <div className="panel-title"><h3>Run now</h3></div>
       <div className="action-row">
@@ -160,8 +167,6 @@ export const AdminPanel = ({
       ))
     )}
     </div>
-    </>
-    )}
-  </main>
+  </>
   );
 };

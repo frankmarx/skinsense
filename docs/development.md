@@ -50,6 +50,16 @@ VITE_API_URL=http://127.0.0.1:8000
 
 Sign in with a user from the dev user pool ([adding a user](integrations/aws.md#adding-a-user-or-admin)).
 
+Pages have their own URLs (React Router, set up in `frontend/src/App.jsx` the same way as charonrecords):
+
+| URL | Page |
+|---|---|
+| `/inventory/items` | Item list (`/` and unknown paths redirect here) |
+| `/admin/actions` | Run now buttons and the run log (admins) |
+| `/admin/health` | Pipeline health (admins) |
+
+To add a page, add a `<Route>` in `App.jsx`; admin pages go under the `/admin` route and read the admin data with `useOutletContext()`. Any host serving the built app needs an SPA rewrite (unknown paths to `index.html`), or a refresh on `/admin/health` returns 404. The Vite dev server already does this.
+
 Before committing frontend changes: `npm run lint` and `npm run build`.
 
 ### 3. Tests

@@ -1,13 +1,27 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
+import {
+  RouterProvider,
+  createBrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+} from 'react-router-dom';
 import { Header } from './components/Header';
 import { PriceGrid as DashboardPage } from './pages/DashboardPage';
 import { authFetch } from './api/authFetch';
 import { AuthGate } from './auth/AuthGate';
 
 // The admin panel (run controls, run log, pipeline health) lives in its own
-// chunk, loaded only when an admin opens it.
+// chunk, loaded only when an admin opens an /admin URL.
 const AdminConsole = lazy(() =>
   import('./admin/AdminConsole').then((module) => ({ default: module.AdminConsole })),
+);
+const AdminActionsView = lazy(() =>
+  import('./pages/AdminPage').then((module) => ({ default: module.AdminActionsView })),
+);
+const AdminHealthView = lazy(() =>
+  import('./pages/AdminPage').then((module) => ({ default: module.AdminHealthView })),
 );
 
 // Keeps a failed admin chunk load (e.g. offline) from taking down the dashboard.
@@ -26,12 +40,31 @@ class AdminErrorBoundary extends React.Component {
 
 const PAGE_SIZE = 500; // backend caps limit at 500
 
+// One catch-all data route around the app, the same setup as charonrecords,
+// so pages can use data-router hooks later.
+const router = createBrowserRouter([{ path: '*', element: <Root /> }]);
+
+export default function App() {
+  return <RouterProvider router={router} />;
+}
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
+  return null;
+}
+
 /**
  * Nothing renders until someone signs in: AuthGate shows the Cognito login
- * first. The admin panel (sliders icon in the header) is offered only to members of the `admin` group
- * (the backend enforces the group on admin routes either way).
+ * first, and the URL is kept, so signing in lands on the page that was asked
+ * for. /admin pages are offered only to members of the `admin` group (the
+ * backend enforces the group on admin routes either way).
  */
-export default function App() {
+function Root() {
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
 
   useEffect(() => {
@@ -47,8 +80,7 @@ export default function App() {
   );
 }
 
-function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleTheme }) {
-  const [showAdmin, setShowAdmin] = useState(false);
+function SignedInApp({ email, isAdmin, sessionReady, signOut, sessionExpired, theme, toggleTheme }) {
   const [prices, setPrices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -86,35 +118,56 @@ function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleThe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Waits for the user's groups, then sends non-admins home.
+  const adminOnly = (element) => {
+    if (!sessionReady) return null;
+    return isAdmin ? element : <Navigate to="/" replace />;
+  };
+
   return (
     <div className="app-container">
+      <ScrollToTop />
       <Header
         theme={theme}
         toggleTheme={toggleTheme}
-        showAdmin={showAdmin}
-        setShowAdmin={setShowAdmin}
-        showAdminToggle={isAdmin}
+        showAdminLink={isAdmin}
         userLabel={email}
         signOut={signOut}
       />
-      {isAdmin && showAdmin ? (
-        <AdminErrorBoundary>
-          <Suspense fallback={<p className="page muted">Loading admin panel…</p>}>
-            <AdminConsole signOut={signOut} sessionExpired={sessionExpired} userLabel={email} />
-          </Suspense>
-        </AdminErrorBoundary>
-      ) : (
-        <DashboardPage
-          prices={prices}
-          loading={loading}
-          error={error}
-          fetchPrices={fetchPrices}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          sortBy={sortBy}
-          setSortBy={setSortBy}
+      <Routes>
+        {/* Unknown paths go to the homepage, which is the item list for now. */}
+        <Route path="/" element={<Navigate to="/inventory/items" replace />} />
+        <Route
+          path="/inventory/items"
+          element={
+            <DashboardPage
+              prices={prices}
+              loading={loading}
+              error={error}
+              fetchPrices={fetchPrices}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+              sortBy={sortBy}
+              setSortBy={setSortBy}
+            />
+          }
         />
-      )}
+        <Route
+          path="/admin"
+          element={adminOnly(
+            <AdminErrorBoundary>
+              <Suspense fallback={<p className="page muted">Loading admin panel…</p>}>
+                <AdminConsole signOut={signOut} sessionExpired={sessionExpired} userLabel={email} />
+              </Suspense>
+            </AdminErrorBoundary>,
+          )}
+        >
+          <Route index element={<Navigate to="actions" replace />} />
+          <Route path="actions" element={<AdminActionsView />} />
+          <Route path="health" element={<AdminHealthView />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </div>
   );
 }
