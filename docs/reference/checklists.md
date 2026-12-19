@@ -10,7 +10,7 @@ Every place to update for common changes, docs included, in the same PR. Paths a
    - `item_day_listing`: `etl/shared/day_listing.py`
    - `item_listing_detail`: `etl/csfloat/item_listing_details.py` and `etl/market_csgo/item_listing_details.py`
 4. The row dicts built in each of those ETLs' `silver_transform`.
-5. If the API exposes the table: `routes/skin_data.py`, `docs/reference/api.md`, and the frontend that reads it (`frontend/src/App.jsx` fetches `/skin-data/items`; `frontend/src/inventory/inventoryModel.js` joins it to the inventory).
+5. If the API exposes the table: `routes/skin_data.py`, `docs/reference/api.md`, and the frontend that reads it (`frontend/src/inventory/useItemMasterLookup.js` fetches item master rows; `frontend/src/inventory/inventoryModel.js` joins them to the inventory).
 6. `docs/reference/schema.md`, and the feed sections in `docs/integrations/<datasource>.md` that mention the column.
 7. Tests for each affected feed in `tests/<datasource>/`.
 

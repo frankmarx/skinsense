@@ -1,18 +1,29 @@
 import React, { useMemo, useState } from 'react';
 import { InventoryCard } from './InventoryCard';
 import { useInventory } from './useInventory';
+import { useItemMasterLookup } from './useItemMasterLookup';
 import { filterInventory, joinWithItemMaster } from './inventoryModel';
 import './inventory.css';
 
 /**
  * The home page: the signed-in user's inventory as a searchable grid.
  *
- * `itemMaster` is the list from GET /skin-data/items; it enriches each item
- * (item type, wear) and flags items the pipeline doesn't track yet. The
- * inventory still renders while it loads or if it fails.
+ * Each item is enriched from item_master (item type, wear), fetched for the
+ * inventory's names only (useItemMasterLookup); items the pipeline doesn't
+ * track yet are flagged. The inventory still renders while that loads or if
+ * it fails. `sessionExpired` is called on a 401.
  */
-export function InventoryPage({ itemMaster, itemMasterLoading, itemMasterError }) {
+export function InventoryPage({ sessionExpired }) {
   const { inventory, loading, error } = useInventory();
+  const names = useMemo(
+    () => (inventory?.items ?? []).map((item) => item.market_hash_name),
+    [inventory],
+  );
+  const {
+    items: itemMaster,
+    loading: itemMasterLoading,
+    error: itemMasterError,
+  } = useItemMasterLookup(names, { sessionExpired });
   const [query, setQuery] = useState('');
 
   const rows = useMemo(

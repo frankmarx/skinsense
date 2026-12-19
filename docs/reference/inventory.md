@@ -6,7 +6,8 @@ The home page shows the signed-in user's CS2 inventory. For now every user sees 
 
 - `inventorySource.js` `loadInventory()` returns the inventory. Today it returns the JSON file; when the table exists, only this function changes (to call the API).
 - `useInventory.js` loads it once per sign-in.
-- `inventoryModel.js` `joinWithItemMaster()` matches each item to `item_master` by `market_hash_name` = `full_name` (exact match, as the ETLs do), using the list from `GET /skin-data/items`. Items with no match still show, marked "Not in item master yet".
+- `useItemMasterLookup.js` fetches the `item_master` rows for the inventory's names only, through `POST /skin-data/items/lookup` ([api.md](api.md)), in batches of 1000.
+- `inventoryModel.js` `joinWithItemMaster()` matches each item to those rows by `market_hash_name` = `full_name` (exact match, as the ETLs do). Items with no match still show, marked "Not in item master yet".
 - `InventoryPage.jsx` renders the search box and grid; `InventoryCard.jsx` renders one item.
 
 ## File shape

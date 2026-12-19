@@ -1,7 +1,6 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Header } from './components/Header';
 import { InventoryPage } from './inventory/InventoryPage';
-import { authFetch } from './api/authFetch';
 import { AuthGate } from './auth/AuthGate';
 
 // The admin panel (run controls, run log, pipeline health) lives in its own
@@ -23,8 +22,6 @@ class AdminErrorBoundary extends React.Component {
     return this.props.children;
   }
 }
-
-const PAGE_SIZE = 500; // backend caps limit at 500
 
 /**
  * Nothing renders until someone signs in: AuthGate shows the Cognito login
@@ -49,41 +46,6 @@ export default function App() {
 
 function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleTheme }) {
   const [showAdmin, setShowAdmin] = useState(false);
-  const [itemMaster, setItemMaster] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  // Fetches every item by walking the paginated /skin-data/items endpoint.
-  // The home page joins the user's inventory to these rows by name.
-  const fetchItemMaster = async () => {
-    setLoading(true);
-    try {
-      const items = [];
-      let offset = 0;
-      let total = Infinity;
-      while (offset < total) {
-        const data = await authFetch(`/skin-data/items?limit=${PAGE_SIZE}&offset=${offset}`);
-        total = data.total ?? 0;
-        const page = data.items ?? [];
-        if (page.length === 0) break;
-        items.push(...page);
-        offset += page.length;
-      }
-      setItemMaster(items);
-      setError(null);
-    } catch (err) {
-      if (err.status === 401) sessionExpired();
-      else setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchItemMaster();
-    // Once per sign-in.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return (
     <div className="app-container">
@@ -103,7 +65,7 @@ function SignedInApp({ email, isAdmin, signOut, sessionExpired, theme, toggleThe
           </Suspense>
         </AdminErrorBoundary>
       ) : (
-        <InventoryPage itemMaster={itemMaster} itemMasterLoading={loading} itemMasterError={error} />
+        <InventoryPage sessionExpired={sessionExpired} />
       )}
     </div>
   );
