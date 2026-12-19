@@ -1,5 +1,5 @@
 """
-Lifecycle logging for the four run levels (see docs/pipeline.md):
+Lifecycle logging for the four run levels (see docs/flows/pipeline-run.md):
 
 - ``event_log_details``: one row per event (schedule trigger or manual run).
 - ``manager_log_details``: one row per manager run (one SQS message).

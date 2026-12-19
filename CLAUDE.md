@@ -23,10 +23,18 @@ From `frontend/`: `npm run dev` (port 3000), `npm run lint`, `npm run build`.
 
 ## Read before
 
-- Adding a feed or marketplace: `docs/adding_datasource.md`
-- Changing a schema, route or env var: `docs/checklists.md`
-- Pipeline behaviour (statuses, ordering, lineage): `docs/pipeline.md`
-- Editing docs or the README: keep them short and readable; Development setup and Deployment stay step-by-step.
+- Adding a feed or marketplace: `docs/development.md` (Adding a data source or feed)
+- Changing a schema, route, env var or AWS permission: `docs/reference/checklists.md`
+- Pipeline behaviour (statuses, ordering, lineage): `docs/flows/pipeline-run.md`
+- A marketplace's endpoints, units and quirks: `docs/integrations/<datasource>.md`
+- Editing docs: see Docs below.
+
+## Docs
+
+- Each doc has one reader and one job; each fact lives in one place and other docs link to it.
+- Layout: README (big picture), `docs/development.md` (full step-by-step detail), `docs/testing.md`, `docs/integrations/` (AWS, Cognito, Neon, each marketplace), `docs/flows/` (a process traced step by step), `docs/reference/` (API, schema, jobs, configuration, checklists, glossary), `docs/business/` (for non-programmers, no code).
+- Short and plain, except `development.md`. Diagrams are self-contained HTML files next to their doc.
+- Update docs in the same PR as the code. Delete outdated info; don't mark it as old.
 
 ## Rules
 

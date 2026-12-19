@@ -1,0 +1,66 @@
+# Schema
+
+Every table in the `skinsense` Postgres schema. Models are in `backend/chalicelib/models/` (`silver/` and `common/`); the code wins if they disagree.
+
+## Silver tables
+
+Every silver table has NOT NULL `ins_op_id` (first inserting operation, never changed) and `upd_op_id` (last operation that actually changed a data column). Prices are USD dollars.
+
+| Table | Grain | Primary key | Data columns | Written by |
+|---|---|---|---|---|
+| `datasource` | one marketplace | `datasource_id` | `name`, `url` | every ETL, on first write (`ensure_datasource_row`) |
+| `item_master` | one item, by `market_hash_name`, shared across datasources | `item_id` (UUID) | `full_name`, `item_type`, `base_item` (`AK-47`, `Karambit`), `finish` (`Redline`), `wear`, `stat_track`, `souvenir`, `track_listings` | Skinport and market.csgo.com `item_master`; every other transform inserts missing names (`bulk_get_or_create_items`, no category) |
+| `item_day_listing` | item x datasource x UTC day of the source snapshot | (`item_id`, `datasource_id`, `day`) | `listings_count`, `min_price`, `max_price`, `mean_price`, `median_price`, `suggested_price` (NULL where the source lacks them), `snapshot_ts` | all three `item_listings` feeds |
+| `item_listing_detail` | one listing per datasource | (`datasource_id`, `listing_id`) | `item_id`, `listing_created_ts` (UTC), `listing_type`, `list_price`, `def_index`, `paint_index`, `paint_seed`, `float_value`, `is_stattrak`, `is_souvenir` (`day` is deprecated, never written) | CSFloat and market.csgo.com `item_listing_details` |
+| `item_day_sale` | item x datasource x day | (`item_id`, `datasource_id`, `day`) | `sell_count`, `min_price` | nothing yet (planned: Skinport `item_sales_history`) |
+
+Only `item_master` is exposed through the API ([api.md](api.md)).
+
+### `item_master`
+
+- Synced by `sync_item_master` (`etl/shared/item_master.py`). Each name is matched to `full_name` exactly, with no case folding: Steam has distinct names like `Sticker | NiKo | Paris 2023` and `Sticker | niko  | Paris 2023`. Changed rows are updated, new names inserted, and a renamed item gets a new row.
+- `item_type` uses market.csgo.com's vocabulary (`Rifle`, `Knife`, `Sticker`, `Charm`, ...). market.csgo.com overwrites it; Skinport only sets it on insert.
+
+### `item_day_listing`
+
+One row per listed item, per datasource, per day (`etl/shared/day_listing.py`). A later snapshot the same day overwrites that day's values, and `snapshot_ts` is the snapshot that last changed the row. Items with no listings get no row.
+
+### `item_listing_detail`
+
+Upsert-only. Sold or delisted listings are never removed or flagged, so a row means "seen at least once". Use `upd_op_id` and that operation's time to judge freshness.
+
+## Run-log tables
+
+One row per run level, each committed on its own so it survives a crash. How they get written is in [flows/pipeline-run.md](../flows/pipeline-run.md).
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `event_log_details` | `event_id` (unique), `event_name`, `source` (`scheduled` or `manual`), `event_time` | no status column; `GET /logs` derives one |
+| `manager_log_details` | `manager_id`, `event_id`, `manager_name`, `position`, `status`, `error_message`, `log_group`, `log_stream`, `lambda_request_id` | the log fields let the API read its CloudWatch lines |
+| `job_log_details` | `job_id`, `manager_id`, `job_name`, `datasource_id`, `position`, `params`, `status`, `error_message` | datasource and params are stored here only; operations share them |
+| `operation_log_details` | `op_id`, `job_id`, `stage`, `action`, `status`, `record_count`, `error_message` | `op_id` of `bronze_load` names the bronze object |
+
+All four have `start_time` and `end_time`. Status values are in [flows/pipeline-run.md](../flows/pipeline-run.md#statuses).
+
+## Useful queries
+
+Trace a silver row to its bronze object and run:
+
+```sql
+SELECT d.listing_id, o.op_id, j.job_name, j.datasource_id, o.record_count, o.end_time
+FROM skinsense.item_listing_detail d
+JOIN skinsense.operation_log_details o ON o.op_id = d.ins_op_id
+JOIN skinsense.job_log_details j ON j.job_id = o.job_id
+WHERE d.listing_id = '<listing_id>';
+-- bronze object: s3://<bucket>/<datasource slug>/<feed>/<op_id>.json.gz (or .../<op_id>/ for market.csgo.com)
+```
+
+Operations that succeeded but skipped bad rows:
+
+```sql
+SELECT o.start_time, j.job_name, o.stage, o.record_count, o.error_message
+FROM skinsense.operation_log_details o
+JOIN skinsense.job_log_details j ON j.job_id = o.job_id
+WHERE o.status = 'Completed' AND o.error_message LIKE 'bad_rows=%'
+  AND o.error_message <> 'bad_rows=0';
+```
