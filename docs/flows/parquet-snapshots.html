@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parquet listing snapshots</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#0b0d12;--muted:#5b6475;--border:#c9ceda;--accent:#2f6f99;--soft:rgba(47,111,153,.1);--hl:#8a6d1f}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0d12;--card:#1b2130;--text:#eef0f4;--muted:#98a1b3;--border:#2c3446;--accent:#6fa8cf;--soft:rgba(111,168,207,.12);--hl:#d4b25a}}
+*{box-sizing:border-box}
+body{margin:0;padding:40px 24px;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.45}
+main{max-width:1100px;margin:0 auto}
+h1{font-family:'Space Grotesk',system-ui,sans-serif;font-weight:600;font-size:26px;margin:0 0 6px}
+.lede{color:var(--muted);margin:0 0 32px;max-width:70ch}
+h2{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:32px 0 12px;font-weight:600}
+.row{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;row-gap:12px}
+.box{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;min-width:150px;flex:1}
+.box b{display:block;font-size:14px}
+.box span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.box.store{border-color:var(--accent);background:var(--soft)}
+.box.ext{border-style:dashed}
+.arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:72px;padding:0 6px;color:var(--accent);font-size:11px;text-align:center}
+.arrow::after{content:'';display:block;width:100%;height:2px;background:var(--accent);margin-top:4px;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 8px),transparent 0);}
+.arrow i{font-style:normal;color:var(--muted)}
+.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+.steps li{position:relative;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px 12px 52px;margin-bottom:10px;counter-increment:s}
+.steps li::before{content:counter(s);position:absolute;left:14px;top:12px;width:24px;height:24px;border-radius:50%;background:var(--soft);color:var(--accent);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.steps li b{display:block;font-size:14px}
+.steps li span{font-size:13px;color:var(--muted)}
+.lanes{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:10px}
+.lane{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px}
+.lane h3{margin:0 0 8px;font-size:13px}
+.lane p{margin:0 0 6px;font-size:12px;color:var(--muted)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+.note{font-size:12px;color:var(--muted);margin-top:24px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--border);color:var(--muted);margin:2px 4px 0 0}
+.tag.fail{color:#b4432f;border-color:#b4432f}
+.tag.ok{color:#2e7d4f;border-color:#2e7d4f}
+</style>
+</head>
+<body>
+<main>
+<h1>Parquet listing snapshots</h1>
+<p class="lede">How each market.csgo.com full export becomes one sorted Parquet file, and where memory goes. The details are in <a href="parquet-snapshots.md">parquet-snapshots.md</a>.</p>
+<h2>Write, in bronze_load (consumer Lambda, 2048 MB)</h2>
+<div class="row">
+  <div class="box ext"><b>Full-export index</b><span>chunk list, column format, export time</span></div>
+  <div class="arrow">about 137 chunks</div>
+  <div class="box"><b>Download one chunk</b><span>at most 4 requests/s</span></div>
+  <div class="arrow">verbatim</div>
+  <div class="box store"><b>JSON chunk in S3</b><span>source of truth</span></div>
+</div>
+<div class="row" style="margin-top:12px">
+  <div class="box"><b>Convert to Arrow</b><span>fixed schema, drop 2 columns, add op_id, snapshot_ts, chunk_name</span></div>
+  <div class="arrow">kept in memory</div>
+  <div class="box"><b>All chunk tables</b><span>about 0.4 GB for 1.3M rows, the peak</span></div>
+  <div class="arrow">sort indices</div>
+  <div class="box"><b>Write 50k-row groups</b><span>one at a time, snappy, no sorted copy</span></div>
+  <div class="arrow">upload</div>
+  <div class="box store"><b>Parquet in S3</b><span>snapshot_date=&lt;date&gt;/&lt;op_id&gt;.parquet</span></div>
+</div>
+<h2>Read</h2>
+<div class="lanes" style="--n:3">
+  <div class="lane"><h3>Silver</h3><p>Own op_id, 9 columns, filtered to tracked names. Only matching row groups are decoded.</p></div>
+  <div class="lane"><h3>Item master</h3><p>Newest snapshot (or source_op_id), market_hash_name and type only.</p></div>
+  <div class="lane"><h3>You, later</h3><p>DuckDB over <code>*/*.parquet</code> with hive partitioning, filtered by market_hash_name.</p></div>
+</div>
+<p class="note">Reads download the whole file; row-group skipping saves decoding, not downloading. The finished file is held twice in memory before upload.</p>
+</main>
+</body>
+</html>

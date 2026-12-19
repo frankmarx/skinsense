@@ -2,7 +2,7 @@
 Tests for the Skinport jobs. skinport_item_sales_history
 (SkinportSalesHistoryETL): extract -> S3 bronze (moto-mocked). Silver is
 not implemented yet, so the job deliberately fails at the
-silver_transform operation (see docs/pipeline.md): extract and bronze_load
+silver_transform operation (see docs/flows/pipeline-run.md): extract and bronze_load
 complete and keep their bronze data, the silver operation is Failed with
 the NotImplementedError, and the job and its manager end 'Failed'.
 

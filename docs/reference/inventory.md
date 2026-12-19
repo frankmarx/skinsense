@@ -1,6 +1,6 @@
 # Inventory
 
-The home page shows the signed-in user's CS2 inventory. For now every user sees the same spoofed inventory, kept in [`frontend/src/inventory/mockInventory.json`](../frontend/src/inventory/mockInventory.json). Later it will come from a per-user inventory table, filled by a "connect Steam" flow.
+The home page shows the signed-in user's CS2 inventory. For now every user sees the same spoofed inventory, kept in [`frontend/src/inventory/mockInventory.json`](../../frontend/src/inventory/mockInventory.json). Later it will come from a per-user inventory table, filled by a "connect Steam" flow.
 
 ## How the home page gets it
 

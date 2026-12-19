@@ -6,7 +6,7 @@
  * filled by the "connect Steam" flow); keep the return shape the same and
  * nothing that renders the inventory has to change.
  *
- * Shape (one entry per Steam asset; see docs/inventory.md):
+ * Shape (one entry per Steam asset; see docs/reference/inventory.md):
  *   { steam_id, fetched_at, items: [{ asset_id, market_hash_name, amount,
  *     tradable, marketable, float_value, paint_seed, acquired_at }] }
  */
