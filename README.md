@@ -10,7 +10,7 @@ Skinsense collects Counter-Strike 2 skin market data from CSFloat, Skinport and 
 | Developer | [Testing](docs/testing.md) | Running the tests and writing new ones |
 | Developer | [Integrations](docs/integrations/) | AWS (including Cognito), Neon and each marketplace API |
 | Developer | [Flows](docs/flows/) | A pipeline run and a sign-in, traced step by step |
-| Developer | [Reference](docs/reference/) | API, schema, jobs, configuration, change checklists, glossary |
+| Developer | [Reference](docs/reference/) | API, schema, jobs, configuration, inventory file, change checklists, glossary |
 | Everyone | [Business](docs/business/) | What data we collect and what's next, without code |
 
 ## How it works
@@ -53,7 +53,8 @@ skinsense/
     └── src/
         ├── auth/           # Cognito login gate
         ├── api/            # Authenticated fetch helper
-        ├── pages/          # Dashboard and admin pages
+        ├── pages/          # Admin page
+        ├── inventory/      # Home page: the user's inventory (mock JSON for now)
         ├── admin/          # Admin console (admins only)
         ├── pipeline/       # Pipeline health page
         └── components/     # Shared components
