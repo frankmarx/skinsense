@@ -79,9 +79,11 @@ function Root() {
 
 function SignedInApp({ email, isAdmin, sessionReady, signOut, sessionExpired, theme, toggleTheme }) {
 
-  // Waits for the user's groups, then sends non-admins home.
+  // Waits for the user's groups, then sends non-admins home. The wait must
+  // render an element, not null: a route with no element renders its child
+  // route directly, without the admin data the child reads.
   const adminOnly = (element) => {
-    if (!sessionReady) return null;
+    if (!sessionReady) return <p className="page muted">Loading admin panel…</p>;
     return isAdmin ? element : <Navigate to="/" replace />;
   };
 
