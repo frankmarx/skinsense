@@ -2,7 +2,8 @@
 
 Every route, its access level and its request and response shapes. Access levels are declared in `ROUTE_ACCESS` (`backend/chalicelib/routes/access.py`). User routes need a signed-in user's Cognito ID token; admin routes also need the `admin` group ([flows/sign-in.md](../flows/sign-in.md)).
 
-- **`GET /skin-data/items`** (user) — returns the current item master list from the database.
+- **`GET /skin-data/items`** (user) — returns one page of the item master list (`?limit=` up to 500, default 100; `?offset=`), as `{"items", "total", "limit", "offset"}`. Each item has `item_id`, `full_name`, `item_type`, `base_item`, `finish`, `wear` and `stat_track`.
+- **`POST /skin-data/items/lookup`** (user) — returns the item master rows for a list of names, in the same item shape: body `{"names": ["AK-47 | Redline (Field-Tested)", ...]}` (at most 1000 non-empty strings, matched exactly against `full_name`), response `{"items": [...]}`. Names with no row are left out. The home page uses it to load only the items in the user's inventory.
 - **`POST /events/sync`** (admin) — starts a manual run (returns `202` with the `event_id`). The body names exactly one of a schedule, a manager or a job:
   ```json
   {"schedule": "once_daily"}

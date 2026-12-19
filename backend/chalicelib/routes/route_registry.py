@@ -9,7 +9,10 @@ from chalicelib.routes.admin import (
     trigger_sync_handler,
 )
 from chalicelib.routes.auth import get_auth_config_handler
-from chalicelib.routes.skin_data import get_item_master_handler
+from chalicelib.routes.skin_data import (
+    get_item_master_handler,
+    lookup_items_handler,
+)
 
 
 def register_all_routes(app):
@@ -46,5 +49,9 @@ def register_all_routes(app):
     @app.route('/skin-data/items', methods=['GET'], cors=True, authorizer=cognito_authorizer)
     def get_items():
         return get_item_master_handler(app)
+
+    @app.route('/skin-data/items/lookup', methods=['POST'], cors=True, authorizer=cognito_authorizer)
+    def lookup_items():
+        return lookup_items_handler(app)
 
     validate_route_access(app)

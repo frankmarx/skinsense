@@ -8,8 +8,7 @@ import {
   useLocation,
 } from 'react-router-dom';
 import { Header } from './components/Header';
-import { PriceGrid as DashboardPage } from './pages/DashboardPage';
-import { authFetch } from './api/authFetch';
+import { InventoryPage } from './inventory/InventoryPage';
 import { AuthGate } from './auth/AuthGate';
 
 // The admin panel (run controls, run log, pipeline health) lives in its own
@@ -37,8 +36,6 @@ class AdminErrorBoundary extends React.Component {
     return this.props.children;
   }
 }
-
-const PAGE_SIZE = 500; // backend caps limit at 500
 
 // One catch-all data route around the app, the same setup as charonrecords,
 // so pages can use data-router hooks later.
@@ -81,42 +78,6 @@ function Root() {
 }
 
 function SignedInApp({ email, isAdmin, sessionReady, signOut, sessionExpired, theme, toggleTheme }) {
-  const [prices, setPrices] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('name-asc');
-
-  // Fetches every item by walking the paginated /skin-data/items endpoint.
-  const fetchPrices = async () => {
-    setLoading(true);
-    try {
-      const items = [];
-      let offset = 0;
-      let total = Infinity;
-      while (offset < total) {
-        const data = await authFetch(`/skin-data/items?limit=${PAGE_SIZE}&offset=${offset}`);
-        total = data.total ?? 0;
-        const page = data.items ?? [];
-        if (page.length === 0) break;
-        items.push(...page);
-        offset += page.length;
-      }
-      setPrices(items);
-      setError(null);
-    } catch (err) {
-      if (err.status === 401) sessionExpired();
-      else setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchPrices();
-    // Once per sign-in.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Waits for the user's groups, then sends non-admins home.
   const adminOnly = (element) => {
@@ -135,22 +96,11 @@ function SignedInApp({ email, isAdmin, sessionReady, signOut, sessionExpired, th
         signOut={signOut}
       />
       <Routes>
-        {/* Unknown paths go to the homepage, which is the item list for now. */}
+        {/* Unknown paths go to the homepage, which is the inventory item list for now. */}
         <Route path="/" element={<Navigate to="/inventory/items" replace />} />
         <Route
           path="/inventory/items"
-          element={
-            <DashboardPage
-              prices={prices}
-              loading={loading}
-              error={error}
-              fetchPrices={fetchPrices}
-              searchQuery={searchQuery}
-              setSearchQuery={setSearchQuery}
-              sortBy={sortBy}
-              setSortBy={setSortBy}
-            />
-          }
+          element={<InventoryPage sessionExpired={sessionExpired} />}
         />
         <Route
           path="/admin"

@@ -54,7 +54,7 @@ Pages have their own URLs (React Router, set up in `frontend/src/App.jsx` the sa
 
 | URL | Page |
 |---|---|
-| `/inventory/items` | Item list (`/` and unknown paths redirect here) |
+| `/inventory/items` | The user's inventory ([reference/inventory.md](reference/inventory.md)); `/` and unknown paths redirect here |
 | `/admin/actions` | Run now buttons and the run log (admins) |
 | `/admin/health` | Pipeline health (admins) |
 

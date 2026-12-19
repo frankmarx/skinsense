@@ -11,7 +11,7 @@ from chalice import Chalice
 
 from chalicelib.routes import access
 from chalicelib.routes.route_registry import register_all_routes
-from chalicelib.routes.skin_data import get_item_master_handler
+from chalicelib.routes.skin_data import get_item_master_handler, lookup_items_handler
 
 
 def _items_app(context, query_params=None):
@@ -76,4 +76,20 @@ def test_items_lets_a_signed_in_user_through():
     # (not a 401) shows the request got past the sign-in check.
     context = {'authorizer': {'claims': {'sub': 'user-123'}}}
     response = get_item_master_handler(_items_app(context, {'limit': 'x'}))
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize('context', [None, {}, {'authorizer': {'claims': {}}}])
+def test_lookup_rejects_requests_without_a_signed_in_user(context):
+    request = SimpleNamespace(context=context, raw_body=b'{}', json_body={})
+    response = lookup_items_handler(SimpleNamespace(current_request=request))
+    assert response.status_code == 401
+
+
+def test_lookup_lets_a_signed_in_user_through():
+    # A body without names is rejected before any database access, so a 400
+    # (not a 401) shows the request got past the sign-in check.
+    context = {'authorizer': {'claims': {'sub': 'user-123'}}}
+    request = SimpleNamespace(context=context, raw_body=b'{}', json_body={})
+    response = lookup_items_handler(SimpleNamespace(current_request=request))
     assert response.status_code == 400
