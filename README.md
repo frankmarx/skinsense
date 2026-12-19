@@ -2,6 +2,17 @@
 
 Skinsense collects Counter-Strike 2 skin market data from CSFloat, Skinport and market.csgo.com so prices and listings can be compared across marketplaces. [What we collect, in plain terms.](docs/business/data-coverage.md)
 
+## Documentation
+
+| Reader | Doc | What's in it |
+|---|---|---|
+| Developer | [Development](docs/development.md) | Setup, migrations, adding a feed, deployment, step by step |
+| Developer | [Testing](docs/testing.md) | Running the tests and writing new ones |
+| Developer | [Integrations](docs/integrations/) | AWS, Cognito, Neon and each marketplace API |
+| Developer | [Flows](docs/flows/) | A pipeline run and a sign-in, traced step by step |
+| Developer | [Reference](docs/reference/) | API, schema, jobs, configuration, change checklists, glossary |
+| Everyone | [Business](docs/business/) | What data we collect and what's next, without code |
+
 ## How it works
 
 An EventBridge schedule triggers a scheduler Lambda, which queues one SQS message per manager (an ordered group of jobs, usually one per marketplace). A consumer Lambda takes one message at a time and runs each job's three stages: extract from the marketplace API, save the raw response to S3 (bronze), and transform it into normalized tables in Neon PostgreSQL (silver). Every step is logged to Postgres.
@@ -18,17 +29,6 @@ The React frontend signs users in with Cognito and calls a Chalice API behind AP
 - **Replayable transforms.** Silver reads its input from bronze by operation ID, never from memory, so any transform can be re-run.
 - **Idempotent runs.** Duplicate EventBridge and SQS deliveries are detected, and upserts only write rows that changed, stamping lineage IDs.
 - **Observable.** Each run is logged as event, manager, job and operation, every row committed on its own so it survives a crash, and shown on the pipeline health page.
-
-## Documentation
-
-| Reader | Doc | What's in it |
-|---|---|---|
-| Developer | [Development](docs/development.md) | Setup, migrations, adding a feed, deployment, step by step |
-| Developer | [Testing](docs/testing.md) | Running the tests and writing new ones |
-| Developer | [Integrations](docs/integrations/) | AWS, Cognito, Neon and each marketplace API |
-| Developer | [Flows](docs/flows/) | A pipeline run and a sign-in, traced step by step |
-| Developer | [Reference](docs/reference/) | API, schema, jobs, configuration, change checklists, glossary |
-| Everyone | [Business](docs/business/) | What data we collect and what's next, without code |
 
 ## Project structure
 
