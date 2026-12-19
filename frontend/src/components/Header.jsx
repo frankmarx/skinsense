@@ -29,11 +29,18 @@ const SlidersIcon = () => (
   </Icon>
 );
 
+const UserIcon = () => (
+  <Icon>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21a8 8 0 0 1 16 0" />
+  </Icon>
+);
+
 /**
- * Site header. The sliders button links to the admin panel, and back to the
+ * Site header. The person button opens /account (profile and sign out). The sliders button links to the admin panel, and back to the
  * item list from inside it; it shows only for admins.
  */
-export const Header = ({ theme, toggleTheme, showAdminLink, userLabel, signOut }) => {
+export const Header = ({ theme, toggleTheme, showAdminLink, userLabel }) => {
   const { pathname } = useLocation();
   const inAdmin = pathname.startsWith('/admin');
   return (
@@ -62,9 +69,14 @@ export const Header = ({ theme, toggleTheme, showAdminLink, userLabel, signOut }
             <SlidersIcon />
           </Link>
         )}
-        <button type="button" onClick={signOut} className="btn btn-secondary">
-          Sign out
-        </button>
+        <Link
+          to="/account"
+          className={`btn btn-secondary btn-icon${pathname === '/account' ? ' is-active' : ''}`}
+          aria-label="Your account"
+          title="Your account"
+        >
+          <UserIcon />
+        </Link>
       </div>
     </header>
   );

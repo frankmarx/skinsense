@@ -5,11 +5,16 @@ import {
   Routes,
   Route,
   Navigate,
+  Outlet,
   useLocation,
 } from 'react-router-dom';
 import { Header } from './components/Header';
 import { InventoryPage } from './inventory/InventoryPage';
-import { AuthGate } from './auth/AuthGate';
+import { AuthProvider, RequireAuth, SignedOutOnly, useAuth } from './auth/AuthProvider';
+import { SignInPage } from './pages/SignInPage';
+import { SignUpPage } from './pages/SignUpPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { AccountPage } from './pages/AccountPage';
 
 // The admin panel (run controls, run log, pipeline health) lives in its own
 // chunk, loaded only when an admin opens an /admin URL.
@@ -56,10 +61,10 @@ function ScrollToTop() {
 }
 
 /**
- * Nothing renders until someone signs in: AuthGate shows the Cognito login
- * first, and the URL is kept, so signing in lands on the page that was asked
- * for. /admin pages are offered only to members of the `admin` group (the
- * backend enforces the group on admin routes either way).
+ * /sign-in, /sign-up and /forgot-password are open; every other page needs a
+ * signed-in user (RequireAuth sends visitors to /sign-in and back again).
+ * /admin pages are offered only to members of the `admin` group (the backend
+ * enforces the group on admin routes either way).
  */
 function Root() {
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
@@ -71,53 +76,65 @@ function Root() {
   const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
 
   return (
-    <AuthGate>
-      {(auth) => <SignedInApp {...auth} theme={theme} toggleTheme={toggleTheme} />}
-    </AuthGate>
+    <AuthProvider>
+      <ScrollToTop />
+      <Routes>
+        <Route path="/sign-in" element={<SignInPage />} />
+        <Route path="/sign-up" element={<SignedOutOnly><SignUpPage /></SignedOutOnly>} />
+        <Route path="/forgot-password" element={<SignedOutOnly><ForgotPasswordPage /></SignedOutOnly>} />
+        <Route
+          element={
+            <RequireAuth>
+              <SignedInLayout theme={theme} toggleTheme={toggleTheme} />
+            </RequireAuth>
+          }
+        >
+          {/* The homepage is the inventory item list for now. */}
+          <Route path="/" element={<Navigate to="/inventory/items" replace />} />
+          <Route path="/inventory/items" element={<InventoryRoute />} />
+          <Route path="/account" element={<AccountPage />} />
+          <Route path="/admin" element={<AdminRoute />}>
+            <Route index element={<Navigate to="actions" replace />} />
+            <Route path="actions" element={<AdminActionsView />} />
+            <Route path="health" element={<AdminHealthView />} />
+          </Route>
+          {/* Unknown paths go to the homepage. */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </AuthProvider>
   );
 }
 
-function SignedInApp({ email, isAdmin, sessionReady, signOut, sessionExpired, theme, toggleTheme }) {
-
-  // Waits for the user's groups, then sends non-admins home.
-  const adminOnly = (element) => {
-    if (!sessionReady) return null;
-    return isAdmin ? element : <Navigate to="/" replace />;
-  };
-
+function SignedInLayout({ theme, toggleTheme }) {
+  const { user } = useAuth();
   return (
     <div className="app-container">
-      <ScrollToTop />
       <Header
         theme={theme}
         toggleTheme={toggleTheme}
-        showAdminLink={isAdmin}
-        userLabel={email}
-        signOut={signOut}
+        showAdminLink={user.isAdmin}
+        userLabel={user.email}
       />
-      <Routes>
-        {/* Unknown paths go to the homepage, which is the inventory item list for now. */}
-        <Route path="/" element={<Navigate to="/inventory/items" replace />} />
-        <Route
-          path="/inventory/items"
-          element={<InventoryPage sessionExpired={sessionExpired} />}
-        />
-        <Route
-          path="/admin"
-          element={adminOnly(
-            <AdminErrorBoundary>
-              <Suspense fallback={<p className="page muted">Loading admin panel…</p>}>
-                <AdminConsole signOut={signOut} sessionExpired={sessionExpired} userLabel={email} />
-              </Suspense>
-            </AdminErrorBoundary>,
-          )}
-        >
-          <Route index element={<Navigate to="actions" replace />} />
-          <Route path="actions" element={<AdminActionsView />} />
-          <Route path="health" element={<AdminHealthView />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Outlet />
     </div>
+  );
+}
+
+function InventoryRoute() {
+  const { sessionExpired } = useAuth();
+  return <InventoryPage sessionExpired={sessionExpired} />;
+}
+
+// Non-admins who open an /admin URL go home.
+function AdminRoute() {
+  const { user, signOut, sessionExpired } = useAuth();
+  if (!user.isAdmin) return <Navigate to="/" replace />;
+  return (
+    <AdminErrorBoundary>
+      <Suspense fallback={<p className="page muted">Loading admin panel…</p>}>
+        <AdminConsole signOut={signOut} sessionExpired={sessionExpired} userLabel={user.email} />
+      </Suspense>
+    </AdminErrorBoundary>
   );
 }

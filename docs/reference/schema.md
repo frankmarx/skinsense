@@ -1,6 +1,6 @@
 # Schema
 
-Every table in the `skinsense` Postgres schema. [Diagram](schema.html). Models are in `backend/chalicelib/models/` (`silver/` and `common/`); the code wins if they disagree.
+Every table in the `skinsense` and `accounts` Postgres schemas. [Diagram](schema.html). Models are in `backend/chalicelib/models/` (`silver/`, `common/` and `accounts/`); the code wins if they disagree. Skin data and run logs live in `skinsense`; people and, later, billing live in `accounts`.
 
 ## Silver tables
 
@@ -41,6 +41,14 @@ One row per run level, each committed on its own so it survives a crash. How the
 | `operation_log_details` | `op_id`, `job_id`, `stage`, `action`, `status`, `record_count`, `error_message` | `op_id` of `bronze_load` names the bronze object |
 
 All four have `start_time` and `end_time`. Status values are in [flows/pipeline-run.md](../flows/pipeline-run.md#statuses).
+
+## Account tables (`accounts` schema)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `account` | `account_id` (UUID), `cognito_sub` (unique), `email` (lowercased, indexed, not unique), `name`, `created_at`, `updated_at` | one row per Cognito user, written by `GET /me`; `updated_at` moves only when the email or name changes |
+
+How rows get created and the Stripe tables planned next to it: [flows/accounts.md](../flows/accounts.md).
 
 ## Useful queries
 
