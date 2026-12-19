@@ -1,6 +1,6 @@
 # Schema
 
-Every table in the `skinsense` Postgres schema. Models are in `backend/chalicelib/models/` (`silver/` and `common/`); the code wins if they disagree.
+Every table in the `skinsense` Postgres schema. [Diagram](schema.html). Models are in `backend/chalicelib/models/` (`silver/` and `common/`); the code wins if they disagree.
 
 ## Silver tables
 
