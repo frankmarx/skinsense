@@ -126,7 +126,9 @@ function InventoryRoute() {
   return <InventoryPage sessionExpired={sessionExpired} />;
 }
 
-// Non-admins who open an /admin URL go home.
+// Non-admins who open an /admin URL go home. Never return null here: React
+// Router would then render the child view outside AdminPanel's Outlet, with no
+// outlet context. RequireAuth already waits for the user, so `user` is set.
 function AdminRoute() {
   const { user, signOut, sessionExpired } = useAuth();
   if (!user.isAdmin) return <Navigate to="/" replace />;
