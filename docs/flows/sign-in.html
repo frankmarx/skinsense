@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#0b0d12;--muted:#5b6475;--border:#c9ceda;--accent:#2f6f99;--soft:rgba(47,111,153,.1);--hl:#8a6d1f}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0d12;--card:#1b2130;--text:#eef0f4;--muted:#98a1b3;--border:#2c3446;--accent:#6fa8cf;--soft:rgba(111,168,207,.12);--hl:#d4b25a}}
+*{box-sizing:border-box}
+body{margin:0;padding:40px 24px;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.45}
+main{max-width:1100px;margin:0 auto}
+h1{font-family:'Space Grotesk',system-ui,sans-serif;font-weight:600;font-size:26px;margin:0 0 6px}
+.lede{color:var(--muted);margin:0 0 32px;max-width:70ch}
+h2{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:32px 0 12px;font-weight:600}
+.row{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;row-gap:12px}
+.box{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;min-width:150px;flex:1}
+.box b{display:block;font-size:14px}
+.box span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.box.store{border-color:var(--accent);background:var(--soft)}
+.box.ext{border-style:dashed}
+.arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:72px;padding:0 6px;color:var(--accent);font-size:11px;text-align:center}
+.arrow::after{content:'';display:block;width:100%;height:2px;background:var(--accent);margin-top:4px;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 8px),transparent 0);}
+.arrow i{font-style:normal;color:var(--muted)}
+.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+.steps li{position:relative;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px 12px 52px;margin-bottom:10px;counter-increment:s}
+.steps li::before{content:counter(s);position:absolute;left:14px;top:12px;width:24px;height:24px;border-radius:50%;background:var(--soft);color:var(--accent);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.steps li b{display:block;font-size:14px}
+.steps li span{font-size:13px;color:var(--muted)}
+.lanes{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:10px}
+.lane{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px}
+.lane h3{margin:0 0 8px;font-size:13px}
+.lane p{margin:0 0 6px;font-size:12px;color:var(--muted)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+.note{font-size:12px;color:var(--muted);margin-top:24px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--border);color:var(--muted);margin:2px 4px 0 0}
+.tag.fail{color:#b4432f;border-color:#b4432f}
+.tag.ok{color:#2e7d4f;border-color:#2e7d4f}
+</style>
+</head>
+<body>
+<main>
+<h1>Sign-in</h1>
+<p class="lede">From the login form to an authorized API call. The details are in <a href="sign-in.md">sign-in.md</a>.</p>
+<div class="lanes" style="--n:4">
+  <div class="lane"><h3>Browser</h3><p>1. Calls public <code>GET /config</code></p><p>3. Shows the Authenticator form</p><p>5. Sends <code>Bearer &lt;ID token&gt;</code></p><p>Shows the gear only if <code>cognito:groups</code> has <code>admin</code></p></div>
+  <div class="lane"><h3>Cognito</h3><p>4. Checks email and password, returns ID token with groups</p></div>
+  <div class="lane"><h3>API Gateway</h3><p>6. Authorizer validates the token</p><p>Missing, invalid or expired: <span class="tag fail">401</span>, Lambda never runs</p></div>
+  <div class="lane"><h3>API Lambda</h3><p>2. Returns pool and client IDs</p><p>7. <code>ROUTE_ACCESS</code> check: <code>user</code> needs claims, <code>admin</code> needs the group</p><p>Not admin: <span class="tag fail">403</span></p></div>
+</div>
+<p class="note">Locally, <code>chalice local</code> skips token verification, so test the 401 path on a deployed stage.</p>
+</main>
+</body>
+</html>

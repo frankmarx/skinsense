@@ -7,7 +7,7 @@ feed or scheduling one means editing this file (plus the ETL class it
 names). The runner (``chalicelib.orchestration.runner``) executes these
 definitions and validates them at import time.
 
-Terminology (see docs/pipeline.md):
+Terminology (see docs/reference/glossary.md):
 
 - **Event**: one EventBridge schedule trigger, or one manual run from the
   admin panel. Dispatches one SQS message per manager. One

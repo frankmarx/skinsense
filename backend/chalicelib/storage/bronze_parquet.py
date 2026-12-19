@@ -19,7 +19,7 @@ file when filtering on the sort column, e.g.::
     WHERE market_hash_name = 'AK-47 | Redline (Field-Tested)'
 
 pyarrow is **not** in requirements.txt: the SQS consumer Lambda gets it from
-the AWS SDK for pandas managed layer (see README, "Upgrading the pyarrow layer"), and it is
+the AWS SDK for pandas managed layer (see docs/development.md, "Upgrading the pyarrow layer"), and it is
 imported lazily inside the functions below so the API and scheduler Lambdas
 (which import the same modules but have no layer) still start.
 
@@ -34,7 +34,8 @@ column projection and row-group filtering; ``latest_bronze_parquet`` finds
 a feed's most recently written snapshot (e.g. for a feed that reuses
 another feed's bronze).
 
-Memory: a full market.csgo.com export (~1.3M rows) is ~0.4 GB as Arrow.
+Memory: a full market.csgo.com export (~1.3M rows) is ~0.4 GB as Arrow
+(budget in docs/flows/parquet-snapshots.md).
 ``put_bronze_parquet`` sorts by computing sort indices and writing one
 row group at a time, so it never holds a second sorted copy.
 """
