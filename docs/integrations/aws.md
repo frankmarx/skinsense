@@ -9,7 +9,7 @@ Every AWS resource Skinsense uses, per stage, and the settings that matter. Regi
 | Function | Trigger | Settings |
 |---|---|---|
 | `skinsense-backend-<stage>-scheduler_<schedule>` | EventBridge rule, one per enabled schedule | dispatch only |
-| `skinsense-backend-<stage>-sqs-consumer` | SQS, `batch_size=1` | reserved concurrency 1, 900 s timeout, 2048 MB, AWS SDK for pandas layer |
+| `skinsense-backend-<stage>-sqs-consumer` | SQS, `batch_size=1` | reserved concurrency 1, 900 s timeout, 2048 MB ([why](../flows/parquet-snapshots.md#memory)), AWS SDK for pandas layer |
 | `skinsense-backend-<stage>` | API Gateway | reserved concurrency 5 |
 
 The consumer's reserved concurrency of 1 is what keeps managers from overlapping ([flows/pipeline-run.md](../flows/pipeline-run.md#ordering-and-concurrency)). Only the consumer has the pyarrow layer; upgrading it is in [development.md](../development.md#upgrading-the-pyarrow-layer).
@@ -35,7 +35,7 @@ One cron rule per schedule listed in the stage's `ENABLED_SCHEDULES`. Dev enable
 | dev | `skinsense-raw-data-dev` |
 | prod | `skinsense-raw-data` |
 
-Keys are `<datasource>/<feed>/<op_id>.json.gz`, or an `<op_id>/` prefix for multi-file feeds. Feed-specific layouts (such as market.csgo.com's Parquet copy) are in each marketplace's integration doc.
+Keys are `<datasource>/<feed>/<op_id>.json.gz`, or an `<op_id>/` prefix for multi-file feeds. Feed-specific layouts are in each marketplace's integration doc; the market.csgo.com Parquet copy is in [flows/parquet-snapshots.md](../flows/parquet-snapshots.md).
 
 ```bash
 aws s3 ls s3://skinsense-raw-data-dev/csfloat/item_listings/
@@ -55,6 +55,36 @@ records = get_bronze(bronze_key('csfloat', 'item_listings', '<op_id>'))
 | prod | `skinsense/production/config` |
 
 Each holds only `DB_URL`, `CSFLOAT_API_KEY` and `MARKET_CSGO_API_KEY`. A blank env var falls back to the secret.
+
+## Cognito
+
+The user pool settings the app depends on, and how to add users. How sign-in works at runtime is in [flows/sign-in.md](../flows/sign-in.md).
+
+Each stage's pool and app client IDs are `COGNITO_USER_POOL_ID` and `COGNITO_CLIENT_ID` in `backend/.chalice/config.json`. The frontend gets them from `GET /config`, so there is no Amplify CLI, no `amplify/` folder and no build-time Cognito config.
+
+### Required settings
+
+- **Self sign-up disabled:** "Only allow administrators to create users".
+- **App client:** public (no secret), with `ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`.
+- **`admin` group:** members get the admin console and admin routes.
+
+For "Forgot your password?" to work:
+
+- **Account recovery:** "Email only" (Sign-in experience > Account recovery), with self-service recovery on.
+- **Attribute verification:** "Send email message, verify email address" (Sign-up experience > Attribute verification and user account confirmation). Without it, Cognito answers every reset request with "no registered/verified email".
+- **Verified email on each user:** `email_verified` = true.
+
+### Adding a user or admin
+
+1. AWS console > Cognito > the stage's user pool > Users > Create user. Enter the email, send an invitation (or set a temporary password) and tick "Mark email address as verified".
+2. For an admin, open the user > Group memberships > Add user to group > `admin`.
+3. The user signs in and sets a new password.
+
+A user created without a verified email can't reset their password: open the user > Edit > tick it. A user still on their temporary password (status "Force change password") can't reset either: they sign in with the temporary password first, or an admin resends the invitation.
+
+### Deploy requirement
+
+`build_cognito_authorizer()` runs at import time, so `chalice deploy` and `chalice local` fail with a `RuntimeError` if `COGNITO_USER_POOL_ID` or `AWS_ACCOUNT_ID` is missing. This is intentional: deploying admin and user routes without an authorizer would leave them unprotected.
 
 ## API Gateway
 

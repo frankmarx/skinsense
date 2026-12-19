@@ -16,15 +16,14 @@ Which manager runs each feed is in [reference/jobs.md](../reference/jobs.md). Or
 ### `item_listing_details`
 
 - `GET /full-export/USD.json` (index), then every chunk `GET /full-export/<chunk>.json` (about 1.1 to 1.4M listings). Chunks are downloaded in `bronze_load`, throttled to at most 4 requests/s: more than 5/s gets the key deleted.
-- Bronze: `market_csgo/item_listing_details/<op_id>/index.json.gz` plus one `<op_id>/<chunk>.json.gz` per chunk, and the whole snapshot as one Parquet file sorted by `market_hash_name` at `market_csgo/item_listing_details_parquet/snapshot_date=<YYYY-MM-DD>/<op_id>.parquet`.
-- The JSON is the source of truth; Parquet can be rebuilt from it and is queryable directly (DuckDB: `read_parquet('s3://<bucket>/market_csgo/item_listing_details_parquet/*/*.parquet', hive_partitioning = true, union_by_name = true)`).
-- Silver reads only the Parquet file, and only rows for tracked items (`track_listings = true`), narrowed further by an optional `market_hash_names`. Bronze always gets the whole export, so newly tracked items can be backfilled.
+- Bronze: `market_csgo/item_listing_details/<op_id>/index.json.gz` plus one `<op_id>/<chunk>.json.gz` per chunk, and a sorted Parquet copy of the whole snapshot ([flows/parquet-snapshots.md](../flows/parquet-snapshots.md)). Bronze always gets the whole export, so newly tracked items can be backfilled.
+- Silver reads only the Parquet file, and only rows for tracked items (`track_listings = true`), narrowed further by an optional `market_hash_names`.
 - Writes `item_listing_detail`, keyed by (`datasource_id`, `listing_id`), where `listing_id` is the offer `id` (not `<classid>_<instanceid>`, which many listings share). `list_price` = mills / 1000; `stamp` is UTC+3 and converted to UTC. `def_index` and `listing_type` are always NULL; `is_stattrak`/`is_souvenir` come from the name prefix.
-- Bad rows: `bronze_load` counts values the Parquet copy stored as null (by column, plus `_row_length` for rows that don't match the index `format`); `silver_transform` counts `invalid`, `duplicate` and `unresolved_item` rows. See [flows/pipeline-run.md](../flows/pipeline-run.md#bad-rows).
+- Bad rows: `bronze_load` counts values the Parquet copy stored as null (by column, plus `_row_length` for rows that don't match the index `format`); `silver_transform` counts `invalid`, `duplicate` and `unresolved_item` rows.
 
 ### `item_master`
 
-- Downloads nothing. Reads `market_hash_name` and `type` from the newest `item_listing_details` Parquet snapshot (optional `source_op_id` picks an older one). Bronze holds a pointer to the snapshot used.
+- Downloads nothing. Reads `market_hash_name` and `type` from the newest `item_listing_details` Parquet snapshot (optional `source_op_id` picks an older one). Bronze holds a pointer to the snapshot used, at `market_csgo/item_master/<op_id>.json.gz`.
 - Syncs `item_master` and is the preferred category source: it overwrites `item_type`. Covers items with a live offer (about 27.8k). Matching rules are in [reference/schema.md](../reference/schema.md#item_master).
 
 ### `item_listings`

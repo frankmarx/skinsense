@@ -32,7 +32,7 @@ From `frontend/`: `npm run dev` (port 3000), `npm run lint`, `npm run build`.
 ## Docs
 
 - Each doc has one reader and one job; each fact lives in one place and other docs link to it.
-- Layout: README (big picture), `docs/development.md` (full step-by-step detail), `docs/testing.md`, `docs/integrations/` (AWS, Cognito, Neon, each marketplace), `docs/flows/` (a process traced step by step), `docs/reference/` (API, schema, jobs, configuration, checklists, glossary), `docs/business/` (for non-programmers, no code).
+- Layout: README (big picture), `docs/development.md` (full step-by-step detail), `docs/testing.md`, `docs/integrations/` (AWS including Cognito, Neon, each marketplace), `docs/flows/` (a process traced step by step), `docs/reference/` (API, schema, jobs, configuration, checklists, glossary), `docs/business/` (for non-programmers, no code).
 - Short and plain, except `development.md`. Diagrams are self-contained HTML files next to their doc.
 - Update docs in the same PR as the code. Delete outdated info; don't mark it as old.
 

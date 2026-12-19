@@ -48,7 +48,7 @@ Open `http://localhost:3000` (use `localhost`, not `127.0.0.1`; it must match th
 VITE_API_URL=http://127.0.0.1:8000
 ```
 
-Sign in with a user from the dev user pool ([adding a user](integrations/cognito.md#adding-a-user-or-admin)).
+Sign in with a user from the dev user pool ([adding a user](integrations/aws.md#adding-a-user-or-admin)).
 
 Before committing frontend changes: `npm run lint` and `npm run build`.
 

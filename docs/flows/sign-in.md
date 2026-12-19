@@ -1,6 +1,6 @@
 # Sign-in
 
-How a user gets from the login form to an authorized API call, and what happens when a token is rejected. [Diagram](sign-in.html). The Cognito pool settings and adding users are in [integrations/cognito.md](../integrations/cognito.md).
+How a user gets from the login form to an authorized API call, and what happens when a token is rejected. [Diagram](sign-in.html). The Cognito pool settings and adding users are in [integrations/aws.md](../integrations/aws.md#cognito).
 
 The whole app sits behind the login: nothing but the sign-in form renders until someone signs in, and every API route except `GET /config` needs a signed-in user's token. The admin console (run controls, run log, pipeline health) is for members of the `admin` group only.
 
