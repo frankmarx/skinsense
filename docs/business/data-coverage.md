@@ -10,9 +10,9 @@ We collect from CSFloat, Skinport and market.csgo.com. We pull from all three on
 
 | Data | What it means | CSFloat | Skinport | market.csgo.com |
 |---|---|---|---|---|
-| Item catalog | The list of every skin and its category (rifle, knife, sticker) | names only | yes | yes, preferred for categories |
-| Daily price and supply | For each skin, each day: the cheapest price and how many are listed | yes | yes, plus highest, average and suggested price | yes |
-| Individual listings | Each listing's price, wear (float) and pattern, for the skins we track | yes | no | yes |
+| Item Master | The list of every skin and its category (rifle, knife, sticker) | names only | yes | yes, preferred for categories |
+| Item Listing | For each skin, each day: the cheapest price and how many are listed | yes | yes, plus highest, average and suggested price | yes |
+| Item Listing Detail | Each listing's price, wear (float) and pattern, for the skins we track | yes | no | yes |
 | Sales | What actually sold, and for how much | no | stored, not processed yet | no |
 
 All prices are converted to US dollars, so the marketplaces can be compared side by side. We also keep an untouched copy of every response, so new questions can be answered from data we already have.
