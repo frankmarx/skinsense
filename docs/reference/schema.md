@@ -19,7 +19,7 @@ Only `item_master` is exposed through the API ([api.md](api.md)).
 
 ### `item_master`
 
-- Synced by `sync_item_master` (`etl/shared/item_master.py`). Each name is matched to `full_name` exactly, with no case folding: Steam has distinct names like `Sticker | NiKo | Paris 2023` and `Sticker | niko  | Paris 2023`. Changed rows are updated, new names inserted, and a renamed item gets a new row.
+- Synced by `sync_item_master` (`etl/shared/item_master.py`; step by step in [flows/sync-item-master.md](../flows/sync-item-master.md)). Each name is matched to `full_name` exactly, with no case folding: Steam has distinct names like `Sticker | NiKo | Paris 2023` and `Sticker | niko  | Paris 2023`. Changed rows are updated, new names inserted, and a renamed item gets a new row.
 - `item_type` uses market.csgo.com's vocabulary (`Rifle`, `Knife`, `Sticker`, `Charm`, ...). market.csgo.com overwrites it; Skinport only sets it on insert.
 - `base_item`, `finish` and `wear` come from the name (`etl/shared/market_hash_name.py`). `wear` is set only by a trailing `(Factory New)`, `(Minimal Wear)`, `(Field-Tested)`, `(Well-Worn)` or `(Battle-Scarred)`, otherwise `Unknown`. A sticker's `(Holo)` and tournament stay in `finish`.
 - `parent_item_id` links an item to its skin in `parent_item_master`. Only items with a real wear or a name starting with `★` get one (vanilla knives have finish `Default`); stickers, cases and the like stay NULL. `link_parent_items` (`etl/shared/item_master.py`) runs after `sync_item_master` and after `bulk_get_or_create_items` inserts: it creates missing parents, links rows, and clears the parent of rows that fell out of scope.

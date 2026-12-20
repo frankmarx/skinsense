@@ -33,6 +33,10 @@ from chalicelib.models import Datasource, ItemMaster
 
 logger = logging.getLogger('chalice')
 
+# Every batched write here is one statement per batch, never a per-row
+# executemany: inserts are a multi-row INSERT ... VALUES, updates join an
+# unnest() of arrays (see _UPDATE_ITEMS), like conditional_upsert.
+
 # pg_advisory_xact_lock key that serializes item_master inserts. Any
 # constant works as long as every writer uses the same one.
 ITEM_MASTER_LOCK_KEY = 7_302_011
@@ -281,7 +285,7 @@ def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
             if name not in item_map
         ]
         for batch in _batches(new_records, WRITE_BATCH_SIZE):
-            db.execute(pg_insert(ItemMaster), batch)
+            db.execute(pg_insert(ItemMaster).values(batch))
         for record in new_records:
             item_map[record['full_name']] = record['item_id']
         db.flush()
@@ -385,7 +389,7 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
     if new_records:
         logger.info(f"item_master sync: inserting {len(new_records):,} new items")
     for batch in _batches(new_records, WRITE_BATCH_SIZE):
-        db.execute(pg_insert(ItemMaster), batch)
+        db.execute(pg_insert(ItemMaster).values(batch))
     db.flush()
 
     parent_counts = link_parent_items(db, op_id)

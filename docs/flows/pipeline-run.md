@@ -21,6 +21,8 @@ How a run gets from an EventBridge trigger (or a manual run) to silver, and what
 
 `POST /events/sync` (admin, [reference/api.md](../reference/api.md)) and `backend/dev-scripts/aws-dev.py` dispatch a schedule, a manager, or a single job (wrapped in a one-job manager named `manual_<job>`). Manual events have `source = 'manual'`, a generated `event_id`, and as `event_name` whatever was run. From here on the run is the same as a scheduled one.
 
+`backend/dev-scripts/run_job.py` runs a job from your machine with no queue ([development.md](../development.md#4-running-a-job-from-your-machine)). It writes the same log rows under an event with `source = 'local'`.
+
 ## 2. Consume (one manager per invocation)
 
 1. The consumer claims the manager row:
