@@ -4,7 +4,7 @@ How to run the backend tests and how to write new ones. Commands run from `backe
 
 ## Markers
 
-- `db`: uses the `db_session` fixture and needs the local test Postgres. Without `make test-local` these are skipped.
+- `db`: uses the `db_session` fixture and needs the local test Postgres. Without `make test-local` these are skipped. `db_session` has its own connection, separate from the app's, so commit test data before calling the code under test.
 - `live`: calls a real marketplace API and needs keys. Skip unless you mean to hit the API.
 
 S3 is always mocked with moto.
