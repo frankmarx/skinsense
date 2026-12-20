@@ -3,6 +3,7 @@ from chalicelib.routes.access import (
     build_cognito_authorizer,
     validate_route_access,
 )
+from chalicelib.routes.account import get_me_handler
 from chalicelib.routes.admin import (
     get_logs_handler,
     get_manager_logs_handler,
@@ -45,6 +46,10 @@ def register_all_routes(app):
     @app.route('/config', methods=['GET'], cors=True)
     def get_config():
         return get_auth_config_handler()
+
+    @app.route('/me', methods=['GET'], cors=True, authorizer=cognito_authorizer)
+    def get_me():
+        return get_me_handler(app)
 
     @app.route('/skin-data/items', methods=['GET'], cors=True, authorizer=cognito_authorizer)
     def get_items():

@@ -48,17 +48,19 @@ Open `http://localhost:3000` (use `localhost`, not `127.0.0.1`; it must match th
 VITE_API_URL=http://127.0.0.1:8000
 ```
 
-Sign in with a user from the dev user pool ([adding a user](integrations/aws.md#adding-a-user-or-admin)).
+Sign in at `/sign-in` with a user from the dev user pool ([adding a user](integrations/aws.md#adding-a-user-or-admin)), or create one at `/sign-up` if the pool has self-registration on.
 
 Pages have their own URLs (React Router, set up in `frontend/src/App.jsx` the same way as charonrecords):
 
 | URL | Page |
 |---|---|
+| `/sign-in`, `/sign-up`, `/forgot-password` | Account pages, the only ones open to signed-out visitors ([flows/accounts.md](flows/accounts.md)) |
+| `/account` | Profile and sign out |
 | `/inventory/items` | The user's inventory ([reference/inventory.md](reference/inventory.md)); `/` and unknown paths redirect here |
 | `/admin/actions` | Run now buttons and the run log (admins) |
 | `/admin/health` | Pipeline health (admins) |
 
-To add a page, add a `<Route>` in `App.jsx`; admin pages go under the `/admin` route and read the admin data with `useOutletContext()`. Any host serving the built app needs an SPA rewrite (unknown paths to `index.html`), or a refresh on `/admin/health` returns 404. The Vite dev server already does this.
+To add a page, add a `<Route>` in `App.jsx`. Routes inside the `RequireAuth` route need a signed-in user, and `useAuth()` gives the user and `sessionExpired`. Admin pages go under the `/admin` route and read the admin data with `useOutletContext()`. Any host serving the built app needs an SPA rewrite (unknown paths to `index.html`), or a refresh on `/admin/health` returns 404. The Vite dev server already does this.
 
 Before committing frontend changes: `npm run lint` and `npm run build`.
 
@@ -77,6 +79,8 @@ After changing a model in `models/`, from `backend/`:
    2. Reset the Neon test branch from `main` ([integrations/neon.md](integrations/neon.md)).
    3. Edit the model and run `make update-test-database` again.
 4. Update everything else the column touches: [reference/checklists.md](reference/checklists.md).
+
+A model in a new Postgres schema (like `accounts`) needs `CREATE SCHEMA IF NOT EXISTS` at the top of its migration; autogenerate doesn't write it.
 
 Manual equivalent:
 

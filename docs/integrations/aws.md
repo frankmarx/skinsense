@@ -60,15 +60,16 @@ Each holds only `DB_URL`, `CSFLOAT_API_KEY` and `MARKET_CSGO_API_KEY`. A blank e
 
 The user pool settings the app depends on, and how to add users. How sign-in works at runtime is in [flows/sign-in.md](../flows/sign-in.md).
 
-Each stage's pool and app client IDs are `COGNITO_USER_POOL_ID` and `COGNITO_CLIENT_ID` in `backend/.chalice/config.json`. The frontend gets them from `GET /config`, so there is no Amplify CLI, no `amplify/` folder and no build-time Cognito config.
+Each stage's pool and app client IDs are `COGNITO_USER_POOL_ID` and `COGNITO_CLIENT_ID` in `backend/.chalice/config.json`. The frontend gets them from `GET /config` and calls Cognito's API directly, so there is no Amplify, no `amplify/` folder and no build-time Cognito config.
 
 ### Required settings
 
-- **Self sign-up disabled:** "Only allow administrators to create users".
-- **App client:** public (no secret), with `ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`.
+- **Sign-in identifier:** email (users sign in with their email, which is also their Cognito username).
+- **App client:** public (no secret), with `ALLOW_USER_PASSWORD_AUTH` (what `/sign-in` uses) and `ALLOW_REFRESH_TOKEN_AUTH`.
+- **Self-registration:** on for `/sign-up` to work (Sign-up > Self-registration). While it's off, `/sign-up` shows "Sign-up is closed for now" and only admins can create users. With it on, anyone can make an account and use every `user` route.
 - **`admin` group:** members get the admin console and admin routes.
 
-For "Forgot your password?" to work:
+For `/sign-up` codes and `/forgot-password` to work:
 
 - **Account recovery:** "Email only" (Sign-in experience > Account recovery), with self-service recovery on.
 - **Attribute verification:** "Send email message, verify email address" (Sign-up experience > Attribute verification and user account confirmation). Without it, Cognito answers every reset request with "no registered/verified email".
