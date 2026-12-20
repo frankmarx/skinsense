@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Index, String, text
+from sqlalchemy import Boolean, Column, ForeignKey, Index, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from chalicelib.db import Base
@@ -24,6 +24,10 @@ class ItemMaster(Base):
     ``base_item`` and ``finish`` are parsed from the name (see
     chalicelib.etl.shared.market_hash_name): "StatTrak™ AK-47 | Redline
     (Field-Tested)" -> base_item "AK-47", finish "Redline".
+
+    ``parent_item_id`` groups an item's wear, StatTrak™ and Souvenir
+    variants under one skin (see ParentItemMaster). NULL for items with no
+    real wear and no leading "★" (stickers, cases, ...).
     """
     __tablename__ = 'item_master'
     __table_args__ = (
@@ -35,6 +39,7 @@ class ItemMaster(Base):
         ),
         # ETLs resolve item_ids by name.
         Index('idx_item_master_full_name', 'full_name'),
+        Index('idx_item_master_parent_item_id', 'parent_item_id'),
         {'schema': 'skinsense'},
     )
 
@@ -49,10 +54,16 @@ class ItemMaster(Base):
     # True means we pull individual listings for this item.
     track_listings = Column(Boolean, nullable=False, default=False, server_default=text('false'))
     souvenir = Column(Boolean, nullable=False, default=False, server_default=text('false'))
+    parent_item_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey('skinsense.parent_item_master.parent_item_id', name='fk_item_master_parent_item_id'),
+        nullable=True,
+    )
     ins_op_id = Column(UUID(as_uuid=True), nullable=False)
     upd_op_id = Column(UUID(as_uuid=True), nullable=False)
 
     # Relationships
+    parent = relationship("ParentItemMaster", back_populates="items")
     day_sales = relationship("ItemDaySales", back_populates="item")
     day_listings = relationship("ItemDayListing", back_populates="item")
     listing_details = relationship("ItemListingDetail", back_populates="item")

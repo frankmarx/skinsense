@@ -16,6 +16,9 @@ released when the ETL's transaction commits or rolls back.
 Where duplicate rows already exist for a name, lookups resolve to one of
 them (the lowest item_id, so the choice is stable) and the item master
 sync updates all of them.
+
+Every path that writes item_master rows ends with ``link_parent_items``,
+which keeps parent_item_master and item_master.parent_item_id in step.
 """
 import uuid
 from collections import defaultdict
@@ -24,7 +27,7 @@ from sqlalchemy import bindparam, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from chalicelib.datasources import DatasourceInfo
-from chalicelib.etl.shared.market_hash_name import parse_market_hash_name
+from chalicelib.etl.shared.market_hash_name import NO_FINISH, WEARS, parse_market_hash_name
 from chalicelib.models import Datasource, ItemMaster
 
 # pg_advisory_xact_lock key that serializes item_master inserts. Any
@@ -73,6 +76,79 @@ def item_attributes_from_name(market_hash_name: str) -> dict:
         'stat_track': stat_track,
         'souvenir': souvenir,
     }
+
+
+# Which item_master rows get a parent: a real wear, or a leading star
+# (knives and gloves, vanilla ones included). Decided from the name alone,
+# so rows inserted without a category are covered too.
+_PARENT_SCOPE = (
+    "(im.wear IN :wears OR im.full_name LIKE '★%') "
+    "AND im.base_item IS NOT NULL AND im.finish IS NOT NULL"
+)
+
+_INSERT_PARENTS = text(f"""
+    INSERT INTO skinsense.parent_item_master
+        (parent_item_id, name, base_item, finish, ins_op_id, upd_op_id)
+    SELECT gen_random_uuid(),
+           CASE WHEN s.finish = :no_finish THEN s.base_item
+                ELSE s.base_item || ' | ' || s.finish END,
+           s.base_item, s.finish, :op_id, :op_id
+    FROM (
+        SELECT DISTINCT im.base_item, im.finish
+        FROM skinsense.item_master im
+        WHERE {_PARENT_SCOPE}
+    ) s
+    ON CONFLICT (base_item, finish) DO NOTHING
+""").bindparams(bindparam('wears', expanding=True))
+
+_LINK_PARENTS = text(f"""
+    UPDATE skinsense.item_master im
+    SET parent_item_id = p.parent_item_id, upd_op_id = :op_id
+    FROM skinsense.parent_item_master p
+    WHERE p.base_item = im.base_item AND p.finish = im.finish
+      AND {_PARENT_SCOPE}
+      AND im.parent_item_id IS DISTINCT FROM p.parent_item_id
+""").bindparams(bindparam('wears', expanding=True))
+
+_UNLINK_OUT_OF_SCOPE = text(f"""
+    UPDATE skinsense.item_master im
+    SET parent_item_id = NULL, upd_op_id = :op_id
+    WHERE im.parent_item_id IS NOT NULL
+      AND NOT ({_PARENT_SCOPE})
+""").bindparams(bindparam('wears', expanding=True))
+
+
+def link_parent_items(db, op_id=None) -> dict:
+    """
+    Keeps skins grouped: creates a parent_item_master row for every
+    (base_item, finish) among in-scope items that has none, points each
+    in-scope item_master row at its parent, and clears the parent of rows
+    that fell out of scope (e.g. after a parser fix). In scope means a
+    real wear or a name starting with "★" (``_PARENT_SCOPE``).
+
+    Set-based and idempotent over the whole table, so it also backfills.
+    Call it inside the item_master advisory lock (every caller here holds
+    it), so concurrent loads cannot race on new parents; the unique
+    (base_item, finish) constraint backs that up. Rows it changes get
+    ``upd_op_id = op_id``; new parents get both lineage columns set to it.
+
+    Args:
+        db: SQLAlchemy session (inside the ETL's transaction).
+        op_id: The loading operation's UUID; a fresh one when omitted.
+
+    Returns:
+        dict: 'parents_inserted', 'items_linked', 'items_unlinked'.
+    """
+    params = {
+        'op_id': op_id if op_id is not None else uuid.uuid4(),
+        'wears': list(WEARS),
+        'no_finish': NO_FINISH,
+    }
+    inserted = db.execute(_INSERT_PARENTS, params).rowcount
+    linked = db.execute(_LINK_PARENTS, {k: params[k] for k in ('op_id', 'wears')}).rowcount
+    unlinked = db.execute(_UNLINK_OUT_OF_SCOPE, {k: params[k] for k in ('op_id', 'wears')}).rowcount
+    db.flush()
+    return {'parents_inserted': inserted, 'items_linked': linked, 'items_unlinked': unlinked}
 
 
 def lock_item_master(db) -> None:
@@ -156,6 +232,8 @@ def get_or_create_item(db, full_name: str, item_type: str = None, wear: str = No
         )
         db.add(item)
         db.flush()
+        link_parent_items(db, lineage_id)
+        db.refresh(item)
 
     return item
 
@@ -203,6 +281,8 @@ def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
         for record in new_records:
             item_map[record['full_name']] = record['item_id']
         db.flush()
+        if new_records:
+            link_parent_items(db, op_id)
 
     return item_map
 
@@ -214,7 +294,8 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
     a new row for every name with no match.
 
     Columns written: item_type (the category given per name) and the
-    columns parsed from the name (``NAME_COLUMNS``). track_listings is never
+    columns parsed from the name (``NAME_COLUMNS``), then parent_item_id
+    through ``link_parent_items``. track_listings is never
     touched. Updated rows get ``upd_op_id = op_id``; inserted rows get
     both lineage columns set to it; unchanged rows are left as they are.
 
@@ -236,7 +317,7 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         dict: 'names' (distinct names loaded), 'matched' (item_master rows
         found for them), 'matched_names', 'duplicate_names' (names with
         more than one row), 'updated' (matched rows changed), 'unchanged',
-        'inserted' (new rows).
+        'inserted' (new rows), plus link_parent_items' counts.
     """
     lock_item_master(db)
 
@@ -282,6 +363,8 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         db.execute(pg_insert(ItemMaster), batch)
     db.flush()
 
+    parent_counts = link_parent_items(db, op_id)
+
     matched = sum(len(rows) for rows in rows_by_name.values())
     return {
         'names': len(items),
@@ -291,6 +374,7 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         'updated': len(updates),
         'unchanged': matched - len(updates),
         'inserted': len(new_records),
+        **parent_counts,
     }
 
 
@@ -299,14 +383,17 @@ def format_sync_counts(counts: dict) -> str:
     The load confirmation line for ``sync_item_master`` counts, e.g.
     "found 27,512 matched items in item_master; updated 310 of the matched
     items; inserted 254 new items (27,766 names loaded; 0 names have
-    duplicate rows)".
+    duplicate rows); parents: 12 new, 254 items linked, 0 unlinked".
     """
     return (
         f"found {counts['matched']:,} matched items in item_master; "
         f"updated {counts['updated']:,} of the matched items; "
         f"inserted {counts['inserted']:,} new items "
         f"({counts['names']:,} names loaded; "
-        f"{counts['duplicate_names']:,} names have duplicate rows)"
+        f"{counts['duplicate_names']:,} names have duplicate rows); "
+        f"parents: {counts.get('parents_inserted', 0):,} new, "
+        f"{counts.get('items_linked', 0):,} items linked, "
+        f"{counts.get('items_unlinked', 0):,} unlinked"
     )
 
 
