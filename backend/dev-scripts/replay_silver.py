@@ -2,33 +2,41 @@
 Replays a job's silver_transform from a bronze object already in S3, with
 no SQS queue, Lambda or deploy. Use it to try ETL changes on real data.
 
-    venv/bin/python dev-scripts/replay_silver.py --env local --job skinport_item_master --op-id <bronze op_id>
-    make replay-silver ENV=dev JOB=skinport_item_master OP=<bronze op_id>
+Edit the settings below, then run from backend/:
 
---op-id is the job's bronze_load operation ID (the health page lists each
-job's operations). Extra job params go in as --param key=value (repeatable;
-a comma-separated value becomes a list, e.g.
---param market_hash_names=A,B).
+    venv/bin/python dev-scripts/replay_silver.py
 
---env picks the database and the bronze bucket:
+ENV picks the database and the bronze bucket:
 - local: starts the throwaway local Postgres (dev-scripts/local-test-db.sh,
   every migration applied) and reads the dev bucket. Neon is not touched.
 - dev: the dev Neon database (from the skinsense/dev/config secret) and the
-  dev bucket.
+  dev bucket. Asks to confirm.
 - prod: the production database (from the production secret) and the prod
-  bucket. Asks you to type "prod" to confirm.
+  bucket. You have to type "prod" to confirm.
 
 The database URL always comes from the chosen stage's secret (or the local
 Postgres), never from DB_URL in .env, so a leftover .env value cannot point
 a replay at the wrong database. The bucket and secret name come from that
 stage in .chalice/config.json.
 
-A replay writes silver rows exactly as the job would, with the original
-bronze op_id as lineage (like an SQS retry). It does not write run logs, so
-it does not show on the health page. The target database must already have
-the migrations the code needs (local always does).
+The replay is logged like any run, in the target database's run-log
+tables: an event with source "replay" named replay_<job>, one manager, one
+job (its params include source_op_id) and one silver_transform operation.
+It shows on that environment's health page, without a CloudWatch link.
+Silver rows get the original bronze op_id as lineage, as on an SQS retry.
+The target database must already have the migrations the code needs (local
+always does).
 """
-import argparse
+
+# ---- Settings: edit these -------------------------------------------------
+
+ENV = 'local'                      # 'local', 'dev' or 'prod'
+JOB = 'skinport_item_master'       # a JOB_DEFINITIONS name
+OP_ID = ''                         # the job's bronze_load operation ID (health page)
+PARAMS = {}                        # job params, e.g. {'market_hash_names': ['AK-47 | Redline (Field-Tested)']}
+
+# ---------------------------------------------------------------------------
+
 import json
 import os
 import subprocess
@@ -37,19 +45,8 @@ import sys
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(BASE_DIR)
 
-# Which .chalice/config.json stage supplies the bucket and secret per --env.
+# Which .chalice/config.json stage supplies the bucket and secret per ENV.
 CONFIG_STAGE = {'local': 'dev', 'dev': 'dev', 'prod': 'prod'}
-
-
-def parse_params(pairs: list[str]) -> dict:
-    """--param key=value pairs -> dict; a value with commas becomes a list."""
-    params = {}
-    for pair in pairs:
-        key, sep, value = pair.partition('=')
-        if not sep or not key:
-            raise SystemExit(f"--param must be key=value, got {pair!r}")
-        params[key] = value.split(',') if ',' in value else value
-    return params
 
 
 def stage_environment(stage: str) -> dict:
@@ -90,11 +87,11 @@ def configure(env: str) -> str:
     return db_url
 
 
-def confirm(env: str, db_url: str, job: str, op_id: str, assume_yes: bool) -> None:
+def confirm(env: str, db_url: str) -> None:
     host = db_url.split('@')[-1]
     print(f"Target: {env.upper()} ({host}), bucket {os.environ['S3_BRONZE_BUCKET']}")
-    print(f"Replaying {job} silver_transform from bronze op {op_id}")
-    if env == 'local' or assume_yes and env != 'prod':
+    print(f"Replaying {JOB} silver_transform from bronze op {OP_ID}")
+    if env == 'local':
         return
     expected = 'prod' if env == 'prod' else 'y'
     answer = input(f"Write to {env}? Type {expected!r} to continue: ").strip()
@@ -102,32 +99,56 @@ def confirm(env: str, db_url: str, job: str, op_id: str, assume_yes: bool) -> No
         raise SystemExit("Aborted.")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--env', required=True, choices=sorted(CONFIG_STAGE))
-    parser.add_argument('--job', required=True, help='Job name from JOB_DEFINITIONS, e.g. skinport_item_master')
-    parser.add_argument('--op-id', required=True, help="The job's bronze_load operation ID")
-    parser.add_argument('--param', action='append', default=[], help='Job param key=value (repeatable)')
-    parser.add_argument('--yes', action='store_true', help='Skip the dev confirmation (prod always asks)')
-    args = parser.parse_args()
+def replay(etl) -> int:
+    """
+    Runs the silver transform inside run-log rows (event, manager, job,
+    operation), the way the consumer Lambda would, so the replay is
+    recorded with its outcome. Raises whatever the transform raised.
+    """
+    from chalicelib.orchestration import run_logger
+    from chalicelib.orchestration.runner import STAGE_ACTIONS
 
-    params = parse_params(args.param)
-    db_url = configure(args.env)
+    run_name = f"replay_{JOB}"
+    event_id = run_logger.create_event('replay', run_name)
+    manager_id = run_logger.create_manager(event_id, run_name, position=0)
+    run_logger.claim_manager(manager_id)
+    job_id = run_logger.create_job(
+        manager_id, JOB, position=0,
+        datasource_id=etl.datasource_id, params={**PARAMS, 'source_op_id': OP_ID},
+    )
+    try:
+        with run_logger.operation(job_id, 'silver_transform', STAGE_ACTIONS['silver_transform']) as op:
+            op.record_count = etl.silver_transform(op_id=OP_ID, **PARAMS)
+            op.error_message = etl.take_stage_note()
+    except Exception as e:
+        run_logger.finish_job(job_id, success=False, error_message=e)
+        run_logger.finish_manager(manager_id, success=False, error_message=f"job {JOB} failed: {e}")
+        raise
+    run_logger.finish_job(job_id, success=True)
+    run_logger.finish_manager(manager_id, success=True)
+    print(f"Logged as event {event_id}")
+    return op.record_count
+
+
+def main() -> None:
+    if ENV not in CONFIG_STAGE:
+        raise SystemExit(f"ENV must be one of {sorted(CONFIG_STAGE)}, got {ENV!r}")
+    if not OP_ID:
+        raise SystemExit("Set OP_ID to the job's bronze_load operation ID")
+    db_url = configure(ENV)
 
     # Imported after configure(): the app reads its settings when used.
     from chalicelib.orchestration.definitions import JOB_DEFINITIONS
 
-    definition = JOB_DEFINITIONS.get(args.job)
+    definition = JOB_DEFINITIONS.get(JOB)
     if definition is None:
-        raise SystemExit(f"Unknown job {args.job!r}. Jobs: {', '.join(sorted(JOB_DEFINITIONS))}")
+        raise SystemExit(f"Unknown job {JOB!r}. Jobs: {', '.join(sorted(JOB_DEFINITIONS))}")
     if 'silver_transform' not in definition.stages:
-        raise SystemExit(f"{args.job} has no silver_transform stage")
+        raise SystemExit(f"{JOB} has no silver_transform stage")
 
-    confirm(args.env, db_url, args.job, args.op_id, args.yes)
-    etl = definition.etl_cls()
-    count = etl.silver_transform(op_id=args.op_id, **params)
-    note = etl.take_stage_note()
-    print(f"Done: {count} silver row(s) inserted or updated" + (f"; {note}" if note else ''))
+    confirm(ENV, db_url)
+    count = replay(definition.etl_cls())
+    print(f"Done: {count} silver row(s) inserted or updated")
 
 
 if __name__ == '__main__':

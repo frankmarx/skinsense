@@ -38,7 +38,7 @@ One row per run level, each committed on its own so it survives a crash. How the
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `event_log_details` | `event_id` (unique), `event_name`, `source` (`scheduled` or `manual`), `event_time` | no status column; `GET /logs` derives one |
+| `event_log_details` | `event_id` (unique), `event_name`, `source` (`scheduled`, `manual`, or `replay` from `dev-scripts/replay_silver.py`), `event_time` | no status column; `GET /logs` derives one |
 | `manager_log_details` | `manager_id`, `event_id`, `manager_name`, `position`, `status`, `error_message`, `log_group`, `log_stream`, `lambda_request_id` | the log fields let the API read its CloudWatch lines |
 | `job_log_details` | `job_id`, `manager_id`, `job_name`, `datasource_id`, `position`, `params`, `status`, `error_message` | datasource and params are stored here only; operations share them |
 | `operation_log_details` | `op_id`, `job_id`, `stage`, `action`, `status`, `record_count`, `error_message` | `op_id` of `bronze_load` names the bronze object |

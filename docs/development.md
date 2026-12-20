@@ -70,18 +70,15 @@ See [testing.md](testing.md). The quickest full run is `make test-local` from `b
 
 ### 4. Replaying a silver transform
 
-"Run now" and the schedules always run the deployed code, through the queue. To try ETL code changes on real data without deploying, replay a job's `silver_transform` from a bronze object already in S3:
+"Run now" and the schedules always run the deployed code, through the queue. To try ETL code changes on real data without deploying, replay a job's `silver_transform` from a bronze object already in S3. Set `ENV`, `JOB`, `OP_ID` (the job's `bronze_load` operation ID, from the health page) and optional `PARAMS` at the top of `backend/dev-scripts/replay_silver.py`, then from `backend/`:
 
 ```bash
-cd backend
-make replay-silver ENV=local JOB=skinport_item_master OP=<bronze_load op_id>
+venv/bin/python dev-scripts/replay_silver.py
 ```
 
-- `OP` is the job's `bronze_load` operation ID, from the health page.
-- `ENV=local` starts the local test Postgres (every migration applied) and reads the dev bucket; Neon is not touched. `ENV=dev` writes to the dev database (asks to confirm), `ENV=prod` to production (type `prod` to confirm); each reads its own stage's bucket and takes the database URL from its secret, never from `.env`.
-- Job params: `PARAMS='--param market_hash_names=A,B'`.
-- Lineage is the original bronze op_id, as on an SQS retry. Run logs are not written, so the replay doesn't show on the health page. The target database needs the migrations the code expects.
-- `dev-scripts/local-test-db.sh reset` wipes the local database afterwards.
+- `local` starts the local test Postgres (every migration applied) and reads the dev bucket; Neon is not touched. `dev` writes to the dev database (asks to confirm), `prod` to production (type `prod` to confirm). Each reads its own stage's bucket and takes the database URL from its secret, never from `.env`.
+- It writes run logs to the target database: an event with source `replay` named `replay_<job>`, with one manager, job and `silver_transform` operation. Silver lineage is the original bronze op_id, as on an SQS retry.
+- The target database needs the migrations the code expects. `dev-scripts/local-test-db.sh reset` wipes the local one.
 
 ## Changing the database schema
 
