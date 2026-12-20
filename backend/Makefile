@@ -53,7 +53,7 @@ update-prod-database:
 	./venv/bin/alembic current
 
 # Run the whole suite (except live API tests) against a throwaway local
-# Postgres built from the migrations. No Neon branch, AWS or .env.test needed.
+# Postgres built from the migrations. No Neon or AWS needed.
 # Extra pytest args: make test-local ARGS='-k item_master'
 test-local:
 	@URL=$$(dev-scripts/local-test-db.sh start) && \

@@ -24,15 +24,11 @@ make test-local ARGS='chalicelib/tests/test_account_routes.py::test_me_reports_a
 make test-local-stop               # stop it; dev-scripts/local-test-db.sh reset deletes its data
 ```
 
-This also checks that the migrations build the schema from scratch. No Neon, AWS or `.env.test` needed.
+This also checks that the migrations build the schema from scratch. No Neon or AWS needed.
 
 ### Live API tests
 
-```bash
-cp chalicelib/tests/.env.test.example chalicelib/tests/.env.test
-```
-
-Set `CSFLOAT_API_KEY` in `.env.test`, then:
+Set `CSFLOAT_API_KEY` (in your shell or `backend/.env`), then:
 
 ```bash
 make test-local ARGS='-m live'

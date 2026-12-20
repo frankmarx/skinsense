@@ -3,11 +3,9 @@ import boto3
 import pytest
 from dotenv import load_dotenv
 
-# Load base .env first, then .env.test (API keys for live tests) with
-# override so test-specific values take precedence.
+# backend/.env supplies API keys for live tests (CSFLOAT_API_KEY).
 base_dir = os.path.dirname(__file__)
-load_dotenv(os.path.join(base_dir, '..', '.env'))
-load_dotenv(os.path.join(base_dir, '.env.test'), override=True)
+load_dotenv(os.path.join(base_dir, '..', '..', '.env'))
 
 # The only database tests use is the throwaway local Postgres that
 # `make test-local` starts (TEST_DB_URL, see dev-scripts/local-test-db.sh).
