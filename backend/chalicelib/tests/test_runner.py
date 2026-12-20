@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 from chalice import Chalice
 
+from chalicelib.datasources import DatasourceInfo
 from chalicelib.etl.feed_etl import FeedETL
 from chalicelib.orchestration.definitions import (
     JOB_DEFINITIONS,
@@ -33,7 +34,7 @@ class _ExtractOnlyETL(FeedETL):
 
 
 def _job(stages=('extract',), required_params=()):
-    return JobDefinition(datasource_id=1, etl_cls=_ExtractOnlyETL, stages=stages, required_params=required_params)
+    return JobDefinition(etl_cls=_ExtractOnlyETL, stages=stages, required_params=required_params)
 
 
 def test_real_definitions_are_valid():
@@ -59,6 +60,39 @@ def test_stages_must_be_implemented_by_etl_class():
 
 def test_extract_only_definition_is_valid():
     validate_job_definition('x_job', _job(('extract',)))
+
+
+_FAKE_SOURCE = DatasourceInfo(datasource_id='9', slug='fake', name='Fake', url='https://example.com')
+
+
+class _FeedETL(FeedETL):
+    """Sets datasource and feed, so it gets the default bronze_load."""
+
+    datasource = _FAKE_SOURCE
+    feed = 'item_listings'
+
+    def extract(self, **params):
+        return []
+
+
+def test_feed_gives_default_bronze_load():
+    assert _FeedETL.implements('bronze_load')
+    assert not _FeedETL.implements('silver_transform')
+    validate_job_definition('fake_item_listings', JobDefinition(etl_cls=_FeedETL, stages=('extract', 'bronze_load')))
+
+
+def test_job_name_must_start_with_datasource_slug():
+    with pytest.raises(RuntimeError, match="start with 'fake_'"):
+        validate_job_definition('other_test_connection', JobDefinition(etl_cls=_FeedETL, stages=('extract',)))
+
+
+def test_bronze_job_name_must_match_slug_and_feed():
+    with pytest.raises(RuntimeError, match="name it 'fake_item_listings'"):
+        validate_job_definition('fake_prices', JobDefinition(etl_cls=_FeedETL, stages=('extract', 'bronze_load')))
+
+
+def test_extract_only_job_may_use_another_feed_name():
+    validate_job_definition('fake_test_connection', JobDefinition(etl_cls=_FeedETL, stages=('extract',)))
 
 
 def test_job_name_must_be_snake_case():

@@ -18,8 +18,10 @@ chalicelib.etl.shared.upsert.conditional_upsert):
 """
 from datetime import datetime, timezone
 
+from chalicelib.datasources import DatasourceInfo
 from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
+    ensure_datasource_row,
     item_attributes_from_name,
 )
 from chalicelib.etl.shared.upsert import conditional_upsert
@@ -58,14 +60,15 @@ def op_snapshot_ts(db, op_id) -> datetime:
     return start_time.astimezone(timezone.utc)
 
 
-def upsert_item_day_listings(db, datasource_id: str, op_id, snapshot_ts: datetime,
+def upsert_item_day_listings(db, datasource: DatasourceInfo, op_id, snapshot_ts: datetime,
                              summaries: dict[str, dict]) -> dict:
     """
-    Upserts one item_day_listing row per name in ``summaries``.
+    Upserts one item_day_listing row per name in ``summaries``, after
+    making sure the datasource row exists.
 
     Args:
         db: SQLAlchemy session (inside the ETL's transaction).
-        datasource_id: The datasource's id ('1', '2', '3').
+        datasource: The ETL's datasource (``FeedETL.datasource``).
         op_id: The bronze_load operation's UUID (lineage).
         snapshot_ts: Timezone-aware time of the source snapshot; its UTC
             date is the row's ``day``.
@@ -77,6 +80,7 @@ def upsert_item_day_listings(db, datasource_id: str, op_id, snapshot_ts: datetim
         plus 'unresolved' (names that got no item_id; expected 0) and
         'day'.
     """
+    ensure_datasource_row(db, datasource)
     snapshot_ts = snapshot_ts.astimezone(timezone.utc)
     day = snapshot_ts.date()
     item_map = bulk_get_or_create_items(
@@ -94,7 +98,7 @@ def upsert_item_day_listings(db, datasource_id: str, op_id, snapshot_ts: datetim
             continue
         values.append({
             'item_id': item_id,
-            'datasource_id': datasource_id,
+            'datasource_id': datasource.datasource_id,
             'day': day,
             **{column: summary.get(column) for column in DATA_COLUMNS},
             'snapshot_ts': snapshot_ts,

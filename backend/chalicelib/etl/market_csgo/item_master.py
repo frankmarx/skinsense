@@ -30,28 +30,28 @@ import logging
 import uuid
 from collections import Counter, defaultdict
 
+from chalicelib.datasources import MARKET_CSGO
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
 from chalicelib.etl.market_csgo.item_listing_details import (
-    DATASOURCE,
     FEED as SOURCE_FEED,
     read_snapshot,
 )
 from chalicelib.etl.shared.item_master import format_sync_counts, sync_item_master
 from chalicelib.etl.shared.item_type import market_csgo_item_type
 from chalicelib.storage.bronze_parquet import latest_bronze_parquet
-from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
 logger = logging.getLogger('chalice')
-
-FEED = 'item_master'
 
 # The Parquet columns silver needs.
 PARQUET_ITEM_COLUMNS = ['market_hash_name', 'type']
 
 
 class MarketCsgoItemMasterETL(FeedETL):
-    """Listing-detail Parquet snapshot -> item_master load for market.csgo.com."""
+    """market.csgo.com listing-detail Parquet snapshot -> item_master."""
+
+    datasource = MARKET_CSGO
+    feed = 'item_master'
 
     def extract(self, source_op_id: str | None = None, **params) -> dict:
         """
@@ -67,10 +67,10 @@ class MarketCsgoItemMasterETL(FeedETL):
             FileNotFoundError: If no listing-detail snapshot exists yet.
         """
         if not source_op_id:
-            latest = latest_bronze_parquet(DATASOURCE, SOURCE_FEED)
+            latest = latest_bronze_parquet(self.datasource.slug, SOURCE_FEED)
             if latest is None:
                 raise FileNotFoundError(
-                    f"No {DATASOURCE}/{SOURCE_FEED} Parquet snapshot in bronze; "
+                    f"No {self.datasource.slug}/{SOURCE_FEED} Parquet snapshot in bronze; "
                     "run the market_csgo_item_listing_details job first"
                 )
             source_op_id = latest.op_id
@@ -80,15 +80,6 @@ class MarketCsgoItemMasterETL(FeedETL):
     def count_records(self, raw_data) -> int | None:
         """The extract payload names one snapshot."""
         return 1 if raw_data else None
-
-    def bronze_load(self, raw_data: dict, op_id: str) -> int:
-        """
-        Stores the snapshot pointer at ``market_csgo/item_master/<op_id>.json.gz``
-        so silver (and any re-run) reads the same snapshot. Returns 1.
-        """
-        uri = put_bronze(DATASOURCE, FEED, op_id, raw_data)
-        self.log(f"Snapshot pointer written to: {uri}")
-        return 1
 
     @db_transaction
     def silver_transform(self, op_id: str, db=None, **params) -> int:
@@ -119,7 +110,7 @@ class MarketCsgoItemMasterETL(FeedETL):
         import pyarrow as pa
 
         op_uuid = uuid.UUID(str(op_id))
-        pointer = get_bronze(bronze_key(DATASOURCE, FEED, op_id))
+        pointer = self.read_bronze(op_id)
         table, parquet_uri = read_snapshot(pointer['source_op_id'], columns=PARQUET_ITEM_COLUMNS)
 
         # Distinct (name, type) pairs with their offer counts. 'type' is

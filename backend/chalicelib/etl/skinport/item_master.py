@@ -1,10 +1,8 @@
 """
 Skinport item master pipeline: extract every CS2 item from Skinport's
-/v1/items, persist the raw response to the S3 bronze layer, and load the
-items (market_hash_name + category) into ``skinsense.item_master``.
-
-Bronze is one gzipped JSON object per operation at
-``skinport/item_master/<op_id>.json.gz`` (see chalicelib.storage.bronze_s3).
+/v1/items, store it in bronze, and load the items (market_hash_name +
+category) into ``skinsense.item_master``. Bronze, lineage and stage order:
+docs/flows/pipeline-run.md.
 
 /v1/items is Skinport's item catalog: it includes items with no current
 listings (quantity 0), ~37.7k items on 2026-12-08, more than any other
@@ -29,20 +27,20 @@ import uuid
 
 from chalicelib.connectors.skinport.client import get_items
 from chalicelib.connectors.skinport.schemas import Item
+from chalicelib.datasources import SKINPORT
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
 from chalicelib.etl.shared.item_master import format_sync_counts, sync_item_master
 from chalicelib.etl.shared.item_type import skinport_item_type
-from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
 logger = logging.getLogger('chalice')
 
-DATASOURCE = 'skinport'
-FEED = 'item_master'
-
 
 class SkinportItemMasterETL(FeedETL):
-    """Extract -> S3 bronze -> item_master load for Skinport's item catalog."""
+    """Skinport /v1/items -> bronze -> item_master."""
+
+    datasource = SKINPORT
+    feed = 'item_master'
 
     def extract(self, **params) -> list[dict]:
         """
@@ -54,20 +52,6 @@ class SkinportItemMasterETL(FeedETL):
         raw_items = get_items(tradable=False)
         self.log(f"Extracted {len(raw_items)} item record(s)")
         return raw_items
-
-    def bronze_load(self, raw_data: list[dict], op_id: str) -> int:
-        """
-        Writes the raw extract verbatim (gzipped JSON) to
-        ``skinport/item_master/<op_id>.json.gz``; re-running the same operation
-        overwrites the same key, so SQS retries are idempotent.
-
-        Returns:
-            int: The number of raw records written to bronze.
-        """
-        self.log(f"Writing {len(raw_data)} raw record(s) to bronze S3 for operation {op_id}")
-        bronze_uri = put_bronze(DATASOURCE, FEED, op_id, raw_data)
-        self.log(f"Bronze object written: {bronze_uri}")
-        return len(raw_data)
 
     @db_transaction
     def silver_transform(self, op_id: str, db=None, **params) -> int:
@@ -91,8 +75,7 @@ class SkinportItemMasterETL(FeedETL):
             int: item_master rows inserted or updated.
         """
         op_uuid = uuid.UUID(str(op_id))
-        key = bronze_key(DATASOURCE, FEED, op_id)
-        raw_items = get_bronze(key)
+        raw_items = self.read_bronze(op_id)
 
         invalid = no_category = 0
         items: dict[str, str | None] = {}
@@ -113,7 +96,7 @@ class SkinportItemMasterETL(FeedETL):
 
         counts = sync_item_master(db, items, op_uuid, update_item_type=False)
         self.log(
-            f"Skinport item_master load (operation {op_id}) from {key}: "
+            f"Skinport item_master load (operation {op_id}): "
             f"{format_sync_counts(counts)}; records_read={len(raw_items):,}"
         )
         self.note_bad_rows(invalid + no_category, {'invalid': invalid, 'no_category': no_category})

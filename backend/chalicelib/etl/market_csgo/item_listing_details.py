@@ -4,10 +4,9 @@ every chunk from the market.csgo.com API, persist each file verbatim to the
 S3 bronze layer, and transform the requested rows into silver
 ``item_listing_detail`` rows.
 
-Bronze is multi-object: one gzipped JSON file per API file under a per-operation
-prefix ``market_csgo/item_listing_details/<op_id>/`` (see
-chalicelib.storage.bronze_s3), where ``<op_id>`` is the bronze_load
-operation's operation_log_details.op_id:
+Bronze, lineage and stage order: docs/flows/pipeline-run.md. Unlike the
+other feeds, this one overrides ``bronze_load``: bronze is one gzipped JSON
+file per API file under a per-operation prefix:
 
 - ``market_csgo/item_listing_details/<op_id>/index.json.gz`` — the raw index
   (current chunk list + column order).
@@ -46,16 +45,11 @@ from chalicelib.connectors.market_csgo.client import (
     get_full_export_index,
 )
 from chalicelib.connectors.market_csgo.schemas import FullExportListing
+from chalicelib.datasources import MARKET_CSGO
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
-from chalicelib.etl.shared.item_master import (
-    bulk_get_or_create_items,
-    ensure_datasource_row,
-    get_tracked_market_hash_names,
-    item_attributes_from_name,
-)
-from chalicelib.etl.shared.upsert import conditional_upsert
-from chalicelib.models import ItemListingDetail
+from chalicelib.etl.shared.item_master import get_tracked_market_hash_names
+from chalicelib.etl.shared.listing_detail import upsert_item_listing_details
 from chalicelib.storage.bronze_parquet import (
     bronze_parquet_key,
     get_bronze_parquet,
@@ -71,13 +65,8 @@ from chalicelib.utils.config import get_s3_bronze_bucket
 
 logger = logging.getLogger('chalice')
 
-DATASOURCE = 'market_csgo'
+DATASOURCE = MARKET_CSGO.slug
 INDEX_FILENAME = 'index'
-
-# market.csgo.com datasource row (FK target for silver rows).
-MARKET_CSGO_DATASOURCE_ID = '3'
-MARKET_CSGO_DATASOURCE_NAME = 'market.csgo.com'
-MARKET_CSGO_DATASOURCE_URL = 'https://market.csgo.com'
 
 # Column types for the Parquet snapshot. Source columns are kept under
 # their API names with native units (price/old_price in USD mills, stamp as
@@ -128,27 +117,6 @@ FEED = 'item_listing_details'
 
 # USD mills per dollar (market.csgo.com prices are integer mills).
 MILLS_PER_DOLLAR = 1000
-
-# Rows per upsert statement; keeps statement size and Neon round trips low.
-BATCH_SIZE = 500
-
-# Marketplace data columns compared/updated on conflict. Same contract as
-# the CSFloat listing-detail ETL: excludes the conflict key
-# (datasource_id, listing_id), ins_op_id, upd_op_id, and the deprecated
-# 'day' column.
-DATA_COLUMNS = [
-    'item_id',
-    'listing_created_ts',
-    'listing_type',
-    'list_price',
-    'def_index',
-    'paint_index',
-    'paint_seed',
-    'float_value',
-    'is_stattrak',
-    'is_souvenir',
-]
-
 
 # The Parquet columns silver needs (everything FullExportListing requires
 # plus the fields mapped into item_listing_detail).
@@ -222,8 +190,10 @@ def read_snapshot(op_id: str, columns: list[str], filters=None):
 
 
 class MarketCsgoListingDetailETL(FeedETL):
-    """Full-export index + chunks -> S3 bronze -> silver upsert pipeline for
-    market.csgo.com listing details."""
+    """market.csgo.com full export -> bronze (JSON + Parquet) -> item_listing_detail."""
+
+    datasource = MARKET_CSGO
+    feed = FEED
 
     def extract(self, **params) -> dict:
         """
@@ -320,12 +290,10 @@ class MarketCsgoListingDetailETL(FeedETL):
     def silver_transform(self, op_id: str, market_hash_names: list[str] | None = None, db=None) -> int:
         """
         Rebuilds listings from this operation's bronze Parquet snapshot and
-        upserts them into ``skinsense.item_listing_detail`` with
-        datasource_id '3'.
+        upserts them into ``skinsense.item_listing_detail`` (see
+        chalicelib.etl.shared.listing_detail).
 
-        Everything is resolved from bronze by this operation's ID, never from the
-        in-memory extract payload, so silver can re-run against any operation's
-        bronze export regardless of which operation wrote it. The source is
+        The source is
         ``market_csgo/item_listing_details_parquet/snapshot_date=<date>/<op_id>.parquet``,
         with the date taken from the operation's bronze index ``time``. Only
         ``PARQUET_SILVER_COLUMNS`` are read, and the name filter is pushed
@@ -347,11 +315,7 @@ class MarketCsgoListingDetailETL(FeedETL):
         validation (e.g. a null required field), earlier copies of a
         listing id seen twice (the last row is kept; file order is a
         stable sort of the export), and listings whose item could not be
-        resolved. The upsert (see
-        chalicelib.etl.shared.upsert.conditional_upsert) runs in batches
-        with operation-lineage semantics: unchanged rows are left untouched
-        (including upd_op_id), changed rows get their data columns and
-        upd_op_id refreshed, and ins_op_id is never modified.
+        resolved.
 
         Returns:
             int: The number of silver rows inserted or updated.
@@ -383,7 +347,7 @@ class MarketCsgoListingDetailETL(FeedETL):
             filters=[(PARQUET_SORT_COLUMN, 'in', sorted(names_filter))],
         )
 
-        invalid = duplicate = unresolved = 0
+        invalid = duplicate = 0
         by_listing_id: dict[str, FullExportListing] = {}
         for record in table.to_pylist():
             # Parquet stores 'float' as float64; the schema field is the
@@ -408,32 +372,9 @@ class MarketCsgoListingDetailETL(FeedETL):
                 )
             by_listing_id[listing_id] = listing
 
-        ensure_datasource_row(
-            db, MARKET_CSGO_DATASOURCE_ID, MARKET_CSGO_DATASOURCE_NAME, MARKET_CSGO_DATASOURCE_URL
-        )
-
-        item_map: dict[str, str] = {}
-        if by_listing_id:
-            items_data = []
-            for market_hash_name in sorted({l.market_hash_name for l in by_listing_id.values()}):
-                items_data.append({"full_name": market_hash_name, **item_attributes_from_name(market_hash_name)})
-            item_map = bulk_get_or_create_items(db=db, items_data=items_data, op_id=op_uuid)
-
-        detail_values = []
-        for listing_id, listing in by_listing_id.items():
-            item_id = item_map.get(listing.market_hash_name)
-            if not item_id:
-                unresolved += 1
-                logger.warning(
-                    "Skipping listing %s without a resolved item (operation %s)",
-                    listing_id, op_id,
-                )
-                continue
-
-            detail_values.append({
-                "listing_id": listing_id,
-                "item_id": item_id,
-                "datasource_id": self.datasource_id,
+        listings = {
+            listing_id: {
+                "market_hash_name": listing.market_hash_name,
                 "listing_created_ts": _parse_stamp(listing.stamp),
                 "listing_type": None,  # full-export rows carry no listing type
                 "list_price": listing.price / MILLS_PER_DOLLAR,
@@ -443,18 +384,11 @@ class MarketCsgoListingDetailETL(FeedETL):
                 "float_value": _parse_float(listing.float_value),
                 "is_stattrak": _is_stattrak(listing.market_hash_name),
                 "is_souvenir": _is_souvenir(listing.market_hash_name),
-                "ins_op_id": op_uuid,
-                "upd_op_id": op_uuid,
-            })
-
-        counts = conditional_upsert(
-            db=db,
-            model=ItemListingDetail,
-            values=detail_values,
-            conflict_columns=['datasource_id', 'listing_id'],
-            data_columns=DATA_COLUMNS,
-            batch_size=BATCH_SIZE,
-        )
+            }
+            for listing_id, listing in by_listing_id.items()
+        }
+        counts = upsert_item_listing_details(db, self.datasource, op_uuid, listings)
+        unresolved = counts['unresolved']
 
         self.log(
             f"Silver market.csgo.com listing upsert (operation {op_id}) from {parquet_uri}: "

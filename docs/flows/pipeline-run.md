@@ -32,7 +32,7 @@ How a run gets from an EventBridge trigger (or a manual run) to silver, and what
    | Stage | Does | `record_count` |
    |---|---|---|
    | `extract` | fetches raw data from the API (in memory) | records extracted |
-   | `bronze_load` | writes it verbatim to S3, keyed by its `op_id` | records written |
+   | `bronze_load` | writes it verbatim to S3 at `<slug>/<feed>/<op_id>.json.gz` (market.csgo.com's full export: a folder of files plus a Parquet copy, see [parquet-snapshots.md](parquet-snapshots.md)) | records written |
    | `silver_transform` | reads bronze back by that `op_id` and upserts silver | rows inserted or updated |
 
    A failing stage fails its job; later stages don't run.

@@ -6,10 +6,10 @@ Every place to update for common changes, docs included, in the same PR. Paths a
 
 1. The model in `models/silver/<table>.py`, and its docstring if it lists columns.
 2. Migration: from `backend/`, `make new-migration`, then `make test-local` (which also rebuilds the schema from every migration). If the model changes again, delete the draft and run it again rather than stacking a second migration. Only the maintainer applies migrations (`make update-dev-database`, `make update-prod-database`).
-3. `DATA_COLUMNS` in the ETLs that write the table, if the column is compared on upsert:
+3. `DATA_COLUMNS` in the shared upsert that writes the table, if the column is compared on upsert:
    - `item_day_listing`: `etl/shared/day_listing.py`
-   - `item_listing_detail`: `etl/csfloat/item_listing_details.py` and `etl/market_csgo/item_listing_details.py`
-4. The row dicts built in each of those ETLs' `silver_transform`.
+   - `item_listing_detail`: `etl/shared/listing_detail.py`
+4. The dicts built in each feed's `silver_transform` (`etl/<datasource>/item_listings.py` or `item_listing_details.py`).
 5. If the API exposes the table: `routes/skin_data.py`, `docs/reference/api.md`, and the frontend that reads it (`frontend/src/inventory/useItemMasterLookup.js` fetches item master rows; `frontend/src/inventory/inventoryModel.js` joins them to the inventory).
 6. `docs/reference/schema.md`, and the feed sections in `docs/integrations/<datasource>.md` that mention the column.
 7. Tests for each affected feed in `tests/<datasource>/`.
@@ -25,7 +25,7 @@ Every place to update for common changes, docs included, in the same PR. Paths a
 
 ## New job or data source
 
-Follow [development.md](../development.md#adding-a-data-source-or-feed). It covers the connector, ETL, `orchestration/definitions.py`, admin button, tests and docs.
+Follow [development.md](../development.md#adding-a-data-source-or-feed). It covers the registry, connector, ETL, `orchestration/definitions.py`, admin button, tests and docs.
 
 ## New API route
 

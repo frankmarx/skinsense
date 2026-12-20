@@ -1,11 +1,6 @@
 """
-Skinport listing-summary pipeline: extract /v1/items, persist the raw
-response to the S3 bronze layer, and load one ``item_day_listing`` row per
-listed item (datasource_id '2').
-
-Bronze is one gzipped JSON object per operation at
-``skinport/item_listings/<op_id>.json.gz`` (see
-chalicelib.storage.bronze_s3).
+Skinport /v1/items into silver ``item_day_listing``, one row per listed
+item. Bronze, lineage and stage order: docs/flows/pipeline-run.md.
 
 /v1/items is fetched with ``tradable=false`` so trade-locked listings are
 counted too. Each record gives quantity plus min/max/mean/median listing
@@ -27,20 +22,12 @@ from datetime import datetime, timezone
 
 from chalicelib.connectors.skinport.client import get_items
 from chalicelib.connectors.skinport.schemas import Item
+from chalicelib.datasources import SKINPORT
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
 from chalicelib.etl.shared.day_listing import op_snapshot_ts, upsert_item_day_listings
-from chalicelib.etl.shared.item_master import ensure_datasource_row
-from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
 logger = logging.getLogger('chalice')
-
-DATASOURCE = 'skinport'
-FEED = 'item_listings'
-
-SKINPORT_DATASOURCE_ID = '2'
-SKINPORT_DATASOURCE_NAME = 'Skinport'
-SKINPORT_DATASOURCE_URL = 'https://skinport.com'
 
 
 def combine_skinport_records(records: list[Item]) -> dict | None:
@@ -84,7 +71,10 @@ def combine_skinport_records(records: list[Item]) -> dict | None:
 
 
 class SkinportListingETL(FeedETL):
-    """Extract -> S3 bronze -> item_day_listing pipeline for Skinport."""
+    """Skinport /v1/items -> bronze -> item_day_listing."""
+
+    datasource = SKINPORT
+    feed = 'item_listings'
 
     def extract(self, **params) -> list[dict]:
         """
@@ -96,20 +86,6 @@ class SkinportListingETL(FeedETL):
         raw_items = get_items(tradable=False)
         self.log(f"Extracted {len(raw_items)} item record(s)")
         return raw_items
-
-    def bronze_load(self, raw_data: list[dict], op_id: str) -> int:
-        """
-        Writes the raw extract verbatim (gzipped JSON) to
-        ``skinport/item_listings/<op_id>.json.gz``; re-running the same operation
-        overwrites the same key, so SQS retries are idempotent.
-
-        Returns:
-            int: The number of raw records written to bronze.
-        """
-        self.log(f"Writing {len(raw_data)} raw record(s) to bronze S3 for operation {op_id}")
-        bronze_uri = put_bronze(DATASOURCE, FEED, op_id, raw_data)
-        self.log(f"Bronze object written: {bronze_uri}")
-        return len(raw_data)
 
     @db_transaction
     def silver_transform(self, op_id: str, db=None, **params) -> int:
@@ -126,8 +102,7 @@ class SkinportListingETL(FeedETL):
             int: Silver rows inserted or updated.
         """
         op_uuid = uuid.UUID(str(op_id))
-        key = bronze_key(DATASOURCE, FEED, op_id)
-        raw_items = get_bronze(key)
+        raw_items = self.read_bronze(op_id)
 
         invalid = 0
         by_name: dict[str, list[Item]] = defaultdict(list)
@@ -157,11 +132,10 @@ class SkinportListingETL(FeedETL):
             datetime.fromtimestamp(max(updated_at), tz=timezone.utc)
             if updated_at else op_snapshot_ts(db, op_uuid)
         )
-        ensure_datasource_row(db, SKINPORT_DATASOURCE_ID, SKINPORT_DATASOURCE_NAME, SKINPORT_DATASOURCE_URL)
-        counts = upsert_item_day_listings(db, self.datasource_id, op_uuid, snapshot_ts, summaries)
+        counts = upsert_item_day_listings(db, self.datasource, op_uuid, snapshot_ts, summaries)
 
         self.log(
-            f"Silver Skinport item_day_listing upsert (operation {op_id}) from {key}: "
+            f"Silver Skinport item_day_listing upsert (operation {op_id}): "
             f"day={counts['day']}, records_read={len(raw_items)}, items={len(by_name)}, "
             f"listed_items={len(summaries)}, phases_combined={phase_combined}, "
             f"inserted={counts['inserted']}, updated={counts['updated']}, "
