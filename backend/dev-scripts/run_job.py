@@ -51,12 +51,20 @@ PARAMS = {}                        # job params, e.g. {'market_hash_names': ['AK
 # ---------------------------------------------------------------------------
 
 import json
+import logging
 import os
 import subprocess
 import sys
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(BASE_DIR)
+
+# The app logs through the 'chalice' logger, which only has a handler inside
+# Chalice or Lambda. Print its INFO lines here too, with timestamps.
+logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', stream=sys.stdout)
+logging.getLogger('chalice').setLevel(logging.INFO)
+for noisy in ('botocore', 'boto3', 'urllib3', 's3transfer'):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
 
 # Which .chalice/config.json stage supplies the bucket and secret per ENV.
 CONFIG_STAGE = {'local': 'dev', 'dev': 'dev', 'prod': 'prod'}
@@ -90,9 +98,11 @@ def configure(env: str) -> str:
     os.environ.pop('DB_URL', None)
 
     if env == 'local':
+        print("Starting the local Postgres (first run builds it from the migrations)...", flush=True)
         db_url = start_local_db()
     else:
         from chalicelib.utils.config import get_secrets
+        print(f"Reading the database URL from {stage_env['SECRETS_SECRET_NAME']}...", flush=True)
         db_url = get_secrets().get('DB_URL')
         if not db_url:
             raise SystemExit(f"No DB_URL in secret {stage_env['SECRETS_SECRET_NAME']}")
