@@ -1,4 +1,4 @@
-.PHONY: new-migration update-dev-database update-prod-database deploy-dev deploy-prod test-local test-local-stop
+.PHONY: replay-silver new-migration update-dev-database update-prod-database deploy-dev deploy-prod test-local test-local-stop
 
 # Deploy a stage, then re-apply what Chalice doesn't manage:
 # - API Gateway stage throttling (a chalice delete + redeploy drops it);
@@ -51,6 +51,16 @@ update-prod-database:
 	if [ "$$CONFIRM" != "y" ] && [ "$$CONFIRM" != "Y" ]; then echo "Aborted."; exit 1; fi; \
 	./venv/bin/alembic upgrade head && \
 	./venv/bin/alembic current
+
+# Re-run one job's silver_transform from a bronze object in S3, without
+# the queue or a deploy (dev-scripts/replay_silver.py). ENV is local, dev or
+# prod; OP is the job's bronze_load operation ID; PARAMS is optional
+# ("--param key=value ...").
+# make replay-silver ENV=local JOB=skinport_item_master OP=<op_id>
+replay-silver:
+	@if [ -z "$(ENV)" ] || [ -z "$(JOB)" ] || [ -z "$(OP)" ]; then \
+		echo "Usage: make replay-silver ENV=local|dev|prod JOB=<job> OP=<bronze op_id> [PARAMS='--param k=v']"; exit 1; fi
+	@./venv/bin/python dev-scripts/replay_silver.py --env $(ENV) --job $(JOB) --op-id $(OP) $(PARAMS)
 
 # Run the whole suite (except live API tests) against a throwaway local
 # Postgres built from the migrations. No Neon or AWS needed.

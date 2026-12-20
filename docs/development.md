@@ -68,6 +68,21 @@ Before committing frontend changes: `npm run lint` and `npm run build`.
 
 See [testing.md](testing.md). The quickest full run is `make test-local` from `backend/`.
 
+### 4. Replaying a silver transform
+
+"Run now" and the schedules always run the deployed code, through the queue. To try ETL code changes on real data without deploying, replay a job's `silver_transform` from a bronze object already in S3:
+
+```bash
+cd backend
+make replay-silver ENV=local JOB=skinport_item_master OP=<bronze_load op_id>
+```
+
+- `OP` is the job's `bronze_load` operation ID, from the health page.
+- `ENV=local` starts the local test Postgres (every migration applied) and reads the dev bucket; Neon is not touched. `ENV=dev` writes to the dev database (asks to confirm), `ENV=prod` to production (type `prod` to confirm); each reads its own stage's bucket and takes the database URL from its secret, never from `.env`.
+- Job params: `PARAMS='--param market_hash_names=A,B'`.
+- Lineage is the original bronze op_id, as on an SQS retry. Run logs are not written, so the replay doesn't show on the health page. The target database needs the migrations the code expects.
+- `dev-scripts/local-test-db.sh reset` wipes the local database afterwards.
+
 ## Changing the database schema
 
 Migrations are the only thing that creates or changes tables; the app never runs `create_all` (a test fails if any code does). After changing a model in `models/`, from `backend/`:
