@@ -63,6 +63,7 @@ sys.path.append(BASE_DIR)
 # Chalice or Lambda. Print its INFO lines here too, with timestamps.
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', stream=sys.stdout)
 logging.getLogger('chalice').setLevel(logging.INFO)
+log = logging.getLogger('chalice')
 for noisy in ('botocore', 'boto3', 'urllib3', 's3transfer'):
     logging.getLogger(noisy).setLevel(logging.WARNING)
 
@@ -101,11 +102,11 @@ def configure(env: str) -> str:
     os.environ.pop('DB_URL', None)
 
     if env == 'local':
-        print("Starting the local Postgres (first run builds it from the migrations)...", flush=True)
+        log.info("Starting the local Postgres (first run builds it from the migrations)...")
         db_url = start_local_db()
     else:
         from chalicelib.utils.config import get_secrets
-        print(f"Reading the database URL from {stage_env['SECRETS_SECRET_NAME']}...", flush=True)
+        log.info(f"Reading the database URL from {stage_env['SECRETS_SECRET_NAME']}...")
         db_url = get_secrets().get('DB_URL')
         if not db_url:
             raise SystemExit(f"No DB_URL in secret {stage_env['SECRETS_SECRET_NAME']}")
@@ -115,9 +116,9 @@ def configure(env: str) -> str:
 
 def confirm(env: str, db_url: str) -> None:
     host = db_url.split('@')[-1]
-    print(f"Target: {env.upper()} ({host}), bucket {os.environ['S3_BRONZE_BUCKET']}")
+    log.info(f"Target: {env.upper()} ({host}), bucket {os.environ['S3_BRONZE_BUCKET']}")
     source = f" from bronze op {OP_ID}" if STAGES == 'silver' else ''
-    print(f"Running {JOB} ({STAGES}){source}")
+    log.info(f"Running {JOB} ({STAGES}){source}")
     if env == 'local':
         return
     expected = 'prod' if env == 'prod' else 'y'
@@ -138,7 +139,7 @@ def run_stages(job_id: str, definition) -> dict:
     if STAGES == 'bronze':
         return run_job(job_id, JOB, replace(definition, stages=('extract', 'bronze_load')), **PARAMS)
     etl = definition.etl_cls()
-    logging.getLogger('chalice').info(f"Job '{JOB}': starting silver_transform from bronze op {OP_ID}")
+    log.info(f"Job '{JOB}': starting silver_transform from bronze op {OP_ID}")
     with run_logger.operation(job_id, 'silver_transform', STAGE_ACTIONS['silver_transform']) as op:
         op.record_count = etl.silver_transform(op_id=OP_ID, **PARAMS)
         op.error_message = etl.take_stage_note()
@@ -170,7 +171,7 @@ def run(definition) -> dict:
         raise
     run_logger.finish_job(job_id, success=True)
     run_logger.finish_manager(manager_id, success=True)
-    print(f"Logged as event {event_id}")
+    log.info(f"Logged as event {event_id}")
     return counts
 
 
@@ -194,7 +195,7 @@ def main() -> None:
         raise SystemExit(f"{JOB} has no {needed} stage")
 
     confirm(ENV, db_url)
-    print(f"Done: {run(definition)}")
+    log.info(f"Done: {run(definition)}")
 
 
 if __name__ == '__main__':

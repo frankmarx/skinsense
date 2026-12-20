@@ -33,7 +33,7 @@ def get_secrets():
     try:
         response = client.get_secret_value(SecretId=get_secret_name())
     except ClientError as e:
-        print(f"Error fetching secrets: {e}")
+        logger.error(f"Error fetching secrets: {e}")
         raise e
 
     return json.loads(response['SecretString'])
