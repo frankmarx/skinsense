@@ -10,7 +10,7 @@ From `backend/` (venv at `backend/venv`):
 - No database at all: `./venv/bin/python -m pytest chalicelib/tests -m "not db and not live"`
 - `live` tests call real marketplace APIs and need keys; skip them unless asked.
 - Local API: `chalice local --port 8000`
-- Draft migration on the test branch: `make update-test-database`
+- Draft a migration (against the local Postgres, no Neon): `make new-migration`. Apply: `make update-dev-database`, then `make update-prod-database` (maintainer only).
 
 From `frontend/`: `npm run dev` (port 3000), `npm run lint`, `npm run build`.
 
@@ -38,11 +38,11 @@ From `frontend/`: `npm run dev` (port 3000), `npm run lint`, `npm run build`.
 
 ## Rules
 
-- Never apply a migration to production; the maintainer does. Edit models or generate a migration only when asked. Never stack draft migrations: delete the draft, reset the test branch and regenerate one clean migration.
+- Never apply a migration to production; the maintainer does. Edit models or generate a migration only when asked. Never stack draft migrations: delete the draft and run `make new-migration` again for one clean migration.
 - Terminology is fixed: Event > Manager > Job > Operation. Don't rename.
 - Silver prices are USD dollars; bronze keeps native units. Silver reads its input from bronze by `op_id`, never from the extract payload.
 - Clients raise on HTTP errors and always pass `REQUEST_TIMEOUT`.
 - Absolute imports in Python. `pyarrow` is imported inside functions (only the consumer Lambda has it).
 - No emojis anywhere: code, UI, docs, commits.
 - Frontend: small reusable components; follow the existing look in `frontend/src/index.css`.
-- Tests never create or truncate tables; assert only on IDs the test created.
+- Tests never create or truncate tables; assert only on IDs the test created. They never touch Neon: `db` tests need `make test-local`.

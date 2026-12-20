@@ -3,32 +3,40 @@ import boto3
 import pytest
 from dotenv import load_dotenv
 
-# Load base .env first, then .env.test with override so test-specific
-# values (e.g. DB_URL pointing to a test DB branch) take precedence.
+# Load base .env first, then .env.test (API keys for live tests) with
+# override so test-specific values take precedence.
 base_dir = os.path.dirname(__file__)
 load_dotenv(os.path.join(base_dir, '..', '.env'))
 load_dotenv(os.path.join(base_dir, '.env.test'), override=True)
 
-# TEST_DB_URL (set by `make test-local`, see dev-scripts/local-test-db.sh)
-# points the suite at a throwaway local Postgres, ahead of .env.test.
-if os.environ.get('TEST_DB_URL'):
-    os.environ['DB_URL'] = os.environ['TEST_DB_URL']
+# The only database tests use is the throwaway local Postgres that
+# `make test-local` starts (TEST_DB_URL, see dev-scripts/local-test-db.sh).
+# Without it, DB_URL points nowhere, so a DB_URL in .env or the dev secret is
+# never used by accident, and db tests are skipped.
+NO_TEST_DB = 'postgresql://postgres@no-test-db.invalid/run-make-test-local'
+os.environ['DB_URL'] = os.environ.get('TEST_DB_URL') or NO_TEST_DB
+# boto3 clients are built at import time; moto mocks every call.
+os.environ.setdefault('AWS_DEFAULT_REGION', 'us-east-1')
 
 from chalicelib.db import get_db
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "db: needs the Neon test branch (DB_URL in .env.test)")
+    config.addinivalue_line("markers", "db: needs the local test Postgres (make test-local)")
     config.addinivalue_line("markers", "live: calls a real marketplace API")
 
 
 def pytest_collection_modifyitems(items):
     """Marks every test that uses the db_session fixture (directly or through
     another fixture) as ``db``, so ``-m "not db and not live"`` runs the
-    tests that need no database or network."""
+    tests that need no database or network. Without ``make test-local``,
+    db tests are skipped."""
+    skip = pytest.mark.skip(reason="needs the local test Postgres: run it with make test-local")
     for item in items:
         if 'db_session' in getattr(item, 'fixturenames', ()):
             item.add_marker(pytest.mark.db)
+            if os.environ['DB_URL'] == NO_TEST_DB:
+                item.add_marker(skip)
 
 
 @pytest.fixture

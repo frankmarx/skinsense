@@ -4,9 +4,8 @@ extract -> S3 bronze (moto-mocked, one object per API file under a per-operation
 prefix) -> silver upsert into the test database.
 
 The market.csgo.com API is always mocked (no network). S3 is mocked with
-moto under the bucket name from chalicelib/tests/.env.test; the database is
-the Neon test branch via chalicelib/tests/.env.test, mirroring the SQS
-consumer flow.
+moto (the mock_s3 fixture); the database is the local test Postgres
+(make test-local), mirroring the SQS consumer flow.
 
 Run just this suite:
     ./venv/bin/python -m pytest chalicelib/tests/market_csgo/test_market_csgo.py -v

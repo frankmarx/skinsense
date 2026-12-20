@@ -4,12 +4,14 @@ How to run the backend tests and how to write new ones. Commands run from `backe
 
 ## Markers
 
-- `db`: uses the `db_session` fixture and needs Postgres.
+- `db`: uses the `db_session` fixture and needs the local test Postgres. Without `make test-local` these are skipped.
 - `live`: calls a real marketplace API and needs keys. Skip unless you mean to hit the API.
 
 S3 is always mocked with moto.
 
 ## Running
+
+Tests never use a Neon database. The `db` tests run against a throwaway Postgres on your machine, rebuilt from the migrations.
 
 ### Local Postgres (default)
 
@@ -18,21 +20,22 @@ Needs PostgreSQL installed (`brew install postgresql@16` or `apt install postgre
 ```bash
 make test-local                    # starts Postgres on port 5433, runs the migrations, runs every non-live test
 make test-local ARGS='-k <name>'   # narrow it
+make test-local ARGS='chalicelib/tests/test_account_routes.py::test_me_reports_admin_group'   # one test
 make test-local-stop               # stop it; dev-scripts/local-test-db.sh reset deletes its data
 ```
 
 This also checks that the migrations build the schema from scratch. No Neon, AWS or `.env.test` needed.
 
-### Neon test branch (needed for live tests)
+### Live API tests
 
 ```bash
 cp chalicelib/tests/.env.test.example chalicelib/tests/.env.test
 ```
 
-Set `DB_URL` in `.env.test` to the Neon test branch (and `CSFLOAT_API_KEY` for the live CSFloat tests), then:
+Set `CSFLOAT_API_KEY` in `.env.test`, then:
 
 ```bash
-./venv/bin/python -m pytest chalicelib/tests -v
+make test-local ARGS='-m live'
 ```
 
 ### No database or network
@@ -41,10 +44,12 @@ Set `DB_URL` in `.env.test` to the Neon test branch (and `CSFLOAT_API_KEY` for t
 ./venv/bin/python -m pytest chalicelib/tests -m "not db and not live"
 ```
 
+Plain `pytest` works for any single test that doesn't touch the database; `db` tests are skipped with a pointer to `make test-local`.
+
 ## Rules
 
 - Tests never create or truncate tables. The schema comes from the migrations.
-- Assert only on IDs the test created, so tests are rerun-safe on a shared database.
+- Assert only on IDs the test created, so tests are rerun-safe without a reset.
 - Live API tests only where the rate limit allows.
 
 ## Writing a feed test

@@ -7,13 +7,9 @@ Postgres for silver tables and run logs (`skinsense` schema) and user accounts (
 | Branch | Used by | `DB_URL` from |
 |---|---|---|
 | `main` | prod | `skinsense/production/config` secret |
-| dev/test | dev stage, `chalice local`, draft migrations, `db` tests against Neon | `skinsense/dev/config` secret, or `chalicelib/tests/.env.test` for tests |
+| dev | dev stage, `chalice local`, `dev-scripts/backfill_item_master.py` | `skinsense/dev/config` secret |
 
-Most tests don't need Neon at all: `make test-local` uses a throwaway local Postgres ([testing.md](../testing.md)).
-
-## Resetting the test branch
-
-When a draft migration needs redoing, reset the test branch from `main` in the Neon dashboard, then regenerate the migration ([development.md](../development.md#changing-the-database-schema)).
+Those are the only two. Tests and draft migrations use a throwaway local Postgres instead ([testing.md](../testing.md), [development.md](../development.md#changing-the-database-schema)).
 
 ## Production
 

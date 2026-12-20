@@ -72,13 +72,11 @@ See [testing.md](testing.md). The quickest full run is `make test-local` from `b
 
 After changing a model in `models/`, from `backend/`:
 
-1. Run `make update-test-database`, enter a migration message, and check the printed target host is the Neon test branch.
-2. Run `make test-local` (it also rebuilds the schema from every migration).
-3. If the model needs more changes, don't stack a second draft:
-   1. Delete the draft from `backend/migrations/versions/`.
-   2. Reset the Neon test branch from `main` ([integrations/neon.md](integrations/neon.md)).
-   3. Edit the model and run `make update-test-database` again.
+1. Run `make new-migration` and enter a message. It rebuilds the local test Postgres from the existing migrations and autogenerates the difference from the models into `backend/migrations/versions/`. No Neon database is touched.
+2. Read the draft, then run `make test-local`.
+3. If the model needs more changes, don't stack a second draft: delete the draft file and run `make new-migration` again.
 4. Update everything else the column touches: [reference/checklists.md](reference/checklists.md).
+5. Once merged, apply it with `make update-dev-database`, then `make update-prod-database` ([Apply pending migrations](#2-apply-pending-migrations)).
 
 A model in a new Postgres schema (like `accounts`) needs `CREATE SCHEMA IF NOT EXISTS` at the top of its migration; autogenerate doesn't write it.
 

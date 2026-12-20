@@ -1,7 +1,7 @@
 """
 Tests for the admin routes' handlers: POST /events/sync dispatch and
 validation, and GET /logs nesting. SQS is patched out; the database is
-the Neon test branch via .env.test.
+the local test Postgres (make test-local).
 """
 import json
 from types import SimpleNamespace

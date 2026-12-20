@@ -11,8 +11,8 @@ Jobs are driven through the real dispatch + SQS consumer flow
 
 The SkinPort API is mocked for the pipeline test (no network); the shape
 test makes one live request (public endpoint, rate limited to 8 requests /
-5 min). The database is the Neon test branch via .env.test, mirroring the
-SQS consumer flow.
+5 min). The database is the local test Postgres (make test-local), mirroring
+the SQS consumer flow.
 
 Run just this suite:
     ./venv/bin/python -m pytest chalicelib/tests/skinport/test_skinport.py -v
