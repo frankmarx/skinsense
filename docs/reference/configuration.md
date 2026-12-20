@@ -22,8 +22,7 @@ Set per stage in `backend/.chalice/config.json`:
 
 ## Local overrides
 
-- `backend/.env` (from `.env.example`): leave blank to use the dev secret; a value here overrides it. A `DB_URL` here also overrides the prod secret for `make update-prod-database`, so clear it before running that.
-- `backend/chalicelib/tests/.env.test`: `DB_URL` of the Neon test branch and `CSFLOAT_API_KEY`, for tests against Neon ([testing.md](../testing.md)).
+- `backend/.env` (from `.env.example`): leave blank to use the dev secret; a value here overrides it. A `DB_URL` here also overrides the dev and prod secrets for `make update-dev-database` and `make update-prod-database`, so clear it before running those. Tests ignore its `DB_URL`; live tests read `CSFLOAT_API_KEY` from it.
 - `frontend/.env`: `VITE_API_URL`, the API base URL (default `http://127.0.0.1:8000`).
 
 Adding a variable: [checklists.md](checklists.md#new-environment-variable).

@@ -9,15 +9,14 @@ left untouched, so re-running the script is safe (it converges to zero
 changes). The item_id and lineage columns (ins_op_id/upd_op_id) are never
 modified.
 
-Run on the Neon DEV branch only — never production:
+Run on the dev database only, never production:
 
     venv/bin/python dev-scripts/backfill_item_master.py [--yes]
 
 The database target is the DB_URL environment variable when set, otherwise
-chalicelib/tests/.env.test (the dev branch per the repo workflow). There is
-deliberately NO AWS Secrets Manager fallback: that resolves to production.
-The resolved host is printed and confirmation is requested unless --yes is
-passed.
+the dev secret (skinsense/dev/config). It never reads the production
+secret. The resolved host is printed and confirmation is requested unless
+--yes is passed.
 """
 import os
 import sys
@@ -35,31 +34,17 @@ load_dotenv(os.path.join(BASE_DIR, '.env'))
 
 def resolve_dev_branch_db_url() -> str:
     """
-    Resolves the dev-branch database URL: the DB_URL environment variable
-    when set, otherwise chalicelib/tests/.env.test's DB_URL (the Neon dev
-    branch the test suite runs against). Refuses to run when neither is
-    available — never falls back to AWS Secrets Manager (production).
+    Resolves the dev database URL: the DB_URL environment variable when set,
+    otherwise the dev secret. SECRETS_SECRET_NAME is forced to the dev
+    secret, so this can never resolve production.
     """
-    url = os.environ.get('DB_URL')
-    if url:
-        return url
+    os.environ['SECRETS_SECRET_NAME'] = 'skinsense/dev/config'
+    from chalicelib.utils.config import get_db_url
 
-    test_env = os.path.join(BASE_DIR, 'chalicelib', 'tests', '.env.test')
-    if os.path.exists(test_env):
-        values = {}
-        with open(test_env) as f:
-            for line in f:
-                key, sep, value = line.strip().partition('=')
-                if sep and key == 'DB_URL':
-                    values[key] = value
-        if values.get('DB_URL'):
-            return values['DB_URL']
-
-    raise SystemExit(
-        "Error: no DB_URL found in the environment or "
-        "chalicelib/tests/.env.test. This script targets the dev branch "
-        "only and has no production fallback."
-    )
+    url = get_db_url()
+    if not url:
+        raise SystemExit("Error: no DB_URL in the environment or the dev secret.")
+    return url
 
 
 def main() -> None:

@@ -3,8 +3,8 @@ End-to-end run lifecycle tests: dispatch -> SQS consumer -> event, manager,
 job and operation rows.
 
 Uses fake ETLs (no network, no S3) registered into JOB_DEFINITIONS and
-MANAGERS for the duration of each test. The database is the Neon test
-branch via .env.test. Assertions are scoped to the IDs each test creates.
+MANAGERS for the duration of each test. The database is the local test
+Postgres (make test-local). Assertions are scoped to the IDs each test creates.
 
 Run just this suite:
     ./venv/bin/python -m pytest chalicelib/tests/test_lifecycle.py -v

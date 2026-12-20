@@ -70,15 +70,13 @@ See [testing.md](testing.md). The quickest full run is `make test-local` from `b
 
 ## Changing the database schema
 
-After changing a model in `models/`, from `backend/`:
+Migrations are the only thing that creates or changes tables; the app never runs `create_all` (a test fails if any code does). After changing a model in `models/`, from `backend/`:
 
-1. Run `make update-test-database`, enter a migration message, and check the printed target host is the Neon test branch.
-2. Run `make test-local` (it also rebuilds the schema from every migration).
-3. If the model needs more changes, don't stack a second draft:
-   1. Delete the draft from `backend/migrations/versions/`.
-   2. Reset the Neon test branch from `main` ([integrations/neon.md](integrations/neon.md)).
-   3. Edit the model and run `make update-test-database` again.
+1. Run `make new-migration` and enter a message. It rebuilds the local test Postgres from the existing migrations and autogenerates the difference from the models into `backend/migrations/versions/`. No Neon database is touched.
+2. Read the draft, then run `make test-local`.
+3. If the model needs more changes, don't stack a second draft: delete the draft file and run `make new-migration` again.
 4. Update everything else the column touches: [reference/checklists.md](reference/checklists.md).
+5. Once merged, apply it with `make update-dev-database`, then `make update-prod-database` ([Apply pending migrations](#2-apply-pending-migrations)).
 
 A model in a new Postgres schema (like `accounts`) needs `CREATE SCHEMA IF NOT EXISTS` at the top of its migration; autogenerate doesn't write it.
 
@@ -161,10 +159,11 @@ Every variable in [reference/configuration.md](reference/configuration.md#stage-
 ### 2. Apply pending migrations
 
 ```bash
+make update-dev-database
 make update-prod-database
 ```
 
-This shows the production host, asks for confirmation, runs `alembic upgrade head` against the production secret's `DB_URL`, and prints the result of `alembic current`. A `DB_URL` in `backend/.env` overrides the secret, so clear it first. If you're applying migration `d2b8f6a4c9e7`, deploy the backend right after: it recreates the run-log tables (purging their history).
+Each shows the target host, asks for confirmation, runs `alembic upgrade head` against the stage secret's `DB_URL` (`skinsense/dev/config` or `skinsense/production/config`), and prints the result of `alembic current`. They only apply existing migrations; drafting one is in [Changing the database schema](#changing-the-database-schema). A `DB_URL` in `backend/.env` overrides the secret, so clear it first. If you're applying migration `d2b8f6a4c9e7`, deploy the backend right after: it recreates the run-log tables (purging their history).
 
 ### 3. Deploy
 

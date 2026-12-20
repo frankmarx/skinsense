@@ -4,9 +4,8 @@ extract -> S3 bronze (moto-mocked) -> silver upsert into the test database
 as daily item_day_listing snapshots.
 
 The CSFloat API is always mocked (no network/API key). S3 is mocked with
-moto under the bucket name from chalicelib/tests/.env.test; the database is
-the Neon test branch via chalicelib/tests/.env.test, mirroring the SQS
-consumer flow.
+moto (the mock_s3 fixture); the database is the local test Postgres
+(make test-local), mirroring the SQS consumer flow.
 
 Run just this suite:
     ./venv/bin/python -m pytest chalicelib/tests/csfloat/test_item_listings.py -v
