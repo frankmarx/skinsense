@@ -15,13 +15,27 @@ Base = declarative_base()
 _session_factory = sessionmaker(autocommit=False, autoflush=False)
 
 
+# Connection pool sized for Lambda + Neon (see docs/integrations/neon.md):
+# - one connection per container: a Lambda serves one request at a time and
+#   sessions are never nested, so overflow would only use up Neon's limit;
+# - pre-ping, so a warm container whose connection Neon closed while compute
+#   was suspended reconnects instead of failing with OperationalError;
+# - recycle after 5 minutes, Neon's default suspend timeout.
+ENGINE_OPTIONS = {
+    "pool_pre_ping": True,
+    "pool_size": 1,
+    "max_overflow": 0,
+    "pool_recycle": 300,
+}
+
+
 @lru_cache(maxsize=1)
 def get_engine():
     """The SQLAlchemy engine, created on first call from get_db_url()."""
     db_url = get_db_url()
     if not db_url:
         raise ValueError("DB_URL is not set.")
-    return create_engine(db_url)
+    return create_engine(db_url, **ENGINE_OPTIONS)
 
 
 def SessionLocal():

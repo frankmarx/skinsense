@@ -16,7 +16,9 @@ os.environ['DB_URL'] = os.environ.get('TEST_DB_URL') or NO_TEST_DB
 # boto3 clients are built at import time; moto mocks every call.
 os.environ.setdefault('AWS_DEFAULT_REGION', 'us-east-1')
 
-from chalicelib.db import get_db
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 
 def pytest_configure(config):
@@ -37,10 +39,20 @@ def pytest_collection_modifyitems(items):
                 item.add_marker(skip)
 
 
+@pytest.fixture(scope='session')
+def test_engine():
+    """The tests' own engine. The app's engine holds one connection
+    (chalicelib/db.py), so a test session open on it would block the code
+    under test; test data must be committed to be seen by that code."""
+    engine = create_engine(os.environ['DB_URL'], poolclass=NullPool)
+    yield engine
+    engine.dispose()
+
+
 @pytest.fixture
-def db_session():
-    """Provides a database session."""
-    with get_db() as session:
+def db_session(test_engine):
+    """Provides a database session on the tests' own connection."""
+    with Session(test_engine, autoflush=False) as session:
         yield session
 
 
