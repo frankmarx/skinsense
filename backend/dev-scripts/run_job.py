@@ -135,6 +135,7 @@ def run_stages(job_id: str, definition) -> dict:
     if STAGES == 'bronze':
         return run_job(job_id, JOB, replace(definition, stages=('extract', 'bronze_load')), **PARAMS)
     etl = definition.etl_cls()
+    logging.getLogger('chalice').info(f"Job '{JOB}': starting silver_transform from bronze op {OP_ID}")
     with run_logger.operation(job_id, 'silver_transform', STAGE_ACTIONS['silver_transform']) as op:
         op.record_count = etl.silver_transform(op_id=OP_ID, **PARAMS)
         op.error_message = etl.take_stage_note()
@@ -159,7 +160,8 @@ def run(definition) -> dict:
     )
     try:
         counts = run_stages(job_id, definition)
-    except Exception as e:
+    except BaseException as e:  # Ctrl-C too, so the run never stays 'Running'
+        e = e if str(e) else type(e).__name__
         run_logger.finish_job(job_id, success=False, error_message=e)
         run_logger.finish_manager(manager_id, success=False, error_message=f"job {JOB} failed: {e}")
         raise

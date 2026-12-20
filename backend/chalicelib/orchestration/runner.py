@@ -179,6 +179,7 @@ def run_job(job_id: str, job_name: str, definition: JobDefinition, **params) -> 
     logger.info(f"Running job '{job_name}' {stages} (job {job_id})")
 
     def stage(name):
+        logger.info(f"Job '{job_name}': starting {name}")
         return run_logger.operation(
             job_id, stage=name, action=STAGE_ACTIONS[name]
         )

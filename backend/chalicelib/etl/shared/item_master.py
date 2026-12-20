@@ -20,15 +20,18 @@ sync updates all of them.
 Every path that writes item_master rows ends with ``link_parent_items``,
 which keeps parent_item_master and item_master.parent_item_id in step.
 """
+import logging
 import uuid
 from collections import defaultdict
 
-from sqlalchemy import bindparam, select, text, update
+from sqlalchemy import bindparam, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from chalicelib.datasources import DatasourceInfo
 from chalicelib.etl.shared.market_hash_name import NO_FINISH, WEARS, parse_market_hash_name
 from chalicelib.models import Datasource, ItemMaster
+
+logger = logging.getLogger('chalice')
 
 # pg_advisory_xact_lock key that serializes item_master inserts. Any
 # constant works as long as every writer uses the same one.
@@ -144,6 +147,7 @@ def link_parent_items(db, op_id=None) -> dict:
         'wears': list(WEARS),
         'no_finish': NO_FINISH,
     }
+    logger.info("Linking items to parent_item_master")
     inserted = db.execute(_INSERT_PARENTS, params).rowcount
     linked = db.execute(_LINK_PARENTS, {k: params[k] for k in ('op_id', 'wears')}).rowcount
     unlinked = db.execute(_UNLINK_OUT_OF_SCOPE, {k: params[k] for k in ('op_id', 'wears')}).rowcount
@@ -287,6 +291,23 @@ def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
     return item_map
 
 
+# One round trip per batch: the rows' new values arrive as parallel arrays
+# and are joined back by item_id. (An executemany UPDATE costs one round
+# trip per row, which is minutes for a large sync over a slow link.)
+_UPDATE_ITEMS = text("""
+    UPDATE skinsense.item_master im
+    SET item_type = v.item_type, base_item = v.base_item, finish = v.finish,
+        wear = v.wear, stat_track = v.stat_track, souvenir = v.souvenir,
+        upd_op_id = :op_id
+    FROM unnest(
+        CAST(:item_ids AS uuid[]), CAST(:item_type AS text[]), CAST(:base_item AS text[]),
+        CAST(:finish AS text[]), CAST(:wear AS text[]), CAST(:stat_track AS boolean[]),
+        CAST(:souvenir AS boolean[])
+    ) AS v(item_id, item_type, base_item, finish, wear, stat_track, souvenir)
+    WHERE im.item_id = v.item_id
+""")
+
+
 def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: bool) -> dict:
     """
     Loads a source's item list into item_master: finds each name's item_id
@@ -319,7 +340,9 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         more than one row), 'updated' (matched rows changed), 'unchanged',
         'inserted' (new rows), plus link_parent_items' counts.
     """
+    logger.info("item_master sync: waiting for the item_master lock")
     lock_item_master(db)
+    logger.info(f"item_master sync: looking up {len(items):,} names")
 
     columns = [ItemMaster.item_id, ItemMaster.full_name, ItemMaster.item_type] + [
         getattr(ItemMaster, column) for column in NAME_COLUMNS
@@ -345,20 +368,22 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
             if changed:
                 updates.append({'b_item_id': row.item_id, 'item_type': new_type, **desired, 'upd_op_id': op_id})
 
-    if updates:
-        stmt = (
-            update(ItemMaster.__table__)
-            .where(ItemMaster.__table__.c.item_id == bindparam('b_item_id'))
-            .values({column: bindparam(column) for column in ['item_type', *NAME_COLUMNS, 'upd_op_id']})
-        )
-        for batch in _batches(updates, WRITE_BATCH_SIZE):
-            db.execute(stmt, batch)
+    total_batches = -(-len(updates) // WRITE_BATCH_SIZE)
+    for number, batch in enumerate(_batches(updates, WRITE_BATCH_SIZE), start=1):
+        logger.info(f"item_master sync: updating changed rows, batch {number}/{total_batches} ({len(batch):,} rows)")
+        db.execute(_UPDATE_ITEMS, {
+            'op_id': op_id,
+            'item_ids': [str(u['b_item_id']) for u in batch],
+            **{column: [u[column] for u in batch] for column in ['item_type', *NAME_COLUMNS]},
+        })
 
     new_records = [
         _new_item_row(name, {'item_type': item_type, **item_attributes_from_name(name)}, op_id)
         for name, item_type in items.items()
         if name not in rows_by_name
     ]
+    if new_records:
+        logger.info(f"item_master sync: inserting {len(new_records):,} new items")
     for batch in _batches(new_records, WRITE_BATCH_SIZE):
         db.execute(pg_insert(ItemMaster), batch)
     db.flush()
