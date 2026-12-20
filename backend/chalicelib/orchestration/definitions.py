@@ -46,12 +46,11 @@ ETL_STAGES = ('extract', 'bronze_load', 'silver_transform')
 @dataclass(frozen=True)
 class JobDefinition:
     """
-    One job: which ETL runs, for which datasource, and with which params.
+    One job: which ETL runs, and with which params.
 
     Attributes:
-        datasource_id: Integer datasource ID (1 = CSFloat, 2 = Skinport,
-            3 = market.csgo.com), stamped on the job and its operations.
-        etl_cls: FeedETL subclass whose stages the job runs.
+        etl_cls: FeedETL subclass whose stages the job runs. Its
+            ``datasource`` (``chalicelib.datasources``) is the job's.
         stages: The ETL stages to run, a prefix of ``ETL_STAGES``: e.g.
             ``('extract',)`` for a connection test (a successful extract
             proves the connection), all three for a full feed.
@@ -60,16 +59,22 @@ class JobDefinition:
             has no params to give it).
         description: One human-readable line.
 
-    The job's name is its ``JOB_DEFINITIONS`` key: ``<datasource>_<feed>``
-    (connection tests use ``test_connection`` as the feed). Renaming one
-    orphans its log history.
+    The job's name is its ``JOB_DEFINITIONS`` key: ``<slug>_<feed>``, the
+    ETL's datasource slug and bronze feed (connection tests use
+    ``test_connection`` as the feed). Renaming one orphans its log history.
     """
 
-    datasource_id: int
     etl_cls: type[FeedETL]
     stages: tuple[str, ...] = ETL_STAGES
     required_params: tuple[str, ...] = ()
     description: str = ''
+
+    @property
+    def datasource_id(self) -> int | None:
+        """Integer datasource ID stamped on the job's log row (NULL when the
+        ETL has no datasource)."""
+        datasource = self.etl_cls.datasource
+        return int(datasource.datasource_id) if datasource else None
 
 
 @dataclass(frozen=True)
@@ -97,12 +102,10 @@ class Schedule:
 
 JOB_DEFINITIONS: dict[str, JobDefinition] = {
     'csfloat_item_listings': JobDefinition(
-        datasource_id=1,
         etl_cls=CSFloatListingETL,
         description='CSFloat price list: daily item_day_listing snapshot.',
     ),
     'csfloat_item_listing_details': JobDefinition(
-        datasource_id=1,
         etl_cls=CSFloatListingDetailETL,
         description=(
             'CSFloat per-listing details for the given market_hash_names, '
@@ -110,23 +113,19 @@ JOB_DEFINITIONS: dict[str, JobDefinition] = {
         ),
     ),
     'csfloat_test_connection': JobDefinition(
-        datasource_id=1,
         etl_cls=CSFloatListingETL,
         stages=('extract',),
         description='CSFloat API connection test.',
     ),
     'market_csgo_item_listing_details': JobDefinition(
-        datasource_id=3,
         etl_cls=MarketCsgoListingDetailETL,
         description='market.csgo.com full export into item_listing_detail.',
     ),
     'market_csgo_item_listings': JobDefinition(
-        datasource_id=3,
         etl_cls=MarketCsgoListingETL,
         description='market.csgo.com price summary: daily item_day_listing snapshot.',
     ),
     'market_csgo_item_master': JobDefinition(
-        datasource_id=3,
         etl_cls=MarketCsgoItemMasterETL,
         description=(
             'market.csgo.com item_master (preferred item_type source) '
@@ -134,23 +133,19 @@ JOB_DEFINITIONS: dict[str, JobDefinition] = {
         ),
     ),
     'market_csgo_test_connection': JobDefinition(
-        datasource_id=3,
         etl_cls=MarketCsgoListingDetailETL,
         stages=('extract',),
         description='market.csgo.com API connection test.',
     ),
     'skinport_item_listings': JobDefinition(
-        datasource_id=2,
         etl_cls=SkinportListingETL,
         description='Skinport /v1/items: daily item_day_listing snapshot (phases combined).',
     ),
     'skinport_item_master': JobDefinition(
-        datasource_id=2,
         etl_cls=SkinportItemMasterETL,
         description='Skinport /v1/items into item_master (sets item_type on insert only).',
     ),
     'skinport_item_sales_history': JobDefinition(
-        datasource_id=2,
         etl_cls=SkinportSalesHistoryETL,
         description='Skinport sales history to bronze (silver not implemented yet).',
     ),

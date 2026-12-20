@@ -61,6 +61,17 @@ def validate_job_definition(job_name: str, definition: JobDefinition) -> None:
             f"Job '{job_name}' runs {', '.join(missing)} but "
             f"{definition.etl_cls.__name__} does not implement it."
         )
+    datasource, feed = definition.etl_cls.datasource, definition.etl_cls.feed
+    if datasource is not None and not job_name.startswith(f"{datasource.slug}_"):
+        raise RuntimeError(
+            f"Job '{job_name}' runs a {datasource.slug} ETL; its name must start with '{datasource.slug}_'."
+        )
+    if datasource is not None and feed is not None and 'bronze_load' in stages \
+            and job_name != f"{datasource.slug}_{feed}":
+        raise RuntimeError(
+            f"Job '{job_name}' writes bronze under {datasource.slug}/{feed}; "
+            f"name it '{datasource.slug}_{feed}'."
+        )
 
 
 def validate_job_definitions(jobs: dict[str, JobDefinition]) -> None:
@@ -162,7 +173,7 @@ def run_job(job_id: str, job_name: str, definition: JobDefinition, **params) -> 
             (and only that one) has been marked Failed; later stages never run.
     """
     _validate_required_params(job_name, definition, params)
-    etl = definition.etl_cls(datasource_id=str(definition.datasource_id))
+    etl = definition.etl_cls()
     stages = definition.stages
     stage_counts = {}
     logger.info(f"Running job '{job_name}' {stages} (job {job_id})")

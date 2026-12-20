@@ -9,7 +9,7 @@ The fixed terms used across the code and docs. Run levels nest as Event > Manage
 | **Manager** | An ordered list of jobs, run in one consumer Lambda invocation from one SQS message (`MANAGERS`). Usually one per datasource, named `load_<datasource>`. Logged in `manager_log_details`. |
 | **Job** | One run of one feed's ETL, named `<datasource>_<feed>` (`JOB_DEFINITIONS`). Logged in `job_log_details`. |
 | **Operation** | One ETL stage of a job: `extract`, `bronze_load` or `silver_transform`. Logged in `operation_log_details`. |
-| **Datasource** | A marketplace, identified by `datasource_id` and a slug (`csfloat`, `skinport`, `market_csgo`). |
+| **Datasource** | A marketplace, identified by `datasource_id` and a slug (`csfloat`, `skinport`, `market_csgo`). Registered in `backend/chalicelib/datasources.py`. |
 | **Feed** | One kind of data from a datasource, e.g. `item_listings`. The name is the ETL's file name, the S3 folder and the job name's suffix. |
 | **Bronze** | The API response stored verbatim as gzipped JSON in S3, keyed by the `bronze_load` operation's `op_id`. Native price units. |
 | **Silver** | Validated, deduplicated Postgres tables in the `skinsense` schema. Prices always in USD dollars. |

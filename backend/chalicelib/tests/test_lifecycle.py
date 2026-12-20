@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
+from chalicelib.datasources import DatasourceInfo
 from chalicelib.etl.feed_etl import FeedETL
 from chalicelib.models import (
     EventLogDetails,
@@ -40,10 +41,15 @@ RUN_ORDER: list[str] = []
 SILVER_OP_IDS: list[str] = []
 
 
+def _fake_datasource(datasource_id: str) -> DatasourceInfo:
+    return DatasourceInfo(datasource_id=datasource_id, slug='fake', name='Fake', url='https://example.com')
+
+
 class _FullETL(FeedETL):
     """extract -> bronze_load -> silver_transform, recording its run."""
 
     name = 'fake_full'
+    datasource = _fake_datasource('1')
 
     def extract(self, **params):
         RUN_ORDER.append(self.name)
@@ -60,10 +66,12 @@ class _FullETL(FeedETL):
 
 class _SecondETL(_FullETL):
     name = 'fake_second'
+    datasource = _fake_datasource('2')
 
 
 class _FailingETL(FeedETL):
     name = 'fake_failing'
+    datasource = _fake_datasource('3')
 
     def extract(self, **params):
         RUN_ORDER.append(self.name)
@@ -71,11 +79,11 @@ class _FailingETL(FeedETL):
 
 
 FAKE_JOBS = {
-    'fake_full': JobDefinition(datasource_id=1, etl_cls=_FullETL),
-    'fake_second': JobDefinition(datasource_id=2, etl_cls=_SecondETL),
-    'fake_failing': JobDefinition(datasource_id=3, etl_cls=_FailingETL, stages=('extract',)),
+    'fake_full': JobDefinition(etl_cls=_FullETL),
+    'fake_second': JobDefinition(etl_cls=_SecondETL),
+    'fake_failing': JobDefinition(etl_cls=_FailingETL, stages=('extract',)),
     'fake_needs_names': JobDefinition(
-        datasource_id=1, etl_cls=_FullETL, required_params=('market_hash_names',)
+        etl_cls=_FullETL, required_params=('market_hash_names',)
     ),
 }
 FAKE_MANAGERS = {

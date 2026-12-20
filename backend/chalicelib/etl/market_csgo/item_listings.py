@@ -1,11 +1,8 @@
 """
-market.csgo.com listing-summary pipeline: extract /v2/prices/USD.json,
-persist the raw response to the S3 bronze layer, and load one
-``item_day_listing`` row per item (datasource_id '3').
-
-Bronze is one gzipped JSON object per operation at
-``market_csgo/item_listings/<op_id>.json.gz`` holding the whole response
-(envelope included, so the snapshot ``time`` is kept).
+market.csgo.com /v2/prices/USD.json into silver ``item_day_listing``, one
+row per item. Bronze, lineage and stage order: docs/flows/pipeline-run.md.
+Bronze holds the whole response, envelope included, so the snapshot
+``time`` is kept.
 
 One keyless request covers every item with an offer: ``volume`` (offer
 count) becomes listings_count and ``price`` (lowest offer, a dollar
@@ -19,25 +16,19 @@ from datetime import datetime, timezone
 
 from chalicelib.connectors.market_csgo.client import get_prices
 from chalicelib.connectors.market_csgo.schemas import PriceSummary
+from chalicelib.datasources import MARKET_CSGO
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
-from chalicelib.etl.market_csgo.item_listing_details import (
-    DATASOURCE,
-    MARKET_CSGO_DATASOURCE_ID,
-    MARKET_CSGO_DATASOURCE_NAME,
-    MARKET_CSGO_DATASOURCE_URL,
-)
 from chalicelib.etl.shared.day_listing import op_snapshot_ts, upsert_item_day_listings
-from chalicelib.etl.shared.item_master import ensure_datasource_row
-from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
 
 logger = logging.getLogger('chalice')
 
-FEED = 'item_listings'
-
 
 class MarketCsgoListingETL(FeedETL):
-    """Extract -> S3 bronze -> item_day_listing pipeline for market.csgo.com."""
+    """market.csgo.com price summary -> bronze -> item_day_listing."""
+
+    datasource = MARKET_CSGO
+    feed = 'item_listings'
 
     def extract(self, **params) -> dict:
         """
@@ -54,21 +45,6 @@ class MarketCsgoListingETL(FeedETL):
         if isinstance(raw_data, dict):
             return len(raw_data.get('items', []))
         return None
-
-    def bronze_load(self, raw_data: dict, op_id: str) -> int:
-        """
-        Writes the raw response verbatim (gzipped JSON) to
-        ``market_csgo/item_listings/<op_id>.json.gz``; re-running the same
-        operation overwrites the same key, so SQS retries are idempotent.
-
-        Returns:
-            int: The number of item records written to bronze.
-        """
-        count = len(raw_data.get('items', []))
-        self.log(f"Writing {count} raw record(s) to bronze S3 for operation {op_id}")
-        bronze_uri = put_bronze(DATASOURCE, FEED, op_id, raw_data)
-        self.log(f"Bronze object written: {bronze_uri}")
-        return count
 
     @db_transaction
     def silver_transform(self, op_id: str, db=None, **params) -> int:
@@ -87,8 +63,7 @@ class MarketCsgoListingETL(FeedETL):
             int: Silver rows inserted or updated.
         """
         op_uuid = uuid.UUID(str(op_id))
-        key = bronze_key(DATASOURCE, FEED, op_id)
-        raw = get_bronze(key)
+        raw = self.read_bronze(op_id)
         records = raw.get('items', []) if isinstance(raw, dict) else []
 
         invalid = duplicate = unlisted = 0
@@ -116,11 +91,10 @@ class MarketCsgoListingETL(FeedETL):
         except (KeyError, TypeError, ValueError, OverflowError, OSError):
             snapshot_ts = op_snapshot_ts(db, op_uuid)
 
-        ensure_datasource_row(db, MARKET_CSGO_DATASOURCE_ID, MARKET_CSGO_DATASOURCE_NAME, MARKET_CSGO_DATASOURCE_URL)
-        counts = upsert_item_day_listings(db, self.datasource_id, op_uuid, snapshot_ts, summaries)
+        counts = upsert_item_day_listings(db, self.datasource, op_uuid, snapshot_ts, summaries)
 
         self.log(
-            f"Silver market.csgo.com item_day_listing upsert (operation {op_id}) from {key}: "
+            f"Silver market.csgo.com item_day_listing upsert (operation {op_id}): "
             f"day={counts['day']}, records_read={len(records)}, items={len(summaries)}, "
             f"inserted={counts['inserted']}, updated={counts['updated']}, "
             f"unchanged={counts['unchanged']}, unlisted={unlisted}, "

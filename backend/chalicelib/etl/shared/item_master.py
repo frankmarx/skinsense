@@ -23,6 +23,7 @@ from collections import defaultdict
 from sqlalchemy import bindparam, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from chalicelib.datasources import DatasourceInfo
 from chalicelib.etl.shared.market_hash_name import parse_market_hash_name
 from chalicelib.models import Datasource, ItemMaster
 
@@ -38,19 +39,20 @@ WRITE_BATCH_SIZE = 1000
 NAME_COLUMNS = ['base_item', 'finish', 'wear', 'stat_track', 'souvenir']
 
 
-def ensure_datasource_row(db, datasource_id: str, name: str, url: str = None):
+def ensure_datasource_row(db, datasource: DatasourceInfo):
     """
-    Ensures a datasource row exists so silver rows satisfy their foreign key.
+    Ensures the datasource's row exists so silver rows satisfy their
+    foreign key. The shared silver upserts call it, so pipelines heal
+    themselves on a fresh database.
 
     Idempotent: selects first and only inserts when missing, committing with
-    the surrounding transaction. ETLs call this before their silver
-    upserts so pipelines are self-healing on a fresh database.
+    the surrounding transaction.
     """
     ds = db.query(Datasource).filter(
-        Datasource.datasource_id == datasource_id
+        Datasource.datasource_id == datasource.datasource_id
     ).first()
     if not ds:
-        db.add(Datasource(datasource_id=datasource_id, name=name, url=url))
+        db.add(Datasource(datasource_id=datasource.datasource_id, name=datasource.name, url=datasource.url))
         db.flush()
 
 

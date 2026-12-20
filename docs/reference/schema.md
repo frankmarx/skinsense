@@ -8,7 +8,7 @@ Every silver table has NOT NULL `ins_op_id` (first inserting operation, never ch
 
 | Table | Grain | Primary key | Data columns | Written by |
 |---|---|---|---|---|
-| `datasource` | one marketplace | `datasource_id` | `name`, `url` | every ETL, on first write (`ensure_datasource_row`) |
+| `datasource` | one marketplace | `datasource_id` | `name`, `url` | the shared silver upserts, on first write (`ensure_datasource_row`, from `datasources.py`) |
 | `item_master` | one item, by `market_hash_name`, shared across datasources | `item_id` (UUID) | `full_name`, `item_type`, `base_item` (`AK-47`, `Karambit`), `finish` (`Redline`), `wear`, `stat_track`, `souvenir`, `track_listings` | Skinport and market.csgo.com `item_master`; every other transform inserts missing names (`bulk_get_or_create_items`, no category) |
 | `item_day_listing` | item x datasource x UTC day of the source snapshot | (`item_id`, `datasource_id`, `day`) | `listings_count`, `min_price`, `max_price`, `mean_price`, `median_price`, `suggested_price` (NULL where the source lacks them), `snapshot_ts` | all three `item_listings` feeds |
 | `item_listing_detail` | one listing per datasource | (`datasource_id`, `listing_id`) | `item_id`, `listing_created_ts` (UTC), `listing_type`, `list_price`, `def_index`, `paint_index`, `paint_seed`, `float_value`, `is_stattrak`, `is_souvenir` (`day` is deprecated, never written) | CSFloat and market.csgo.com `item_listing_details` |

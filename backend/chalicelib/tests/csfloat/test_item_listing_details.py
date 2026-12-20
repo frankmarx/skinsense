@@ -154,7 +154,7 @@ def test_listing_details_bronze_load_writes_gzip_object(mock_s3):
     """
     op_id = "22222222-2222-2222-2222-222222222222"
     payload = [_raw_listing("900000000000000010", AK_NAME, 0.234)]
-    loader = CSFloatListingDetailETL(datasource_id="1")
+    loader = CSFloatListingDetailETL()
 
     count = loader.bronze_load(payload, op_id=op_id)
 
@@ -307,7 +307,7 @@ def test_listing_details_upserts_in_batches(db_session, mock_s3, monkeypatch):
     _cleanup_listing_rows(db_session, ids)
 
     monkeypatch.setattr(
-        'chalicelib.etl.csfloat.item_listing_details.BATCH_SIZE', 2
+        'chalicelib.etl.shared.listing_detail.BATCH_SIZE', 2
     )
     listings_by_name = {AK_NAME: [_raw_listing(i, AK_NAME, 0.1) for i in ids]}
 

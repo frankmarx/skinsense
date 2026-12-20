@@ -312,7 +312,7 @@ def test_market_csgo_bronze_load_writes_chunk_objects(mock_s3):
     """
     op_id = "33333333-3333-3333-3333-333333333333"
     chunks = _simple_chunks(_rows_by_name())
-    loader = MarketCsgoListingDetailETL(datasource_id="3")
+    loader = MarketCsgoListingDetailETL()
 
     with patch(
         'chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk',
@@ -349,7 +349,7 @@ def test_market_csgo_bronze_load_writes_sorted_parquet_snapshot(mock_s3):
     """
     op_id = "55555555-5555-5555-5555-555555555555"
     chunks = _simple_chunks(_rows_by_name())
-    loader = MarketCsgoListingDetailETL(datasource_id="3")
+    loader = MarketCsgoListingDetailETL()
 
     with patch(
         'chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk',
@@ -385,7 +385,7 @@ def _bronze_then_silver(db_session, mock_s3, chunks, op_id, keep: str) -> int:
     (keep='parquet') or the Parquet snapshot (keep='json'), then runs
     silver_transform, so the result shows which source silver read.
     """
-    loader = MarketCsgoListingDetailETL(datasource_id="3")
+    loader = MarketCsgoListingDetailETL()
     with patch(
         'chalicelib.etl.market_csgo.item_listing_details.get_full_export_chunk',
         side_effect=lambda chunk_name: chunks.get(chunk_name, []),
