@@ -25,7 +25,24 @@ All in the job's one transaction. A failure rolls back everything, parents inclu
    3. Clear the parent of rows that are no longer in scope.
 6. **Report.** Both calls return counts, and the transform logs one line, e.g. `found 27,512 matched items in item_master; updated 310 of the matched items; inserted 254 new items (...); parents: 12 new, 254 items linked, 0 unlinked`.
 
-Each step logs a progress line to the `chalice` logger (CloudWatch, or the terminal with `dev-scripts/run_job.py`).
+The sync and the parent link are logged as two steps (see [pipeline-run.md](pipeline-run.md#text-logs)):
+
+```
+[job=1173e167 op=0f21740e] Starting Item Master Sync.
+[job=1173e167 op=0f21740e] [Item Master Sync] Waiting for item_master lock.
+[job=1173e167 op=0f21740e] [Item Master Sync] Found 37,355 distinct item names in bronze data.
+[job=1173e167 op=0f21740e] [Item Master Sync] Matched 37,355 items to item_master.
+[job=1173e167 op=0f21740e] [Item Master Sync] Inserted 0 new items to item_master.
+[job=1173e167 op=0f21740e] [Item Master Sync] Updated 18,818 matched items in item_master.
+[job=1173e167 op=0f21740e] Finished Item Master Sync.
+[job=1173e167 op=0f21740e] Starting Parent Item Link.
+[job=1173e167 op=0f21740e] [Parent Item Link] Found 9,412 skins in item_master.
+[job=1173e167 op=0f21740e] [Parent Item Link] Matched 9,411 skins to existing parents.
+[job=1173e167 op=0f21740e] [Parent Item Link] Linked 11 items to parents (1 new parents).
+[job=1173e167 op=0f21740e] Finished Parent Item Link.
+```
+
+"Unlinked N items" appears only when N is not 0.
 
 ## Things to know
 

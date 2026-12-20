@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from sqlalchemy.exc import IntegrityError
 
 from chalicelib.db import SessionLocal
+from chalicelib.utils import log_context
 from chalicelib.models import (
     EventLogDetails,
     JobLogDetails,
@@ -349,7 +350,9 @@ def operation(job_id: str, stage: str, action: str | None = None):
     op_id = create_operation(job_id, stage, action or stage)
     handle = OperationHandle(op_id)
     try:
-        yield handle
+        # Lines logged inside the block are stamped op=<op_id>.
+        with log_context.bind(op_id=op_id):
+            yield handle
     except Exception as e:
         finish_operation(op_id, success=False, error_message=e)
         raise

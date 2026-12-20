@@ -81,7 +81,6 @@ class FeedETL(ABC):
 
     def read_bronze(self, op_id: str):
         """The payload the default ``bronze_load`` wrote for ``op_id``."""
-        self.log(f"Reading bronze for operation {op_id}")
         return get_bronze(bronze_key(self.datasource.slug, self.feed, op_id))
 
     def silver_transform(self, op_id: str, **params) -> int:

@@ -32,6 +32,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from chalicelib.datasources import DatasourceInfo
 from chalicelib.etl.shared.market_hash_name import NO_FINISH, WEARS, parse_market_hash_name
 from chalicelib.models import Datasource, ItemMaster
+from chalicelib.utils.log_context import log_step
 
 logger = logging.getLogger('chalice')
 
@@ -110,6 +111,14 @@ _INSERT_PARENTS = text(f"""
     ON CONFLICT (base_item, finish) DO NOTHING
 """).bindparams(bindparam('wears', expanding=True))
 
+_COUNT_SKINS = text(f"""
+    SELECT count(*) FROM (
+        SELECT DISTINCT im.base_item, im.finish
+        FROM skinsense.item_master im
+        WHERE {_PARENT_SCOPE}
+    ) s
+""").bindparams(bindparam('wears', expanding=True))
+
 _LINK_PARENTS = text(f"""
     UPDATE skinsense.item_master im
     SET parent_item_id = p.parent_item_id, upd_op_id = :op_id
@@ -145,21 +154,31 @@ def link_parent_items(db, op_id=None) -> dict:
         db: SQLAlchemy session (inside the ETL's transaction).
         op_id: The loading operation's UUID; a fresh one when omitted.
 
+    Logged as the "Parent Item Link" step (chalicelib.utils.log_context).
+
     Returns:
-        dict: 'parents_inserted', 'items_linked', 'items_unlinked'.
+        dict: 'skins' (distinct in-scope base_item + finish),
+        'parents_inserted', 'items_linked', 'items_unlinked'.
     """
     params = {
         'op_id': op_id if op_id is not None else uuid.uuid4(),
         'wears': list(WEARS),
         'no_finish': NO_FINISH,
     }
-    lock_item_master(db)
-    logger.info("Linking items to parent_item_master")
-    inserted = db.execute(_INSERT_PARENTS, params).rowcount
-    linked = db.execute(_LINK_PARENTS, {k: params[k] for k in ('op_id', 'wears')}).rowcount
-    unlinked = db.execute(_UNLINK_OUT_OF_SCOPE, {k: params[k] for k in ('op_id', 'wears')}).rowcount
-    db.flush()
-    return {'parents_inserted': inserted, 'items_linked': linked, 'items_unlinked': unlinked}
+    scope_params = {k: params[k] for k in ('op_id', 'wears')}
+    with log_step("Parent Item Link"):
+        lock_item_master(db)
+        skins = db.execute(_COUNT_SKINS, {'wears': params['wears']}).scalar_one()
+        logger.info(f"Found {skins:,} skins in item_master.")
+        inserted = db.execute(_INSERT_PARENTS, params).rowcount
+        logger.info(f"Matched {skins - inserted:,} skins to existing parents.")
+        linked = db.execute(_LINK_PARENTS, scope_params).rowcount
+        logger.info(f"Linked {linked:,} items to parents ({inserted:,} new parents).")
+        unlinked = db.execute(_UNLINK_OUT_OF_SCOPE, scope_params).rowcount
+        if unlinked:
+            logger.info(f"Unlinked {unlinked:,} items that no longer qualify for a parent.")
+        db.flush()
+    return {'skins': skins, 'parents_inserted': inserted, 'items_linked': linked, 'items_unlinked': unlinked}
 
 
 def lock_item_master(db) -> None:
@@ -342,56 +361,60 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         found for them), 'matched_names', 'duplicate_names' (names with
         more than one row), 'updated' (matched rows changed), 'unchanged',
         'inserted' (new rows).
+
+    Logged as the "Item Master Sync" step (chalicelib.utils.log_context).
     """
-    logger.info("item_master sync: waiting for the item_master lock")
-    lock_item_master(db)
-    logger.info(f"item_master sync: looking up {len(items):,} names")
+    with log_step("Item Master Sync"):
+        logger.info("Waiting for item_master lock.")
+        lock_item_master(db)
+        logger.info(f"Found {len(items):,} distinct item names in bronze data.")
 
-    columns = [ItemMaster.item_id, ItemMaster.full_name, ItemMaster.item_type] + [
-        getattr(ItemMaster, column) for column in NAME_COLUMNS
-    ]
-    rows_by_name = defaultdict(list)
-    for row in _find_rows_by_name(db, items, columns):
-        rows_by_name[row.full_name].append(row)
+        columns = [ItemMaster.item_id, ItemMaster.full_name, ItemMaster.item_type] + [
+            getattr(ItemMaster, column) for column in NAME_COLUMNS
+        ]
+        rows_by_name = defaultdict(list)
+        for row in _find_rows_by_name(db, items, columns):
+            rows_by_name[row.full_name].append(row)
 
-    updates = []
-    for name, rows in rows_by_name.items():
-        desired = item_attributes_from_name(name)
-        source_type = items[name]
-        for row in rows:
-            if update_item_type and source_type is not None:
-                new_type = source_type
-            else:
-                # Insert-only sources (Skinport) never change a matched
-                # row's item_type, not even a NULL one.
-                new_type = row.item_type
-            changed = new_type != row.item_type or any(
-                desired[column] != getattr(row, column) for column in NAME_COLUMNS
-            )
-            if changed:
-                updates.append({'b_item_id': row.item_id, 'item_type': new_type, **desired, 'upd_op_id': op_id})
+        updates = []
+        for name, rows in rows_by_name.items():
+            desired = item_attributes_from_name(name)
+            source_type = items[name]
+            for row in rows:
+                if update_item_type and source_type is not None:
+                    new_type = source_type
+                else:
+                    # Insert-only sources (Skinport) never change a matched
+                    # row's item_type, not even a NULL one.
+                    new_type = row.item_type
+                changed = new_type != row.item_type or any(
+                    desired[column] != getattr(row, column) for column in NAME_COLUMNS
+                )
+                if changed:
+                    updates.append({'b_item_id': row.item_id, 'item_type': new_type, **desired, 'upd_op_id': op_id})
+        matched = sum(len(rows) for rows in rows_by_name.values())
+        logger.info(f"Matched {matched:,} items to item_master.")
 
-    total_batches = -(-len(updates) // WRITE_BATCH_SIZE)
-    for number, batch in enumerate(_batches(updates, WRITE_BATCH_SIZE), start=1):
-        logger.info(f"item_master sync: updating changed rows, batch {number}/{total_batches} ({len(batch):,} rows)")
-        db.execute(_UPDATE_ITEMS, {
-            'op_id': op_id,
-            'item_ids': [str(u['b_item_id']) for u in batch],
-            **{column: [u[column] for u in batch] for column in ['item_type', *NAME_COLUMNS]},
-        })
+        total_batches = -(-len(updates) // WRITE_BATCH_SIZE)
+        for number, batch in enumerate(_batches(updates, WRITE_BATCH_SIZE), start=1):
+            logger.debug(f"Updating changed rows, batch {number}/{total_batches} ({len(batch):,} rows).")
+            db.execute(_UPDATE_ITEMS, {
+                'op_id': op_id,
+                'item_ids': [str(u['b_item_id']) for u in batch],
+                **{column: [u[column] for u in batch] for column in ['item_type', *NAME_COLUMNS]},
+            })
 
-    new_records = [
-        _new_item_row(name, {'item_type': item_type, **item_attributes_from_name(name)}, op_id)
-        for name, item_type in items.items()
-        if name not in rows_by_name
-    ]
-    if new_records:
-        logger.info(f"item_master sync: inserting {len(new_records):,} new items")
-    for batch in _batches(new_records, WRITE_BATCH_SIZE):
-        db.execute(pg_insert(ItemMaster).values(batch))
-    db.flush()
+        new_records = [
+            _new_item_row(name, {'item_type': item_type, **item_attributes_from_name(name)}, op_id)
+            for name, item_type in items.items()
+            if name not in rows_by_name
+        ]
+        for batch in _batches(new_records, WRITE_BATCH_SIZE):
+            db.execute(pg_insert(ItemMaster).values(batch))
+        db.flush()
+        logger.info(f"Inserted {len(new_records):,} new items to item_master.")
+        logger.info(f"Updated {len(updates):,} matched items in item_master.")
 
-    matched = sum(len(rows) for rows in rows_by_name.values())
     return {
         'names': len(items),
         'matched': matched,

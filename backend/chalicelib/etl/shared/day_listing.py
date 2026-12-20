@@ -117,5 +117,6 @@ def upsert_item_day_listings(db, datasource: DatasourceInfo, op_id, snapshot_ts:
         data_columns=DATA_COLUMNS,
         refresh_columns=REFRESH_COLUMNS,
         batch_size=BATCH_SIZE,
+        step="Day Listing Upsert",
     )
     return {**counts, 'unresolved': unresolved, 'day': day}

@@ -131,19 +131,13 @@ def run_stages(job_id: str, definition) -> dict:
     """Runs the chosen stages as operations of ``job_id``; stage -> count."""
     from dataclasses import replace
 
-    from chalicelib.orchestration import run_logger
-    from chalicelib.orchestration.runner import STAGE_ACTIONS, run_job
+    from chalicelib.orchestration.runner import replay_silver_transform, run_job
 
     if STAGES == 'full':
         return run_job(job_id, JOB, definition, **PARAMS)
     if STAGES == 'bronze':
         return run_job(job_id, JOB, replace(definition, stages=('extract', 'bronze_load')), **PARAMS)
-    etl = definition.etl_cls()
-    log.info(f"Job '{JOB}': starting silver_transform from bronze op {OP_ID}")
-    with run_logger.operation(job_id, 'silver_transform', STAGE_ACTIONS['silver_transform']) as op:
-        op.record_count = etl.silver_transform(op_id=OP_ID, **PARAMS)
-        op.error_message = etl.take_stage_note()
-    return {'silver_transform': op.record_count}
+    return replay_silver_transform(job_id, JOB, definition, OP_ID, **PARAMS)
 
 
 def run(definition) -> dict:

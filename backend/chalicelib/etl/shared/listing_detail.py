@@ -97,5 +97,6 @@ def upsert_item_listing_details(db, datasource: DatasourceInfo, op_id, listings:
         conflict_columns=['datasource_id', 'listing_id'],
         data_columns=DATA_COLUMNS,
         batch_size=BATCH_SIZE,
+        step="Listing Detail Upsert",
     )
     return {**counts, 'unresolved': unresolved}
