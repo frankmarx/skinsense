@@ -30,7 +30,12 @@ from chalicelib.connectors.skinport.schemas import Item
 from chalicelib.datasources import SKINPORT
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
-from chalicelib.etl.shared.item_master import format_sync_counts, sync_item_master
+from chalicelib.etl.shared.item_master import (
+    format_parent_counts,
+    format_sync_counts,
+    link_parent_items,
+    sync_item_master,
+)
 from chalicelib.etl.shared.item_type import skinport_item_type
 
 logger = logging.getLogger('chalice')
@@ -95,9 +100,11 @@ class SkinportItemMasterETL(FeedETL):
                 items[item.market_hash_name] = item_type
 
         counts = sync_item_master(db, items, op_uuid, update_item_type=False)
+        parent_counts = link_parent_items(db, op_uuid)
         self.log(
             f"Skinport item_master load (operation {op_id}): "
-            f"{format_sync_counts(counts)}; records_read={len(raw_items):,}"
+            f"{format_sync_counts(counts)}; {format_parent_counts(parent_counts)}; "
+            f"records_read={len(raw_items):,}"
         )
         self.note_bad_rows(invalid + no_category, {'invalid': invalid, 'no_category': no_category})
         return counts['inserted'] + counts['updated']

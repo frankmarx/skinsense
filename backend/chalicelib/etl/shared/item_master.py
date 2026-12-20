@@ -17,8 +17,10 @@ Where duplicate rows already exist for a name, lookups resolve to one of
 them (the lowest item_id, so the choice is stable) and the item master
 sync updates all of them.
 
-Every path that writes item_master rows ends with ``link_parent_items``,
-which keeps parent_item_master and item_master.parent_item_id in step.
+Parents are kept separate from these writes: every silver transform that
+writes item_master rows calls ``link_parent_items`` afterwards, in the same
+transaction, which keeps parent_item_master and item_master.parent_item_id
+in step.
 """
 import logging
 import uuid
@@ -134,9 +136,9 @@ def link_parent_items(db, op_id=None) -> dict:
     real wear or a name starting with "★" (``_PARENT_SCOPE``).
 
     Set-based and idempotent over the whole table, so it also backfills.
-    Call it inside the item_master advisory lock (every caller here holds
-    it), so concurrent loads cannot race on new parents; the unique
-    (base_item, finish) constraint backs that up. Rows it changes get
+    Takes the item_master advisory lock itself (re-entrant within a
+    transaction), so concurrent loads cannot race on new parents; the
+    unique (base_item, finish) constraint backs that up. Rows it changes get
     ``upd_op_id = op_id``; new parents get both lineage columns set to it.
 
     Args:
@@ -151,6 +153,7 @@ def link_parent_items(db, op_id=None) -> dict:
         'wears': list(WEARS),
         'no_finish': NO_FINISH,
     }
+    lock_item_master(db)
     logger.info("Linking items to parent_item_master")
     inserted = db.execute(_INSERT_PARENTS, params).rowcount
     linked = db.execute(_LINK_PARENTS, {k: params[k] for k in ('op_id', 'wears')}).rowcount
@@ -240,8 +243,6 @@ def get_or_create_item(db, full_name: str, item_type: str = None, wear: str = No
         )
         db.add(item)
         db.flush()
-        link_parent_items(db, lineage_id)
-        db.refresh(item)
 
     return item
 
@@ -289,8 +290,6 @@ def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
         for record in new_records:
             item_map[record['full_name']] = record['item_id']
         db.flush()
-        if new_records:
-            link_parent_items(db, op_id)
 
     return item_map
 
@@ -319,8 +318,8 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
     a new row for every name with no match.
 
     Columns written: item_type (the category given per name) and the
-    columns parsed from the name (``NAME_COLUMNS``), then parent_item_id
-    through ``link_parent_items``. track_listings is never
+    columns parsed from the name (``NAME_COLUMNS``). track_listings and
+    parent_item_id are never
     touched. Updated rows get ``upd_op_id = op_id``; inserted rows get
     both lineage columns set to it; unchanged rows are left as they are.
 
@@ -342,7 +341,7 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         dict: 'names' (distinct names loaded), 'matched' (item_master rows
         found for them), 'matched_names', 'duplicate_names' (names with
         more than one row), 'updated' (matched rows changed), 'unchanged',
-        'inserted' (new rows), plus link_parent_items' counts.
+        'inserted' (new rows).
     """
     logger.info("item_master sync: waiting for the item_master lock")
     lock_item_master(db)
@@ -392,8 +391,6 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         db.execute(pg_insert(ItemMaster).values(batch))
     db.flush()
 
-    parent_counts = link_parent_items(db, op_id)
-
     matched = sum(len(rows) for rows in rows_by_name.values())
     return {
         'names': len(items),
@@ -403,7 +400,6 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         'updated': len(updates),
         'unchanged': matched - len(updates),
         'inserted': len(new_records),
-        **parent_counts,
     }
 
 
@@ -412,17 +408,24 @@ def format_sync_counts(counts: dict) -> str:
     The load confirmation line for ``sync_item_master`` counts, e.g.
     "found 27,512 matched items in item_master; updated 310 of the matched
     items; inserted 254 new items (27,766 names loaded; 0 names have
-    duplicate rows); parents: 12 new, 254 items linked, 0 unlinked".
+    duplicate rows)".
     """
     return (
         f"found {counts['matched']:,} matched items in item_master; "
         f"updated {counts['updated']:,} of the matched items; "
         f"inserted {counts['inserted']:,} new items "
         f"({counts['names']:,} names loaded; "
-        f"{counts['duplicate_names']:,} names have duplicate rows); "
-        f"parents: {counts.get('parents_inserted', 0):,} new, "
-        f"{counts.get('items_linked', 0):,} items linked, "
-        f"{counts.get('items_unlinked', 0):,} unlinked"
+        f"{counts['duplicate_names']:,} names have duplicate rows)"
+    )
+
+
+def format_parent_counts(counts: dict) -> str:
+    """The confirmation line for ``link_parent_items`` counts, e.g.
+    "parents: 12 new, 254 items linked, 0 unlinked"."""
+    return (
+        f"parents: {counts['parents_inserted']:,} new, "
+        f"{counts['items_linked']:,} items linked, "
+        f"{counts['items_unlinked']:,} unlinked"
     )
 
 

@@ -9,13 +9,16 @@ import uuid
 
 from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
+    format_parent_counts,
     format_sync_counts,
     get_or_create_item,
     get_tracked_market_hash_names,
     link_parent_items,
     sync_item_master,
 )
-from chalicelib.models import ItemMaster, ParentItemMaster
+from chalicelib.datasources import SKINPORT
+from chalicelib.etl.shared.listing_detail import upsert_item_listing_details
+from chalicelib.models import ItemListingDetail, ItemMaster, ParentItemMaster
 
 
 TRACKED_NAME = "P250 | Tracked Helper Test (Field-Tested)"
@@ -161,9 +164,7 @@ def test_sync_item_master_inserts_then_matches(db_session):
     try:
         counts = sync_item_master(db_session, {awp: "Sniper Rifle", case: "Container"}, job1, update_item_type=True)
         db_session.commit()
-        # Parent counts cover the whole table, so only this load's keys are compared.
-        assert {k: counts[k] for k in ('names', 'matched', 'matched_names', 'duplicate_names',
-                                       'updated', 'unchanged', 'inserted')} == {
+        assert counts == {
             'names': 2, 'matched': 0, 'matched_names': 0, 'duplicate_names': 0,
             'updated': 0, 'unchanged': 0, 'inserted': 2,
         }
@@ -260,7 +261,18 @@ def _parent(db_session, name):
     return db_session.get(ParentItemMaster, row.parent_item_id)
 
 
-def test_sync_item_master_groups_variants_under_one_parent(db_session):
+def test_sync_item_master_leaves_parents_alone(db_session):
+    """Parents are a separate step: a sync alone links nothing."""
+    name = f"P250 | No Parent {uuid.uuid4().hex[:8]} (Field-Tested)"
+    try:
+        sync_item_master(db_session, {name: None}, uuid.uuid4(), update_item_type=True)
+        db_session.commit()
+        assert _rows(db_session, name)[0].parent_item_id is None
+    finally:
+        _cleanup(db_session, [name])
+
+
+def test_link_parent_items_groups_variants_under_one_parent(db_session):
     """
     Every wear, StatTrak and Souvenir variant of a skin shares one parent;
     a vanilla knife gets a parent with finish "Default"; a case and a
@@ -278,8 +290,11 @@ def test_sync_item_master_groups_variants_under_one_parent(db_session):
     sticker = f"Sticker | Team {suffix} (Holo) | Katowice 2014"
     names = [*variants, knife, case, sticker]
     try:
-        sync_item_master(db_session, {name: None for name in names}, uuid.uuid4(), update_item_type=True)
+        op_id = uuid.uuid4()
+        sync_item_master(db_session, {name: None for name in names}, op_id, update_item_type=True)
+        counts = link_parent_items(db_session, op_id)
         db_session.commit()
+        assert "parents:" in format_parent_counts(counts)
 
         parents = {_parent(db_session, name).parent_item_id for name in variants}
         assert len(parents) == 1
@@ -295,17 +310,22 @@ def test_sync_item_master_groups_variants_under_one_parent(db_session):
         _cleanup(db_session, names)
 
 
-def test_bulk_get_or_create_items_links_new_items(db_session):
-    """Rows inserted by the other transforms get their parent too."""
+def test_listing_upserts_link_new_items(db_session):
+    """Names first inserted by a listing upsert get their parent too."""
     suffix = uuid.uuid4().hex[:8]
     name = f"MP9 | Bulk Parent {suffix} (Well-Worn)"
     try:
-        bulk_get_or_create_items(db_session, [{'full_name': name, 'base_item': 'MP9',
-                                               'finish': f"Bulk Parent {suffix}", 'wear': 'Well-Worn'}],
-                                 op_id=uuid.uuid4())
+        upsert_item_listing_details(db_session, SKINPORT, uuid.uuid4(), {
+            f"bulk-parent-{suffix}": {'market_hash_name': name, 'list_price': 1.0},
+        })
         db_session.commit()
         assert _parent(db_session, name).name == f"MP9 | Bulk Parent {suffix}"
     finally:
+        db_session.rollback()
+        db_session.query(ItemListingDetail).filter(
+            ItemListingDetail.listing_id == f"bulk-parent-{suffix}"
+        ).delete(synchronize_session=False)
+        db_session.commit()
         _cleanup(db_session, [name])
 
 
@@ -319,7 +339,9 @@ def test_link_parent_items_relinks_and_unlinks(db_session):
     stale = f"Sticker | Stale {suffix} (Holo) | Katowice 2014"
     old_parent_id = None
     try:
-        sync_item_master(db_session, {gun: None, stale: None}, uuid.uuid4(), update_item_type=True)
+        op_id = uuid.uuid4()
+        sync_item_master(db_session, {gun: None, stale: None}, op_id, update_item_type=True)
+        link_parent_items(db_session, op_id)
         db_session.commit()
         old_parent_id = _parent(db_session, gun).parent_item_id
 

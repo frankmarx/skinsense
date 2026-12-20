@@ -14,6 +14,7 @@ import logging
 from chalicelib.datasources import DatasourceInfo
 from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
+    link_parent_items,
     ensure_datasource_row,
     item_attributes_from_name,
 )
@@ -69,6 +70,8 @@ def upsert_item_listing_details(db, datasource: DatasourceInfo, op_id, listings:
             items_data=[{'full_name': name, **item_attributes_from_name(name)} for name in names],
             op_id=op_id,
         )
+        # New names get their parents (see link_parent_items).
+        link_parent_items(db, op_id)
 
     values = []
     unresolved = 0

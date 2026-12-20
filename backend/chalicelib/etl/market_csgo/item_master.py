@@ -37,7 +37,12 @@ from chalicelib.etl.market_csgo.item_listing_details import (
     FEED as SOURCE_FEED,
     read_snapshot,
 )
-from chalicelib.etl.shared.item_master import format_sync_counts, sync_item_master
+from chalicelib.etl.shared.item_master import (
+    format_parent_counts,
+    format_sync_counts,
+    link_parent_items,
+    sync_item_master,
+)
 from chalicelib.etl.shared.item_type import market_csgo_item_type
 from chalicelib.storage.bronze_parquet import latest_bronze_parquet
 
@@ -144,9 +149,10 @@ class MarketCsgoItemMasterETL(FeedETL):
             items[name] = market_csgo_item_type(name, raw_type)
 
         counts = sync_item_master(db, items, op_uuid, update_item_type=True)
+        parent_counts = link_parent_items(db, op_uuid)
         self.log(
             f"market.csgo.com item_master load (operation {op_id}) from {parquet_uri}: "
-            f"{format_sync_counts(counts)}; offers_read={table.num_rows:,}, "
+            f"{format_sync_counts(counts)}; {format_parent_counts(parent_counts)}; offers_read={table.num_rows:,}, "
             f"no_type={sum(1 for t in items.values() if t is None):,}"
         )
         self.note_bad_rows(
