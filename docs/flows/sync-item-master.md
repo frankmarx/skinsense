@@ -28,18 +28,18 @@ All in the job's one transaction. A failure rolls back everything, parents inclu
 The sync and the parent link are logged as two steps (see [pipeline-run.md](pipeline-run.md#text-logs)):
 
 ```
-[job=1173e167 op=0f21740e] Starting Item Master Sync.
-[job=1173e167 op=0f21740e] [Item Master Sync] Waiting for item_master lock.
-[job=1173e167 op=0f21740e] [Item Master Sync] Found 37,355 distinct item names in bronze data.
-[job=1173e167 op=0f21740e] [Item Master Sync] Matched 37,355 items to item_master.
-[job=1173e167 op=0f21740e] [Item Master Sync] Inserted 0 new items to item_master.
-[job=1173e167 op=0f21740e] [Item Master Sync] Updated 18,818 matched items in item_master.
-[job=1173e167 op=0f21740e] Finished Item Master Sync.
-[job=1173e167 op=0f21740e] Starting Parent Item Link.
-[job=1173e167 op=0f21740e] [Parent Item Link] Found 9,412 skins in item_master.
-[job=1173e167 op=0f21740e] [Parent Item Link] Matched 9,411 skins to existing parents.
-[job=1173e167 op=0f21740e] [Parent Item Link] Linked 11 items to parents (1 new parents).
-[job=1173e167 op=0f21740e] Finished Parent Item Link.
+[op=0f21740e] Starting Item Master Sync.
+[op=0f21740e] [Item Master Sync] Waiting for item_master lock.
+[op=0f21740e] [Item Master Sync] Found 37,355 distinct item names in bronze data.
+[op=0f21740e] [Item Master Sync] Matched 37,355 items to item_master.
+[op=0f21740e] [Item Master Sync] Inserted 0 new items to item_master.
+[op=0f21740e] [Item Master Sync] Updated 18,818 matched items in item_master.
+[op=0f21740e] Finished Item Master Sync.
+[op=0f21740e] Starting Parent Item Link.
+[op=0f21740e] [Parent Item Link] Found 9,412 skins in item_master.
+[op=0f21740e] [Parent Item Link] Matched 9,411 skins to existing parents.
+[op=0f21740e] [Parent Item Link] Linked 11 items to parents (1 new parents).
+[op=0f21740e] Finished Parent Item Link.
 ```
 
 "Unlinked N items" appears only when N is not 0.

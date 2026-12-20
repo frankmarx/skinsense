@@ -26,14 +26,14 @@ def test_lines_outside_a_run_are_unchanged(records):
     assert _messages(records) == ["plain line"]
 
 
-def test_bound_ids_are_shortened_and_nested(records):
+def test_only_the_most_specific_id_is_shown(records):
     with bind(job_id="1173e167-5575-4595-86ca-4f0d52248c9a"):
         with bind(op_id="0f21740e-ef88-4c18-bc4d-03bb41bc1fb4"):
             logger.info("inside")
         logger.info("job only")
     logger.info("after")
     assert _messages(records) == [
-        "[job=1173e167 op=0f21740e] inside",
+        "[op=0f21740e] inside",
         "[job=1173e167] job only",
         "after",
     ]

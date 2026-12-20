@@ -1,11 +1,15 @@
 """
 Context for the app's text log lines (the 'chalice' logger).
 
-Every line logged while a job or operation runs is stamped with their IDs,
-and every line inside a ``log_step`` gets the step's name, without any
-change to the ``logger.info`` calls themselves:
+Every line logged while an operation runs is stamped with its op ID (a
+line in a job but outside any operation gets the job ID instead), and every
+line inside a ``log_step`` gets the step's name, without any change to the
+``logger.info`` calls themselves:
 
-    [job=1173e167 op=0f21740e] [Item Master Sync] Waiting for item_master lock.
+    [op=0f21740e] [Item Master Sync] Waiting for item_master lock.
+
+The op ID leads to its job and manager in the run-log tables, so the job ID
+is left off lines that have one.
 
 IDs are shortened to their first 8 characters, enough to find a run in
 CloudWatch (``filter @message like /op=0f21740e/``); the full IDs are in
@@ -31,8 +35,11 @@ _steps: contextvars.ContextVar[tuple] = contextvars.ContextVar('log_steps', defa
 def _prefix() -> str:
     parts = []
     ids = _ids.get()
-    if ids:
-        parts.append('[' + ' '.join(f"{key}={str(value)[:SHORT_ID_LENGTH]}" for key, value in ids.items()) + ']')
+    # The most specific ID only: op when bound, else job.
+    for key in ('op', 'job'):
+        if key in ids:
+            parts.append(f"[{key}={str(ids[key])[:SHORT_ID_LENGTH]}]")
+            break
     parts.extend(f"[{step}]" for step in _steps.get())
     return ' '.join(parts)
 
