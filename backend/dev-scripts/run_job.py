@@ -80,8 +80,11 @@ def start_local_db() -> str:
     """Starts the local Postgres (migrated to head) and returns its URL."""
     result = subprocess.run(
         [os.path.join(BASE_DIR, 'dev-scripts', 'local-test-db.sh'), 'start'],
-        cwd=BASE_DIR, check=True, capture_output=True, text=True,
+        # stdout is the URL; stderr passes through, so a failure shows why.
+        cwd=BASE_DIR, stdout=subprocess.PIPE, text=True,
     )
+    if result.returncode != 0:
+        raise SystemExit("dev-scripts/local-test-db.sh start failed (its error is printed above)")
     return result.stdout.strip().splitlines()[-1]
 
 
