@@ -139,6 +139,7 @@ select {
 /* Buttons */
 .btn {
   display: inline-flex;
+  text-decoration: none;
   align-items: center;
   justify-content: center;
   gap: 8px;
@@ -231,6 +232,7 @@ select {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-primary);
+  text-decoration: none;
 }
 .brand-accent { color: var(--accent-color); }
 
@@ -244,7 +246,7 @@ select {
   color: var(--text-secondary);
   font-size: 0.8125rem;
 }
-.btn-icon[aria-pressed='true'] {
+.btn-icon.is-active {
   color: var(--accent-color);
   border-color: var(--accent-color);
 }
@@ -282,11 +284,13 @@ select {
   font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: 0.01em;
+  text-decoration: none;
   cursor: pointer;
   transition: color 0.2s ease, border-color 0.2s ease;
 }
 .tab:hover { color: var(--text-primary); }
-.tab[aria-selected='true'] { color: var(--text-primary); border-bottom-color: var(--accent-color); }
+.tab[aria-selected='true'],
+.tab[aria-current='page'] { color: var(--text-primary); border-bottom-color: var(--accent-color); }
 
 .panel {
   padding: 20px;

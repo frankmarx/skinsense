@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
 
 // Line icons (24px grid, stroke = currentColor) so the header stays
 // monochrome and follows the theme.
@@ -28,37 +29,43 @@ const SlidersIcon = () => (
   </Icon>
 );
 
-export const Header = ({ theme, toggleTheme, showAdmin, setShowAdmin, showAdminToggle, userLabel, signOut }) => (
-  <header className="site-header">
-    <span className="brand">
-      Skin<span className="brand-accent">sense</span>
-    </span>
-    <div className="header-actions">
-      {userLabel && <span className="header-user">{userLabel}</span>}
-      <button
-        type="button"
-        onClick={toggleTheme}
-        className="btn btn-secondary btn-icon"
-        aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-        title={theme === 'light' ? 'Dark mode' : 'Light mode'}
-      >
-        {theme === 'light' ? <MoonIcon /> : <SunIcon />}
-      </button>
-      {showAdminToggle && (
+/**
+ * Site header. The sliders button links to the admin panel, and back to the
+ * item list from inside it; it shows only for admins.
+ */
+export const Header = ({ theme, toggleTheme, showAdminLink, userLabel, signOut }) => {
+  const { pathname } = useLocation();
+  const inAdmin = pathname.startsWith('/admin');
+  return (
+    <header className="site-header">
+      <Link to="/" className="brand">
+        Skin<span className="brand-accent">sense</span>
+      </Link>
+      <div className="header-actions">
+        {userLabel && <span className="header-user">{userLabel}</span>}
         <button
           type="button"
-          onClick={() => setShowAdmin((prev) => !prev)}
+          onClick={toggleTheme}
           className="btn btn-secondary btn-icon"
-          aria-label="Admin panel"
-          aria-pressed={Boolean(showAdmin)}
-          title="Admin panel"
+          aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+          title={theme === 'light' ? 'Dark mode' : 'Light mode'}
         >
-          <SlidersIcon />
+          {theme === 'light' ? <MoonIcon /> : <SunIcon />}
         </button>
-      )}
-      <button type="button" onClick={signOut} className="btn btn-secondary">
-        Sign out
-      </button>
-    </div>
-  </header>
-);
+        {showAdminLink && (
+          <Link
+            to={inAdmin ? '/inventory/items' : '/admin/actions'}
+            className={`btn btn-secondary btn-icon${inAdmin ? ' is-active' : ''}`}
+            aria-label={inAdmin ? 'Back to items' : 'Admin panel'}
+            title={inAdmin ? 'Back to items' : 'Admin panel'}
+          >
+            <SlidersIcon />
+          </Link>
+        )}
+        <button type="button" onClick={signOut} className="btn btn-secondary">
+          Sign out
+        </button>
+      </div>
+    </header>
+  );
+};

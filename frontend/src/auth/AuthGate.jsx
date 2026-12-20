@@ -12,7 +12,7 @@ const ADMIN_GROUP = 'admin';
 /**
  * Gates the whole app behind the Cognito login. Configures Amplify from the
  * public GET /config, shows the sign-in form until someone is signed in,
- * then renders `children({ user, email, isAdmin, signOut, sessionExpired })`.
+ * then renders `children({ user, email, isAdmin, sessionReady, signOut, sessionExpired })`.
  *
  * Sign-up is hidden: users are created manually in the Cognito console and
  * go through the Authenticator's forced password change on first login.
@@ -92,7 +92,9 @@ export function AuthGate({ children }) {
 
 /** Reads the signed-in user's email and groups, then renders the app. */
 function SignedIn({ user, signOut, setNotice, children }) {
-  const [session, setSession] = useState({ email: null, isAdmin: false });
+  // `ready` turns true once the groups are known, so a refresh on an admin
+  // URL waits for them instead of redirecting a real admin away.
+  const [session, setSession] = useState({ email: null, isAdmin: false, ready: false });
   const signingOut = useRef(false);
 
   useEffect(() => {
@@ -104,9 +106,10 @@ function SignedIn({ user, signOut, setNotice, children }) {
         setSession({
           email: payload.email ?? null,
           isAdmin: Array.isArray(groups) && groups.includes(ADMIN_GROUP),
+          ready: true,
         });
       })
-      .catch(() => {});
+      .catch(() => setSession((prev) => ({ ...prev, ready: true })));
     // Once per sign-in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -126,6 +129,7 @@ function SignedIn({ user, signOut, setNotice, children }) {
     user,
     email: session.email ?? user?.signInDetails?.loginId ?? user?.username,
     isAdmin: session.isAdmin,
+    sessionReady: session.ready,
     signOut,
     sessionExpired,
   });
