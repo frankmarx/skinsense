@@ -161,10 +161,11 @@ Every variable in [reference/configuration.md](reference/configuration.md#stage-
 ### 2. Apply pending migrations
 
 ```bash
+make update-dev-database
 make update-prod-database
 ```
 
-This shows the production host, asks for confirmation, runs `alembic upgrade head` against the production secret's `DB_URL`, and prints the result of `alembic current`. A `DB_URL` in `backend/.env` overrides the secret, so clear it first. If you're applying migration `d2b8f6a4c9e7`, deploy the backend right after: it recreates the run-log tables (purging their history).
+Each shows the target host, asks for confirmation, runs `alembic upgrade head` against the stage secret's `DB_URL` (`skinsense/dev/config` or `skinsense/production/config`), and prints the result of `alembic current`. They only apply existing migrations; drafting one is in [Changing the database schema](#changing-the-database-schema). A `DB_URL` in `backend/.env` overrides the secret, so clear it first. If you're applying migration `d2b8f6a4c9e7`, deploy the backend right after: it recreates the run-log tables (purging their history).
 
 ### 3. Deploy
 

@@ -1,6 +1,6 @@
 # Neon
 
-Postgres for silver tables and run logs, all in the `skinsense` schema. Migrations are Alembic (`backend/migrations/`).
+Postgres for silver tables and run logs (`skinsense` schema) and user accounts (`accounts` schema). Migrations are Alembic (`backend/migrations/`).
 
 ## Branches
 
@@ -17,4 +17,4 @@ When a draft migration needs redoing, reset the test branch from `main` in the N
 
 ## Production
 
-Only the maintainer applies migrations to production, with `make update-prod-database` ([development.md](../development.md#2-apply-pending-migrations)).
+Only the maintainer applies migrations, with `make update-dev-database` and `make update-prod-database` ([development.md](../development.md#2-apply-pending-migrations)).

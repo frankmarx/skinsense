@@ -1,4 +1,4 @@
-.PHONY: update-test-database update-prod-database deploy-dev deploy-prod test-local test-local-stop
+.PHONY: update-test-database update-dev-database update-prod-database deploy-dev deploy-prod test-local test-local-stop
 
 # Deploy a stage, then re-apply what Chalice doesn't manage:
 # - API Gateway stage throttling (a chalice delete + redeploy drops it);
@@ -26,6 +26,19 @@ update-test-database:
 	echo "Target: TEST branch ($$HOST)"; \
 	DB_URL="$$TEST_URL" ./venv/bin/alembic revision --autogenerate -m "$$MSG" && \
 	DB_URL="$$TEST_URL" ./venv/bin/alembic upgrade head
+
+# Apply the newest migration revision to the DEV database (URL from the dev
+# secret via chalicelib.utils.config.get_db_url; a DB_URL in .env overrides
+# it). Asks for confirmation first. Applies existing migrations only; it
+# never generates one.
+update-dev-database: export SECRETS_SECRET_NAME = skinsense/dev/config
+update-dev-database:
+	@DEV_HOST=$$(./venv/bin/python -c "from chalicelib.utils.config import get_db_url; print(get_db_url().split('@')[1])"); \
+	echo "Target: DEV ($$DEV_HOST)"; \
+	printf "Apply the newest migration to dev? [y/N]: "; read -r CONFIRM; \
+	if [ "$$CONFIRM" != "y" ] && [ "$$CONFIRM" != "Y" ]; then echo "Aborted."; exit 1; fi; \
+	./venv/bin/alembic upgrade head && \
+	./venv/bin/alembic current
 
 # Apply the newest migration revision to the PRODUCTION database
 # (URL resolved from the production secret via
