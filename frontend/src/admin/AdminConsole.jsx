@@ -28,9 +28,8 @@ export function AdminConsole({ signOut, sessionExpired, userLabel }) {
   const [actionMessage, setActionMessage] = useState(null);
   const [forbidden, setForbidden] = useState(false);
 
-  // The Authenticator hands down new callbacks on re-render; keep the latest
-  // in a ref so fetchLogs stays stable and the initial load runs once
-  // (re-running it on every render would repeat a 403).
+  // Keep the latest callbacks in a ref so fetchLogs stays stable and the
+  // initial load runs once (re-running it on every render would repeat a 403).
   const callbacks = useRef({ sessionExpired });
   callbacks.current = { sessionExpired };
 

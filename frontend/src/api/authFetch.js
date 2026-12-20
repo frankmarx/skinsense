@@ -1,4 +1,4 @@
-import { fetchAuthSession } from 'aws-amplify/auth';
+import { getIdToken } from '../auth/cognito';
 import { apiBaseUrl } from './apiBaseUrl';
 
 /**
@@ -15,28 +15,18 @@ export class ApiError extends Error {
 }
 
 /**
- * Returns the current Cognito ID token, refreshing it if needed.
+ * The current Cognito ID token, refreshed if needed (see auth/cognito.js).
  *
  * The ID token (not the access token) is sent because it carries the
  * `cognito:groups` claim the backend checks, and the API Gateway Cognito
  * authorizer has no OAuth scopes configured.
  */
-async function getIdToken() {
-  let session;
-  try {
-    session = await fetchAuthSession();
-  } catch {
-    session = null;
-  }
-  const idToken = session?.tokens?.idToken;
-  // fetchAuthSession refreshes an expired token when it can; if the refresh
-  // token is gone or expired, tokens come back undefined. Also guard against
-  // an expired token so we don't send one API Gateway will reject.
-  const exp = idToken?.payload?.exp;
-  if (!idToken || (exp && exp * 1000 <= Date.now())) {
+async function getToken() {
+  const token = await getIdToken();
+  if (!token) {
     throw new ApiError(401, 'Your session has expired. Please sign in again.');
   }
-  return idToken.toString();
+  return token;
 }
 
 /**
@@ -48,7 +38,7 @@ async function getIdToken() {
  *   other — the backend's `message` field when present
  */
 export async function authFetch(path, { headers, ...options } = {}) {
-  const token = await getIdToken();
+  const token = await getToken();
 
   let response;
   try {

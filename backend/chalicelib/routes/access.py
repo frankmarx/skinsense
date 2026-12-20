@@ -43,6 +43,7 @@ ROUTE_ACCESS = {
     'GET /logs': 'admin',
     'GET /logs/managers/{manager_id}': 'admin',
     'GET /config': 'public',
+    'GET /me': 'user',
     'GET /skin-data/items': 'user',
     'POST /skin-data/items/lookup': 'user',
 }
@@ -86,7 +87,7 @@ def build_cognito_authorizer():
     )
 
 
-def _request_claims(app) -> dict:
+def request_claims(app) -> dict:
     """The Cognito claims API Gateway attached to the request ({} if none)."""
     context = getattr(app.current_request, 'context', None) or {}
     authorizer = context.get('authorizer') or {}
@@ -101,7 +102,7 @@ def _error(status_code: int, message: str) -> Response:
     )
 
 
-def _claim_groups(claims: dict) -> list[str]:
+def claim_groups(claims: dict) -> list[str]:
     """
     Extracts the group list from Cognito claims.
 
@@ -133,7 +134,7 @@ def require_admin_group(handler):
     """
     @wraps(handler)
     def wrapper(app, *args, **kwargs):
-        groups = _claim_groups(_request_claims(app))
+        groups = claim_groups(request_claims(app))
 
         if ADMIN_GROUP not in groups:
             logger.warning(
@@ -161,7 +162,7 @@ def require_signed_in(handler):
     """
     @wraps(handler)
     def wrapper(app, *args, **kwargs):
-        if not _request_claims(app).get('sub'):
+        if not request_claims(app).get('sub'):
             return _error(401, "Unauthorized: sign in to use this route.")
         return handler(app, *args, **kwargs)
     return wrapper

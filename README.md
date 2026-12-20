@@ -9,7 +9,7 @@ Skinsense collects Counter-Strike 2 skin market data from CSFloat, Skinport and 
 | Developer | [Development](docs/development.md) | Setup, migrations, adding a feed, deployment, step by step |
 | Developer | [Testing](docs/testing.md) | Running the tests and writing new ones |
 | Developer | [Integrations](docs/integrations/) | AWS (including Cognito), Neon and each marketplace API |
-| Developer | [Flows](docs/flows/) | A pipeline run and a sign-in, traced step by step |
+| Developer | [Flows](docs/flows/) | A pipeline run, a sign-in and accounts, traced step by step |
 | Developer | [Reference](docs/reference/) | API, schema, jobs, configuration, inventory file, change checklists, glossary |
 | Everyone | [Business](docs/business/) | What data we collect and what's next, without code |
 
@@ -43,7 +43,8 @@ skinsense/
 │   │   ├── etl/            # FeedETL base class and one ETL per feed
 │   │   ├── connectors/     # Marketplace API clients and schemas
 │   │   ├── storage/        # S3 bronze helpers (JSON, Parquet)
-│   │   ├── models/         # SQLAlchemy models (silver and run logs)
+│   │   ├── models/         # SQLAlchemy models (silver, run logs, accounts)
+│   │   ├── accounts/       # Account rows for Cognito users
 │   │   ├── routes/         # API routes and access policy
 │   │   ├── utils/          # Config and CloudWatch helpers
 │   │   └── tests/          # pytest suite
@@ -51,9 +52,10 @@ skinsense/
 │   └── dev-scripts/        # Manual dispatch, local test DB and API Gateway scripts
 └── frontend/               # Vite + React app
     └── src/
-        ├── auth/           # Cognito login gate
+        ├── auth/           # Cognito calls and the signed-in user
         ├── api/            # Authenticated fetch helper
-        ├── pages/          # Admin page
+        ├── pages/          # Account and admin pages
+        ├── hooks/          # Shared hooks
         ├── inventory/      # Home page: the user's inventory (mock JSON for now)
         ├── admin/          # Admin console (admins only)
         ├── pipeline/       # Pipeline health page
