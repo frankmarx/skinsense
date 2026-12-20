@@ -67,7 +67,7 @@ def create_event(source: str, event_name: str, event_id: str | None = None) -> s
     managers' (``event_status`` derives one for display).
 
     Args:
-        source: 'scheduled', 'manual', or 'replay' (dev-scripts/replay_silver.py).
+        source: 'scheduled', 'manual', or 'local' (dev-scripts/run_job.py).
         event_name: What fired: the SCHEDULES key for a schedule; for a
             manual run, the schedule, manager or ``manual_<job>`` run.
         event_id: The EventBridge event ID for scheduled events; generated
