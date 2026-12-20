@@ -38,6 +38,7 @@ From `frontend/`: `npm run dev` (port 3000), `npm run lint`, `npm run build`.
 
 ## Rules
 
+- Only Alembic migrations create or change tables; app code never calls `create_all`/`drop_all` (`tests/test_schema_ownership.py`).
 - Never apply a migration to production; the maintainer does. Edit models or generate a migration only when asked. Never stack draft migrations: delete the draft and run `make new-migration` again for one clean migration.
 - Terminology is fixed: Event > Manager > Job > Operation. Don't rename.
 - Silver prices are USD dollars; bronze keeps native units. Silver reads its input from bronze by `op_id`, never from the extract payload.

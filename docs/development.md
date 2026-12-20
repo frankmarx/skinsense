@@ -70,7 +70,7 @@ See [testing.md](testing.md). The quickest full run is `make test-local` from `b
 
 ## Changing the database schema
 
-After changing a model in `models/`, from `backend/`:
+Migrations are the only thing that creates or changes tables; the app never runs `create_all` (a test fails if any code does). After changing a model in `models/`, from `backend/`:
 
 1. Run `make new-migration` and enter a message. It rebuilds the local test Postgres from the existing migrations and autogenerates the difference from the models into `backend/migrations/versions/`. No Neon database is touched.
 2. Read the draft, then run `make test-local`.

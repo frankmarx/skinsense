@@ -10,8 +10,8 @@ import os
 # 1. Load .env immediately
 load_dotenv(os.path.join(os.path.dirname(__file__), '.env'), override=True)
 
-# 2. Now import everything else that depends on DB
-from chalicelib.db import init_db
+# 2. Now import everything else. The app never creates or alters tables:
+# the schema comes only from Alembic migrations (docs/development.md).
 from chalicelib.orchestration.enqueue import register_schedules
 from chalicelib.routes.route_registry import register_all_routes
 from chalicelib.utils.config import (
@@ -45,9 +45,6 @@ app.api.cors = CORSConfig(
     allow_origin=_allowed_origin,
     allow_headers=['Content-Type', 'Authorization'],
 )
-
-# Initialize database tables
-init_db()
 
 # Register one EventBridge schedule per SCHEDULES entry. Each handler must be
 # a module-level name here: Chalice's Lambda handler string is

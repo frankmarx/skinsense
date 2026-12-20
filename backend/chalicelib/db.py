@@ -58,9 +58,3 @@ def db_transaction(func):
                 raise e
     return wrapper
 
-
-def init_db():
-    """
-    Initializes the database by creating all tables defined in the Base metadata.
-    """
-    Base.metadata.create_all(bind=get_engine())
