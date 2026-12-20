@@ -330,7 +330,8 @@ _UPDATE_ITEMS = text("""
 """)
 
 
-def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: bool) -> dict:
+def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: bool,
+                     records_read: int | None = None, record_label: str = 'records') -> dict:
     """
     Loads a source's item list into item_master: finds each name's item_id
     by full_name, updates the matched rows whose values changed, and inserts
@@ -355,6 +356,9 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         items: {market_hash_name: item_type or None}, one entry per name.
         op_id: The loading operation's UUID (lineage).
         update_item_type: Whether this source may overwrite item_type.
+        records_read: Bronze records the names came from, for the log
+            (more than the names when a name repeats, e.g. Doppler phases).
+        record_label: What a record is, for that log line ('offers').
 
     Returns:
         dict: 'names' (distinct names loaded), 'matched' (item_master rows
@@ -367,7 +371,12 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
     with log_step("Item Master Sync"):
         logger.info("Waiting for item_master lock.")
         lock_item_master(db)
+        if records_read is not None:
+            logger.info(f"Read {records_read:,} {record_label} from bronze data.")
         logger.info(f"Found {len(items):,} distinct item names in bronze data.")
+        no_type = sum(1 for item_type in items.values() if item_type is None)
+        if no_type:
+            logger.info(f"{no_type:,} names have no item_type in this source.")
 
         columns = [ItemMaster.item_id, ItemMaster.full_name, ItemMaster.item_type] + [
             getattr(ItemMaster, column) for column in NAME_COLUMNS
@@ -424,32 +433,6 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         'unchanged': matched - len(updates),
         'inserted': len(new_records),
     }
-
-
-def format_sync_counts(counts: dict) -> str:
-    """
-    The load confirmation line for ``sync_item_master`` counts, e.g.
-    "found 27,512 matched items in item_master; updated 310 of the matched
-    items; inserted 254 new items (27,766 names loaded; 0 names have
-    duplicate rows)".
-    """
-    return (
-        f"found {counts['matched']:,} matched items in item_master; "
-        f"updated {counts['updated']:,} of the matched items; "
-        f"inserted {counts['inserted']:,} new items "
-        f"({counts['names']:,} names loaded; "
-        f"{counts['duplicate_names']:,} names have duplicate rows)"
-    )
-
-
-def format_parent_counts(counts: dict) -> str:
-    """The confirmation line for ``link_parent_items`` counts, e.g.
-    "parents: 12 new, 254 items linked, 0 unlinked"."""
-    return (
-        f"parents: {counts['parents_inserted']:,} new, "
-        f"{counts['items_linked']:,} items linked, "
-        f"{counts['items_unlinked']:,} unlinked"
-    )
 
 
 def get_tracked_market_hash_names(db) -> list[str]:

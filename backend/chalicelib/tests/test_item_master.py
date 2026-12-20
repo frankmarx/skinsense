@@ -5,12 +5,11 @@ scoped to rows the test owns; no table creation or truncation).
 Run just this suite:
     ./venv/bin/python -m pytest chalicelib/tests/test_item_master.py -v
 """
+import logging
 import uuid
 
 from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
-    format_parent_counts,
-    format_sync_counts,
     get_or_create_item,
     get_tracked_market_hash_names,
     link_parent_items,
@@ -152,7 +151,7 @@ def _rows(db_session, name):
     ).order_by(ItemMaster.item_id).all()
 
 
-def test_sync_item_master_inserts_then_matches(db_session):
+def test_sync_item_master_inserts_then_matches(db_session, caplog):
     """
     New names are inserted with their category and the columns parsed from
     the name; a second identical load matches them and changes nothing.
@@ -173,13 +172,18 @@ def test_sync_item_master_inserts_then_matches(db_session):
             ("Sniper Rifle", "AWP", f"Sync {suffix}", "Field-Tested", True, False)
         assert row.ins_op_id == job1 and row.upd_op_id == job1
 
-        counts = sync_item_master(db_session, {awp: "Sniper Rifle", case: "Container"}, job2, update_item_type=True)
+        caplog.set_level(logging.INFO, logger='chalice')
+        counts = sync_item_master(db_session, {awp: "Sniper Rifle", case: "Container"}, job2,
+                                  update_item_type=True, records_read=5)
         db_session.commit()
         assert (counts['matched'], counts['updated'], counts['unchanged'], counts['inserted']) == (2, 0, 2, 0)
         db_session.expire_all()
         assert _rows(db_session, awp)[0].upd_op_id == job1
-        assert "found 2 matched items in item_master; updated 0 of the matched items; inserted 0 new items" \
-            in format_sync_counts(counts)
+        messages = [record.getMessage() for record in caplog.records]
+        assert "[Item Master Sync] Read 5 records from bronze data." in messages
+        assert "[Item Master Sync] Matched 2 items to item_master." in messages
+        assert "[Item Master Sync] Updated 0 matched items in item_master." in messages
+        assert "Finished Item Master Sync." in messages
     finally:
         _cleanup(db_session, [awp, case])
 
@@ -294,7 +298,7 @@ def test_link_parent_items_groups_variants_under_one_parent(db_session):
         sync_item_master(db_session, {name: None for name in names}, op_id, update_item_type=True)
         counts = link_parent_items(db_session, op_id)
         db_session.commit()
-        assert "parents:" in format_parent_counts(counts)
+        assert counts['parents_inserted'] >= 2 and counts['items_linked'] >= 4
 
         parents = {_parent(db_session, name).parent_item_id for name in variants}
         assert len(parents) == 1

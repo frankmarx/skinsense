@@ -23,13 +23,14 @@ All in the job's one transaction. A failure rolls back everything, parents inclu
    1. Insert a `parent_item_master` row for every (`base_item`, `finish`) of an in-scope item that has none. In scope: a real wear, or a name starting with `★`.
    2. Point every in-scope row at its parent, re-linking rows whose `base_item`/`finish` changed.
    3. Clear the parent of rows that are no longer in scope.
-6. **Report.** Both calls return counts, and the transform logs one line, e.g. `found 27,512 matched items in item_master; updated 310 of the matched items; inserted 254 new items (...); parents: 12 new, 254 items linked, 0 unlinked`.
+6. **Report.** Both calls return their counts to the transform; the step lines below are the log.
 
 The sync and the parent link are logged as two steps (see [pipeline-run.md](pipeline-run.md#text-logs)):
 
 ```
 [op=0f21740e] Starting Item Master Sync.
 [op=0f21740e] [Item Master Sync] Waiting for item_master lock.
+[op=0f21740e] [Item Master Sync] Read 37,949 records from bronze data.
 [op=0f21740e] [Item Master Sync] Found 37,355 distinct item names in bronze data.
 [op=0f21740e] [Item Master Sync] Matched 37,355 items to item_master.
 [op=0f21740e] [Item Master Sync] Inserted 0 new items to item_master.

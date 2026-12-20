@@ -37,12 +37,7 @@ from chalicelib.etl.market_csgo.item_listing_details import (
     FEED as SOURCE_FEED,
     read_snapshot,
 )
-from chalicelib.etl.shared.item_master import (
-    format_parent_counts,
-    format_sync_counts,
-    link_parent_items,
-    sync_item_master,
-)
+from chalicelib.etl.shared.item_master import link_parent_items, sync_item_master
 from chalicelib.etl.shared.item_type import market_csgo_item_type
 from chalicelib.storage.bronze_parquet import latest_bronze_parquet
 
@@ -103,8 +98,8 @@ class MarketCsgoItemMasterETL(FeedETL):
         ``type`` (not seen in practice) takes its most common non-null
         type and counts once.
 
-        Logs the load confirmation: "found x matched items in item_master;
-        updated y of the matched items; inserted z new items".
+        Then links parents (link_parent_items). Both are logged as steps
+        (Item Master Sync, Parent Item Link).
 
         Returns:
             int: item_master rows inserted or updated.
@@ -148,13 +143,10 @@ class MarketCsgoItemMasterETL(FeedETL):
             raw_type = max(non_null)[1] if non_null else None
             items[name] = market_csgo_item_type(name, raw_type)
 
-        counts = sync_item_master(db, items, op_uuid, update_item_type=True)
-        parent_counts = link_parent_items(db, op_uuid)
-        self.log(
-            f"market.csgo.com item_master load (operation {op_id}) from {parquet_uri}: "
-            f"{format_sync_counts(counts)}; {format_parent_counts(parent_counts)}; offers_read={table.num_rows:,}, "
-            f"no_type={sum(1 for t in items.values() if t is None):,}"
+        counts = sync_item_master(
+            db, items, op_uuid, update_item_type=True, records_read=table.num_rows, record_label='offers',
         )
+        link_parent_items(db, op_uuid)
         self.note_bad_rows(
             missing_name + conflicting,
             {'missing_name': missing_name, 'conflicting_type': conflicting},

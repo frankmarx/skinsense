@@ -387,16 +387,12 @@ class MarketCsgoListingDetailETL(FeedETL):
             }
             for listing_id, listing in by_listing_id.items()
         }
+        self.log(
+            f"Read {table.num_rows:,} rows for tracked items from bronze data; "
+            f"{len(listings):,} listings to load, {invalid:,} invalid, {duplicate:,} duplicate."
+        )
         counts = upsert_item_listing_details(db, self.datasource, op_uuid, listings)
         unresolved = counts['unresolved']
-
-        self.log(
-            f"Silver market.csgo.com listing upsert (operation {op_id}) from {parquet_uri}: "
-            f"rows_read={table.num_rows}, rows_matched={len(by_listing_id)}, "
-            f"inserted={counts['inserted']}, updated={counts['updated']}, "
-            f"unchanged={counts['unchanged']}, invalid={invalid}, "
-            f"duplicate={duplicate}, unresolved_item={unresolved}"
-        )
         self.note_bad_rows(
             invalid + duplicate + unresolved,
             {'invalid': invalid, 'duplicate': duplicate, 'unresolved_item': unresolved},

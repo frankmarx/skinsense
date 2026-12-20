@@ -49,7 +49,7 @@ Separate from the run-log tables: free-text lines through `logging.getLogger('ch
 
 - **IDs.** Lines logged during an operation carry `[op=<first 8 chars>]`; lines in a job but outside any operation carry `[job=...]`. The op ID leads to its job in the run-log tables. The runner and `run_logger.operation` set them. In CloudWatch Logs Insights, `filter @message like /op=0f21740e/` returns one operation's lines.
 - **Steps.** Work finer than an operation (Item Master Sync, Parent Item Link, Day Listing Upsert, Listing Detail Upsert) runs inside `log_step(name)`. It logs `Starting <name>.` and `Finished <name>.` (or `Failed <name>: <error>`), and prefixes the lines inside with `[<name>]`.
-- **Fixed lines.** The runner logs `Starting '<job>' job.` and `Starting '<stage>' operation.` (for silver, `... from 'bronze_load' operation <op_id>.`). Every bronze read logs `Reading bronze data from S3: s3://<bucket>/<key>.`
+- **Fixed lines.** The runner logs `Starting '<job>' job.` and `Starting '<stage>' operation.` (for silver, `... from 'bronze_load' operation <op_id>.`). Every bronze read logs `Reading bronze data from S3: s3://<bucket>/<key>.` Each silver transform logs one `Read N records from bronze data; ...` line with what it kept and skipped, before its upsert step; day-listing upserts also log the snapshot day.
 
 ## Ordering and concurrency
 
