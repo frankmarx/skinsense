@@ -19,7 +19,7 @@ Everything that can run, as declared in `backend/chalicelib/orchestration/defini
 
 Per-feed details (endpoint, keys, units) are in each marketplace's doc: [CSFloat](../integrations/csfloat.md), [Skinport](../integrations/skinport.md), [market.csgo.com](../integrations/market_csgo.md), and the skin catalog [CSGO-API](../integrations/csgo_api.md).
 
-`JobDefinition` fields: `etl_cls` (its `datasource` is the job's), `stages` (a prefix of `extract`, `bronze_load`, `silver_transform`; default all three), `required_params` (a job with any can only run manually) and `description` (shown on the admin page).
+`JobDefinition` fields: `etl_cls` (its `datasource` is the job's), `stages` (a prefix of `extract`, `bronze_load`, `silver_transform`; default all three), `required_params` (a job with any can only run manually) and `description` (shown in the Control Center).
 
 ## Managers
 

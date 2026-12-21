@@ -2,13 +2,13 @@
 
 How a user gets from the login form to an authorized API call, and what happens when a token is rejected. [Diagram](sign-in.html). The Cognito pool settings and adding users are in [integrations/aws.md](../integrations/aws.md#cognito).
 
-Every page except `/sign-in`, `/sign-up` and `/forgot-password` needs a signed-in user, and every API route except `GET /config` needs a signed-in user's token. The account pages themselves and the `accounts.account` row are in [accounts.md](accounts.md). The admin console (run controls, run log, pipeline health) is for members of the `admin` group only.
+Every page except `/sign-in`, `/sign-up` and `/forgot-password` needs a signed-in user, and every API route except `GET /config` needs a signed-in user's token. The account pages themselves and the `accounts.account` row are in [accounts.md](accounts.md). The Control Center (run controls, run log, pipeline health) is for members of the `admin` group only.
 
 ## Steps
 
 1. **Runtime config.** `frontend/src/auth/cognito.js` calls the public `GET /config` once, which returns the stage's `cognito_user_pool_id` and `cognito_client_id`. The region comes from the pool ID.
 2. **Login.** A signed-out visitor to any other page is sent to `/sign-in?next=<page>`. The page calls Cognito's API directly with `fetch` (`USER_PASSWORD_AUTH`, no Amplify or AWS SDK, the same as charonrecords) and keeps the ID and refresh tokens in localStorage. The ID token lasts an hour and is refreshed with the refresh token (30 days) a minute before it expires. A user an admin created gets a "Set a new password" step first. `AuthProvider` (`frontend/src/auth/AuthProvider.jsx`) holds the signed-in user for the whole app.
-3. **Admin pages.** The admin (sliders) button and the `/admin/...` pages are offered only when the ID token's `cognito:groups` includes `admin`; anyone else who opens an admin URL is sent to `/`. This only hides UI; the backend checks the group itself. The admin console is a separate chunk, loaded when an admin opens it.
+3. **Admin pages.** Control Center in the profile menu and the `/admin/...` pages are offered only when the ID token's `cognito:groups` includes `admin`; anyone else who opens an admin URL is sent to `/`. This only hides UI; the backend checks the group itself. The Control Center is a separate chunk, loaded when an admin opens it.
 4. **Authenticated requests.** `frontend/src/api/authFetch.js` sends `Authorization: Bearer <ID token>` on every API call except `GET /config`. It uses the ID token because it carries `cognito:groups`, and the API Gateway authorizer has no OAuth scopes configured. A session that can't be refreshed is treated as a 401 before sending anything.
 5. **API Gateway.** The Cognito authorizer rejects a missing, invalid or expired token with 401 before the Lambda runs.
 6. **Backend check.** Every route declares an access level in `ROUTE_ACCESS` (`backend/chalicelib/routes/access.py`):

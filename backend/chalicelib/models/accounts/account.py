@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, Index, String, func, text
+from sqlalchemy import Boolean, Column, DateTime, Index, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
 
 from chalicelib.db import Base
@@ -18,6 +18,8 @@ class Account(Base):
     ``GET /me`` (see chalicelib.accounts.service.link_account); the email
     is lowercased. The email is indexed but not unique: a Cognito user that
     is deleted and signs up again keeps the email but gets a new ``sub``.
+
+    ``night_mode`` is a setting the user picks on /settings.
     """
     __tablename__ = 'account'
     __table_args__ = (
@@ -32,5 +34,6 @@ class Account(Base):
     cognito_sub = Column(String, nullable=False, unique=True)
     email = Column(String, nullable=False)
     name = Column(String)
+    night_mode = Column(Boolean, nullable=False, server_default=text('true'))
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useEffect, Suspense, lazy } from 'react';
 import {
   RouterProvider,
   createBrowserRouter,
@@ -8,6 +8,7 @@ import {
   Outlet,
   useLocation,
 } from 'react-router-dom';
+import { AccountProvider } from './account/AccountProvider';
 import { Header } from './components/Header';
 import { InventoryPage } from './inventory/InventoryPage';
 import { AuthProvider, RequireAuth, SignedOutOnly, useAuth } from './auth/AuthProvider';
@@ -15,8 +16,10 @@ import { SignInPage } from './pages/SignInPage';
 import { SignUpPage } from './pages/SignUpPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { AccountPage } from './pages/AccountPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { ThemeProvider } from './theme/ThemeProvider';
 
-// The admin panel (run controls, run log, pipeline health) lives in its own
+// The Control Center (run controls, run log, pipeline health) lives in its own
 // chunk, loaded only when an admin opens an /admin URL.
 const AdminConsole = lazy(() =>
   import('./admin/AdminConsole').then((module) => ({ default: module.AdminConsole })),
@@ -36,7 +39,7 @@ class AdminErrorBoundary extends React.Component {
   }
   render() {
     if (this.state.error) {
-      return <p role="alert" className="page error-text">Couldn't load the admin panel: {this.state.error.message}</p>;
+      return <p role="alert" className="page error-text">Couldn't load the Control Center: {this.state.error.message}</p>;
     }
     return this.props.children;
   }
@@ -67,57 +70,48 @@ function ScrollToTop() {
  * enforces the group on admin routes either way).
  */
 function Root() {
-  const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
-
-  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
-
   return (
-    <AuthProvider>
-      <ScrollToTop />
-      <Routes>
-        <Route path="/sign-in" element={<SignInPage />} />
-        <Route path="/sign-up" element={<SignedOutOnly><SignUpPage /></SignedOutOnly>} />
-        <Route path="/forgot-password" element={<SignedOutOnly><ForgotPasswordPage /></SignedOutOnly>} />
-        <Route
-          element={
-            <RequireAuth>
-              <SignedInLayout theme={theme} toggleTheme={toggleTheme} />
-            </RequireAuth>
-          }
-        >
-          {/* The homepage is the inventory item list for now. */}
-          <Route path="/" element={<Navigate to="/inventory/items" replace />} />
-          <Route path="/inventory/items" element={<InventoryRoute />} />
-          <Route path="/account" element={<AccountPage />} />
-          <Route path="/admin" element={<AdminRoute />}>
-            <Route index element={<Navigate to="actions" replace />} />
-            <Route path="actions" element={<AdminActionsView />} />
-            <Route path="health" element={<AdminHealthView />} />
+    <ThemeProvider>
+      <AuthProvider>
+        <ScrollToTop />
+        <Routes>
+          <Route path="/sign-in" element={<SignInPage />} />
+          <Route path="/sign-up" element={<SignedOutOnly><SignUpPage /></SignedOutOnly>} />
+          <Route path="/forgot-password" element={<SignedOutOnly><ForgotPasswordPage /></SignedOutOnly>} />
+          <Route
+            element={
+              <RequireAuth>
+                <SignedInLayout />
+              </RequireAuth>
+            }
+          >
+            {/* The homepage is the inventory item list for now. */}
+            <Route path="/" element={<Navigate to="/inventory/items" replace />} />
+            <Route path="/inventory/items" element={<InventoryRoute />} />
+            <Route path="/account" element={<AccountPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/admin" element={<AdminRoute />}>
+              <Route index element={<Navigate to="actions" replace />} />
+              <Route path="actions" element={<AdminActionsView />} />
+              <Route path="health" element={<AdminHealthView />} />
+            </Route>
+            {/* Unknown paths go to the homepage. */}
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
-          {/* Unknown paths go to the homepage. */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-    </AuthProvider>
+        </Routes>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 
-function SignedInLayout({ theme, toggleTheme }) {
-  const { user } = useAuth();
+function SignedInLayout() {
   return (
-    <div className="app-container">
-      <Header
-        theme={theme}
-        toggleTheme={toggleTheme}
-        showAdminLink={user.isAdmin}
-        userLabel={user.email}
-      />
-      <Outlet />
-    </div>
+    <AccountProvider>
+      <div className="app-container">
+        <Header />
+        <Outlet />
+      </div>
+    </AccountProvider>
   );
 }
 
@@ -134,7 +128,7 @@ function AdminRoute() {
   if (!user.isAdmin) return <Navigate to="/" replace />;
   return (
     <AdminErrorBoundary>
-      <Suspense fallback={<p className="page muted">Loading admin panel…</p>}>
+      <Suspense fallback={<p className="page muted">Loading Control Center…</p>}>
         <AdminConsole signOut={signOut} sessionExpired={sessionExpired} userLabel={user.email} />
       </Suspense>
     </AdminErrorBoundary>

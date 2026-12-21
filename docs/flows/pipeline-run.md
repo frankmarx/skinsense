@@ -41,7 +41,7 @@ How a run gets from an EventBridge trigger (or a manual run) to silver, and what
 3. **A failed job stops its manager.** The remaining jobs get `Skipped` rows (`error_message = 'skipped: <job> failed'`), and the manager ends `Failed` with `job <name> failed: <error>`.
 4. The manager ends `Completed` or `Failed`.
 
-Failures are recorded, never re-raised to SQS (the queue has no automatic retry or dead-letter queue). Re-runs are manual, from the admin console.
+Failures are recorded, never re-raised to SQS (the queue has no automatic retry or dead-letter queue). Re-runs are manual, from the Control Center.
 
 ## Text logs
 

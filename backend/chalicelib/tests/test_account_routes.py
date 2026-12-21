@@ -1,5 +1,5 @@
 """
-Tests for GET /me and the account upsert. Each test uses its own random
+Tests for GET /me, PATCH /me/settings and the account upsert. Each test uses its own random
 Cognito sub and deletes the rows it created (no table creation or
 truncation).
 
@@ -12,12 +12,17 @@ from types import SimpleNamespace
 import pytest
 
 from chalicelib.models import Account
-from chalicelib.routes.account import get_me_handler
+from chalicelib.routes.account import get_me_handler, update_settings_handler
 
 
 def _get_me(claims):
     request = SimpleNamespace(context={'authorizer': {'claims': claims}})
     return get_me_handler(SimpleNamespace(current_request=request))
+
+
+def _patch_settings(claims, body):
+    request = SimpleNamespace(context={'authorizer': {'claims': claims}}, json_body=body)
+    return update_settings_handler(SimpleNamespace(current_request=request))
 
 
 @pytest.fixture
@@ -68,3 +73,31 @@ def test_me_refreshes_the_profile_and_keeps_the_id(db_session, sub):
 def test_me_reports_admin_group(sub):
     claims = {'sub': sub, 'email': 'admin@example.com', 'cognito:groups': 'devs,admin'}
     assert _get_me(claims).body['is_admin'] is True
+
+
+def test_settings_without_claims_is_401():
+    assert _patch_settings({}, {'night_mode': True}).status_code == 401
+
+
+@pytest.mark.parametrize('body', [None, [], {}, {'night_mode': 'yes'}, {'night_mode': None}])
+def test_settings_rejects_a_bad_body(body):
+    assert _patch_settings({'sub': 'bad-body-user'}, body).status_code == 400
+
+
+def test_settings_without_an_account_is_404(sub):
+    assert _patch_settings({'sub': sub}, {'night_mode': False}).status_code == 404
+
+
+def test_night_mode_defaults_on_and_survives_the_next_visit(db_session, sub):
+    claims = {'sub': sub, 'email': 'a@example.com', 'name': 'Before'}
+    assert _get_me(claims).body['settings'] == {'night_mode': True}
+    updated_at = db_session.query(Account).filter(Account.cognito_sub == sub).one().updated_at
+
+    saved = _patch_settings(claims, {'night_mode': False})
+    assert (saved.status_code, saved.body) == (200, {'night_mode': False})
+    assert _get_me(claims).body['settings'] == {'night_mode': False}
+
+    db_session.expire_all()
+    row = db_session.query(Account).filter(Account.cognito_sub == sub).one()
+    assert row.updated_at == updated_at  # settings are not a profile change
+    assert _get_me({**claims, 'name': 'After'}).body['settings'] == {'night_mode': False}

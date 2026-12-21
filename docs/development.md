@@ -32,7 +32,7 @@ Start the API:
 chalice local --port 8000
 ```
 
-The API is at `http://127.0.0.1:8000` (try `/config`). Local runs use the dev database and dev SQS queue, so "Run now" in the admin console starts real dev runs. `chalice local` doesn't verify tokens; see [flows/sign-in.md](flows/sign-in.md#running-locally).
+The API is at `http://127.0.0.1:8000` (try `/config`). Local runs use the dev database and dev SQS queue, so "Run now" in the Control Center starts real dev runs. `chalice local` doesn't verify tokens; see [flows/sign-in.md](flows/sign-in.md#running-locally).
 
 ### 2. Frontend
 
@@ -156,7 +156,7 @@ Convert prices to dollars in silver (bronze keeps native units). Implement `silv
       etl_cls=MySourceListingETL,
       stages=('extract', 'bronze_load', 'silver_transform'),  # the default; a prefix of these
       required_params=(),  # a job with required params can only run manually
-      description='One line for the admin page.',
+      description='One line for the Control Center.',
   ),
   ```
 
@@ -165,7 +165,7 @@ Convert prices to dollars in silver (bronze keeps native units). Implement `silv
 
 Nothing else is wired by hand: the consumer and `POST /events/sync` look jobs up in `JOB_DEFINITIONS`. Import fails if a name isn't snake_case, doesn't start with the ETL's slug (or isn't `<slug>_<feed>` for a job that writes bronze), a listed stage isn't implemented, or a manager or schedule names something unknown.
 
-### 5. Admin button (new manager only)
+### 5. Control Center button (new manager only)
 
 Add the manager to `RUN_ACTIONS` in `frontend/src/admin/AdminConsole.jsx`.
 
@@ -212,7 +212,7 @@ aws lambda get-function-configuration --function-name skinsense-backend-dev-sqs-
   --query '[Runtime,MemorySize,Layers[].Arn]'
 ```
 
-Then start a run from the admin console (or `venv/bin/python dev-scripts/aws-dev.py --stage <stage> <schedule|manager|job>`) and check it on the pipeline health page. [flows/pipeline-run.md](flows/pipeline-run.md#statuses) explains the statuses you'll see.
+Then start a run from the Control Center (or `venv/bin/python dev-scripts/aws-dev.py --stage <stage> <schedule|manager|job>`) and check it on the pipeline health page. [flows/pipeline-run.md](flows/pipeline-run.md#statuses) explains the statuses you'll see.
 
 ### Upgrading the pyarrow layer
 

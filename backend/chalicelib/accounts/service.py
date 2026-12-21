@@ -5,6 +5,7 @@ subscriptions, can point at it.
 
     link_account   GET /me: create the caller's row, or refresh its email
                    and name from the ID token. One statement.
+    save_settings  PATCH /me/settings: store the caller's settings.
 """
 from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
@@ -34,3 +35,18 @@ def link_account(db, *, sub: str, email: str, name: str | None) -> Account:
     db.execute(stmt)
     db.commit()
     return db.query(Account).filter(Account.cognito_sub == sub).one()
+
+
+def save_settings(db, *, sub: str, night_mode: bool) -> Account | None:
+    """
+    Stores the settings of the account with this ``cognito_sub`` and
+    returns it, or None if there is no such account (GET /me creates it).
+
+    ``updated_at`` stays put: it tracks the profile, not settings. Commits.
+    """
+    account = db.query(Account).filter(Account.cognito_sub == sub).one_or_none()
+    if account is None:
+        return None
+    account.night_mode = night_mode
+    db.commit()
+    return account

@@ -53,11 +53,13 @@ skinsense/
 └── frontend/               # Vite + React app
     └── src/
         ├── auth/           # Cognito calls and the signed-in user
+        ├── account/        # The signed-in user's account row and settings
+        ├── theme/          # Night mode
         ├── api/            # Authenticated fetch helper
-        ├── pages/          # Account and admin pages
+        ├── pages/          # Account, settings and Control Center pages
         ├── hooks/          # Shared hooks
         ├── inventory/      # Home page: the user's inventory (mock JSON for now)
-        ├── admin/          # Admin console (admins only)
+        ├── admin/          # Control Center (admins only)
         ├── pipeline/       # Pipeline health page
         └── components/     # Shared components
 ```
