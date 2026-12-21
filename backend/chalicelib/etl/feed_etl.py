@@ -1,7 +1,10 @@
+import logging
 from abc import ABC, abstractmethod
 
 from chalicelib.datasources import DatasourceInfo
 from chalicelib.storage.bronze_s3 import bronze_key, get_bronze, put_bronze
+
+logger = logging.getLogger('chalice')
 
 
 class FeedETL(ABC):
@@ -122,5 +125,5 @@ class FeedETL(ABC):
         return note
 
     def log(self, message):
-        # We can route this to the logger if needed, or app log
-        print(message)
+        """Logs an info line through the shared 'chalice' logger."""
+        logger.info(message)

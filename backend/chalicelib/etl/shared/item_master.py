@@ -16,16 +16,29 @@ released when the ETL's transaction commits or rolls back.
 Where duplicate rows already exist for a name, lookups resolve to one of
 them (the lowest item_id, so the choice is stable) and the item master
 sync updates all of them.
+
+Parents are kept separate from these writes: every silver transform that
+writes item_master rows calls ``link_parent_items`` afterwards, in the same
+transaction, which keeps parent_item_master and item_master.parent_item_id
+in step.
 """
+import logging
 import uuid
 from collections import defaultdict
 
-from sqlalchemy import bindparam, select, text, update
+from sqlalchemy import bindparam, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from chalicelib.datasources import DatasourceInfo
-from chalicelib.etl.shared.market_hash_name import parse_market_hash_name
+from chalicelib.etl.shared.market_hash_name import NO_FINISH, WEARS, parse_market_hash_name
 from chalicelib.models import Datasource, ItemMaster
+from chalicelib.utils.log_context import log_step
+
+logger = logging.getLogger('chalice')
+
+# Every batched write here is one statement per batch, never a per-row
+# executemany: inserts are a multi-row INSERT ... VALUES, updates join an
+# unnest() of arrays (see _UPDATE_ITEMS), like conditional_upsert.
 
 # pg_advisory_xact_lock key that serializes item_master inserts. Any
 # constant works as long as every writer uses the same one.
@@ -73,6 +86,99 @@ def item_attributes_from_name(market_hash_name: str) -> dict:
         'stat_track': stat_track,
         'souvenir': souvenir,
     }
+
+
+# Which item_master rows get a parent: a real wear, or a leading star
+# (knives and gloves, vanilla ones included). Decided from the name alone,
+# so rows inserted without a category are covered too.
+_PARENT_SCOPE = (
+    "(im.wear IN :wears OR im.full_name LIKE '★%') "
+    "AND im.base_item IS NOT NULL AND im.finish IS NOT NULL"
+)
+
+_INSERT_PARENTS = text(f"""
+    INSERT INTO skinsense.parent_item_master
+        (parent_item_id, name, base_item, finish, ins_op_id, upd_op_id)
+    SELECT gen_random_uuid(),
+           CASE WHEN s.finish = :no_finish THEN s.base_item
+                ELSE s.base_item || ' | ' || s.finish END,
+           s.base_item, s.finish, :op_id, :op_id
+    FROM (
+        SELECT DISTINCT im.base_item, im.finish
+        FROM skinsense.item_master im
+        WHERE {_PARENT_SCOPE}
+    ) s
+    ON CONFLICT (base_item, finish) DO NOTHING
+""").bindparams(bindparam('wears', expanding=True))
+
+_COUNT_SKINS = text(f"""
+    SELECT count(*) FROM (
+        SELECT DISTINCT im.base_item, im.finish
+        FROM skinsense.item_master im
+        WHERE {_PARENT_SCOPE}
+    ) s
+""").bindparams(bindparam('wears', expanding=True))
+
+_LINK_PARENTS = text(f"""
+    UPDATE skinsense.item_master im
+    SET parent_item_id = p.parent_item_id, upd_op_id = :op_id
+    FROM skinsense.parent_item_master p
+    WHERE p.base_item = im.base_item AND p.finish = im.finish
+      AND {_PARENT_SCOPE}
+      AND im.parent_item_id IS DISTINCT FROM p.parent_item_id
+""").bindparams(bindparam('wears', expanding=True))
+
+_UNLINK_OUT_OF_SCOPE = text(f"""
+    UPDATE skinsense.item_master im
+    SET parent_item_id = NULL, upd_op_id = :op_id
+    WHERE im.parent_item_id IS NOT NULL
+      AND NOT ({_PARENT_SCOPE})
+""").bindparams(bindparam('wears', expanding=True))
+
+
+def link_parent_items(db, op_id=None) -> dict:
+    """
+    Keeps skins grouped: creates a parent_item_master row for every
+    (base_item, finish) among in-scope items that has none, points each
+    in-scope item_master row at its parent, and clears the parent of rows
+    that fell out of scope (e.g. after a parser fix). In scope means a
+    real wear or a name starting with "★" (``_PARENT_SCOPE``).
+
+    Set-based and idempotent over the whole table, so it also backfills.
+    Takes the item_master advisory lock itself (re-entrant within a
+    transaction), so concurrent loads cannot race on new parents; the
+    unique (base_item, finish) constraint backs that up. Rows it changes get
+    ``upd_op_id = op_id``; new parents get both lineage columns set to it.
+
+    Args:
+        db: SQLAlchemy session (inside the ETL's transaction).
+        op_id: The loading operation's UUID; a fresh one when omitted.
+
+    Logged as the "Parent Item Link" step (chalicelib.utils.log_context).
+
+    Returns:
+        dict: 'skins' (distinct in-scope base_item + finish),
+        'parents_inserted', 'items_linked', 'items_unlinked'.
+    """
+    params = {
+        'op_id': op_id if op_id is not None else uuid.uuid4(),
+        'wears': list(WEARS),
+        'no_finish': NO_FINISH,
+    }
+    scope_params = {k: params[k] for k in ('op_id', 'wears')}
+    with log_step("Parent Item Link"):
+        lock_item_master(db)
+        skins = db.execute(_COUNT_SKINS, {'wears': params['wears']}).scalar_one()
+        logger.info(f"Found {skins:,} skins in item_master.")
+        inserted = db.execute(_INSERT_PARENTS, params).rowcount
+        logger.info(f"Matched {skins - inserted:,} skins to existing parents.")
+        linked = db.execute(_LINK_PARENTS, scope_params).rowcount
+        logger.info(f"Linked {linked:,} items to parents ({inserted:,} new parents).")
+        unlinked = db.execute(_UNLINK_OUT_OF_SCOPE, scope_params).rowcount
+        if unlinked:
+            logger.info(f"Unlinked {unlinked:,} items that no longer qualify for a parent.")
+        db.flush()
+    return {'skins': skins, 'parents_inserted': inserted, 'items_linked': linked, 'items_unlinked': unlinked}
 
 
 def lock_item_master(db) -> None:
@@ -199,7 +305,7 @@ def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
             if name not in item_map
         ]
         for batch in _batches(new_records, WRITE_BATCH_SIZE):
-            db.execute(pg_insert(ItemMaster), batch)
+            db.execute(pg_insert(ItemMaster).values(batch))
         for record in new_records:
             item_map[record['full_name']] = record['item_id']
         db.flush()
@@ -207,14 +313,33 @@ def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
     return item_map
 
 
-def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: bool) -> dict:
+# One round trip per batch: the rows' new values arrive as parallel arrays
+# and are joined back by item_id. (An executemany UPDATE costs one round
+# trip per row, which is minutes for a large sync over a slow link.)
+_UPDATE_ITEMS = text("""
+    UPDATE skinsense.item_master im
+    SET item_type = v.item_type, base_item = v.base_item, finish = v.finish,
+        wear = v.wear, stat_track = v.stat_track, souvenir = v.souvenir,
+        upd_op_id = :op_id
+    FROM unnest(
+        CAST(:item_ids AS uuid[]), CAST(:item_type AS text[]), CAST(:base_item AS text[]),
+        CAST(:finish AS text[]), CAST(:wear AS text[]), CAST(:stat_track AS boolean[]),
+        CAST(:souvenir AS boolean[])
+    ) AS v(item_id, item_type, base_item, finish, wear, stat_track, souvenir)
+    WHERE im.item_id = v.item_id
+""")
+
+
+def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: bool,
+                     records_read: int | None = None, record_label: str = 'records') -> dict:
     """
     Loads a source's item list into item_master: finds each name's item_id
     by full_name, updates the matched rows whose values changed, and inserts
     a new row for every name with no match.
 
     Columns written: item_type (the category given per name) and the
-    columns parsed from the name (``NAME_COLUMNS``). track_listings is never
+    columns parsed from the name (``NAME_COLUMNS``). track_listings and
+    parent_item_id are never
     touched. Updated rows get ``upd_op_id = op_id``; inserted rows get
     both lineage columns set to it; unchanged rows are left as they are.
 
@@ -231,58 +356,74 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         items: {market_hash_name: item_type or None}, one entry per name.
         op_id: The loading operation's UUID (lineage).
         update_item_type: Whether this source may overwrite item_type.
+        records_read: Bronze records the names came from, for the log
+            (more than the names when a name repeats, e.g. Doppler phases).
+        record_label: What a record is, for that log line ('offers').
 
     Returns:
         dict: 'names' (distinct names loaded), 'matched' (item_master rows
         found for them), 'matched_names', 'duplicate_names' (names with
         more than one row), 'updated' (matched rows changed), 'unchanged',
         'inserted' (new rows).
+
+    Logged as the "Item Master Sync" step (chalicelib.utils.log_context).
     """
-    lock_item_master(db)
+    with log_step("Item Master Sync"):
+        logger.info("Waiting for item_master lock.")
+        lock_item_master(db)
+        if records_read is not None:
+            logger.info(f"Read {records_read:,} {record_label} from bronze data.")
+        logger.info(f"Found {len(items):,} distinct item names in bronze data.")
+        no_type = sum(1 for item_type in items.values() if item_type is None)
+        if no_type:
+            logger.info(f"{no_type:,} names have no item_type in this source.")
 
-    columns = [ItemMaster.item_id, ItemMaster.full_name, ItemMaster.item_type] + [
-        getattr(ItemMaster, column) for column in NAME_COLUMNS
-    ]
-    rows_by_name = defaultdict(list)
-    for row in _find_rows_by_name(db, items, columns):
-        rows_by_name[row.full_name].append(row)
+        columns = [ItemMaster.item_id, ItemMaster.full_name, ItemMaster.item_type] + [
+            getattr(ItemMaster, column) for column in NAME_COLUMNS
+        ]
+        rows_by_name = defaultdict(list)
+        for row in _find_rows_by_name(db, items, columns):
+            rows_by_name[row.full_name].append(row)
 
-    updates = []
-    for name, rows in rows_by_name.items():
-        desired = item_attributes_from_name(name)
-        source_type = items[name]
-        for row in rows:
-            if update_item_type and source_type is not None:
-                new_type = source_type
-            else:
-                # Insert-only sources (Skinport) never change a matched
-                # row's item_type, not even a NULL one.
-                new_type = row.item_type
-            changed = new_type != row.item_type or any(
-                desired[column] != getattr(row, column) for column in NAME_COLUMNS
-            )
-            if changed:
-                updates.append({'b_item_id': row.item_id, 'item_type': new_type, **desired, 'upd_op_id': op_id})
+        updates = []
+        for name, rows in rows_by_name.items():
+            desired = item_attributes_from_name(name)
+            source_type = items[name]
+            for row in rows:
+                if update_item_type and source_type is not None:
+                    new_type = source_type
+                else:
+                    # Insert-only sources (Skinport) never change a matched
+                    # row's item_type, not even a NULL one.
+                    new_type = row.item_type
+                changed = new_type != row.item_type or any(
+                    desired[column] != getattr(row, column) for column in NAME_COLUMNS
+                )
+                if changed:
+                    updates.append({'b_item_id': row.item_id, 'item_type': new_type, **desired, 'upd_op_id': op_id})
+        matched = sum(len(rows) for rows in rows_by_name.values())
+        logger.info(f"Matched {matched:,} items to item_master.")
 
-    if updates:
-        stmt = (
-            update(ItemMaster.__table__)
-            .where(ItemMaster.__table__.c.item_id == bindparam('b_item_id'))
-            .values({column: bindparam(column) for column in ['item_type', *NAME_COLUMNS, 'upd_op_id']})
-        )
-        for batch in _batches(updates, WRITE_BATCH_SIZE):
-            db.execute(stmt, batch)
+        total_batches = -(-len(updates) // WRITE_BATCH_SIZE)
+        for number, batch in enumerate(_batches(updates, WRITE_BATCH_SIZE), start=1):
+            logger.debug(f"Updating changed rows, batch {number}/{total_batches} ({len(batch):,} rows).")
+            db.execute(_UPDATE_ITEMS, {
+                'op_id': op_id,
+                'item_ids': [str(u['b_item_id']) for u in batch],
+                **{column: [u[column] for u in batch] for column in ['item_type', *NAME_COLUMNS]},
+            })
 
-    new_records = [
-        _new_item_row(name, {'item_type': item_type, **item_attributes_from_name(name)}, op_id)
-        for name, item_type in items.items()
-        if name not in rows_by_name
-    ]
-    for batch in _batches(new_records, WRITE_BATCH_SIZE):
-        db.execute(pg_insert(ItemMaster), batch)
-    db.flush()
+        new_records = [
+            _new_item_row(name, {'item_type': item_type, **item_attributes_from_name(name)}, op_id)
+            for name, item_type in items.items()
+            if name not in rows_by_name
+        ]
+        for batch in _batches(new_records, WRITE_BATCH_SIZE):
+            db.execute(pg_insert(ItemMaster).values(batch))
+        db.flush()
+        logger.info(f"Inserted {len(new_records):,} new items to item_master.")
+        logger.info(f"Updated {len(updates):,} matched items in item_master.")
 
-    matched = sum(len(rows) for rows in rows_by_name.values())
     return {
         'names': len(items),
         'matched': matched,
@@ -292,22 +433,6 @@ def sync_item_master(db, items: dict[str, str | None], op_id, update_item_type: 
         'unchanged': matched - len(updates),
         'inserted': len(new_records),
     }
-
-
-def format_sync_counts(counts: dict) -> str:
-    """
-    The load confirmation line for ``sync_item_master`` counts, e.g.
-    "found 27,512 matched items in item_master; updated 310 of the matched
-    items; inserted 254 new items (27,766 names loaded; 0 names have
-    duplicate rows)".
-    """
-    return (
-        f"found {counts['matched']:,} matched items in item_master; "
-        f"updated {counts['updated']:,} of the matched items; "
-        f"inserted {counts['inserted']:,} new items "
-        f"({counts['names']:,} names loaded; "
-        f"{counts['duplicate_names']:,} names have duplicate rows)"
-    )
 
 
 def get_tracked_market_hash_names(db) -> list[str]:

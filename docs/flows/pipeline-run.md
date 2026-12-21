@@ -21,6 +21,8 @@ How a run gets from an EventBridge trigger (or a manual run) to silver, and what
 
 `POST /events/sync` (admin, [reference/api.md](../reference/api.md)) and `backend/dev-scripts/aws-dev.py` dispatch a schedule, a manager, or a single job (wrapped in a one-job manager named `manual_<job>`). Manual events have `source = 'manual'`, a generated `event_id`, and as `event_name` whatever was run. From here on the run is the same as a scheduled one.
 
+`backend/dev-scripts/run_job.py` runs a job from your machine with no queue ([development.md](../development.md#4-running-a-job-from-your-machine)). It writes the same log rows under an event with `source = 'local'`.
+
 ## 2. Consume (one manager per invocation)
 
 1. The consumer claims the manager row:
@@ -40,6 +42,14 @@ How a run gets from an EventBridge trigger (or a manual run) to silver, and what
 4. The manager ends `Completed` or `Failed`.
 
 Failures are recorded, never re-raised to SQS (the queue has no automatic retry or dead-letter queue). Re-runs are manual, from the admin console.
+
+## Text logs
+
+Separate from the run-log tables: free-text lines through `logging.getLogger('chalice')`, which Lambda sends to CloudWatch (and `dev-scripts/run_job.py` prints locally). `utils/log_context.py` adds context to every line without changing the calls:
+
+- **IDs.** Lines logged during an operation carry `[op=<first 8 chars>]`; lines in a job but outside any operation carry `[job=...]`. The op ID leads to its job in the run-log tables. The runner and `run_logger.operation` set them. In CloudWatch Logs Insights, `filter @message like /op=0f21740e/` returns one operation's lines.
+- **Steps.** Work finer than an operation (Item Master Sync, Parent Item Link, Day Listing Upsert, Listing Detail Upsert) runs inside `log_step(name)`. It logs `Starting <name>.` and `Finished <name>.` (or `Failed <name>: <error>`), and prefixes the lines inside with `[<name>]`.
+- **Fixed lines.** The runner logs `Starting '<job>' job.` and `Starting '<stage>' operation.` (for silver, `... from 'bronze_load' operation <op_id>.`). Every bronze read logs `Reading bronze data from S3: s3://<bucket>/<key>.` Each silver transform logs one `Read N records from bronze data; ...` line with what it kept and skipped, before its upsert step; day-listing upserts also log the snapshot day.
 
 ## Ordering and concurrency
 

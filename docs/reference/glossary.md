@@ -15,6 +15,7 @@ The fixed terms used across the code and docs. Run levels nest as Event > Manage
 | **Silver** | Validated, deduplicated Postgres tables in the `skinsense` schema. Prices always in USD dollars. |
 | **Lineage** | `ins_op_id` (first insert) and `upd_op_id` (last data change) on every silver row, pointing at the `bronze_load` operation. |
 | **`market_hash_name`** | Steam's item name (e.g. `AK-47 \| Redline (Field-Tested)`), the cross-source join key. Resolved to `item_master.item_id` in silver. |
+| **Parent item** | A skin across all its variants (`P250 \| Asiimov` covers every wear, StatTrak and Souvenir). A `parent_item_master` row; `item_master.parent_item_id` points to it. |
 | **Tracked item** | An `item_master` row with `track_listings = true`. Listing-detail jobs pull only these on a schedule. |
 
 All names are lowercase snake_case. IDs are `event_id`, `manager_id`, `job_id` and `op_id`.

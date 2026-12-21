@@ -14,8 +14,10 @@ running.
 """
 import logging
 import re
+from contextlib import contextmanager
 
 from chalicelib.orchestration import run_logger
+from chalicelib.utils import log_context
 from chalicelib.orchestration.definitions import (
     ETL_STAGES,
     JOB_DEFINITIONS,
@@ -176,31 +178,64 @@ def run_job(job_id: str, job_name: str, definition: JobDefinition, **params) -> 
     etl = definition.etl_cls()
     stages = definition.stages
     stage_counts = {}
-    logger.info(f"Running job '{job_name}' {stages} (job {job_id})")
 
-    def stage(name):
-        return run_logger.operation(
-            job_id, stage=name, action=STAGE_ACTIONS[name]
-        )
+    with log_context.bind(job_id=job_id):
+        logger.info(f"Starting '{job_name}' job.")
 
-    with stage('extract') as extract_op:
-        raw_data = etl.extract(**params)
-        extract_op.record_count = etl.count_records(raw_data)
-    stage_counts['extract'] = extract_op.record_count
+        with _stage(job_id, 'extract') as extract_op:
+            raw_data = etl.extract(**params)
+            extract_op.record_count = etl.count_records(raw_data)
+        stage_counts['extract'] = extract_op.record_count
 
-    if 'bronze_load' in stages:
-        with stage('bronze_load') as load_op:
-            load_op.record_count = etl.bronze_load(raw_data, op_id=load_op.op_id)
-            load_op.error_message = etl.take_stage_note()
-        stage_counts['bronze_load'] = load_op.record_count
+        if 'bronze_load' in stages:
+            with _stage(job_id, 'bronze_load') as load_op:
+                load_op.record_count = etl.bronze_load(raw_data, op_id=load_op.op_id)
+                load_op.error_message = etl.take_stage_note()
+            stage_counts['bronze_load'] = load_op.record_count
 
-    if 'silver_transform' in stages:
-        with stage('silver_transform') as silver_op:
-            silver_op.record_count = etl.silver_transform(op_id=load_op.op_id, **params)
-            silver_op.error_message = etl.take_stage_note()
-        stage_counts['silver_transform'] = silver_op.record_count
+        if 'silver_transform' in stages:
+            stage_counts['silver_transform'] = _silver_transform(job_id, etl, load_op.op_id, params)
 
     return stage_counts
+
+
+def _stage(job_id: str, name: str, source_op_id: str | None = None):
+    """
+    One stage as an operation of ``job_id`` (a run_logger.operation context
+    manager), whose first line names the stage and, for silver, the
+    bronze_load operation it reads.
+    """
+    @contextmanager
+    def started():
+        with run_logger.operation(job_id, stage=name, action=STAGE_ACTIONS[name]) as op:
+            source = f" from 'bronze_load' operation {source_op_id}" if source_op_id else ''
+            logger.info(f"Starting '{name}' operation{source}.")
+            yield op
+    return started()
+
+
+def _silver_transform(job_id: str, etl, bronze_op_id: str, params: dict) -> int:
+    """Runs silver_transform on ``bronze_op_id``'s bronze as an operation."""
+    with _stage(job_id, 'silver_transform', source_op_id=bronze_op_id) as silver_op:
+        silver_op.record_count = etl.silver_transform(op_id=bronze_op_id, **params)
+        silver_op.error_message = etl.take_stage_note()
+    return silver_op.record_count
+
+
+def replay_silver_transform(job_id: str, job_name: str, definition: JobDefinition,
+                            bronze_op_id: str, **params) -> dict:
+    """
+    Runs only a job's silver_transform, on the bronze an earlier
+    bronze_load operation wrote (``dev-scripts/run_job.py``'s 'silver'
+    mode). Logged like run_job.
+
+    Returns:
+        dict: ``{'silver_transform': count}``.
+    """
+    _validate_required_params(job_name, definition, params)
+    with log_context.bind(job_id=job_id):
+        logger.info(f"Starting '{job_name}' job.")
+        return {'silver_transform': _silver_transform(job_id, definition.etl_cls(), bronze_op_id, params)}
 
 
 def run_manager(manager_id: str, manager_name: str, job_names: list[str], params: dict | None = None) -> dict:

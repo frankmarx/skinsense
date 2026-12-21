@@ -16,8 +16,15 @@ batch: ``INSERT ... ON CONFLICT (<conflict_columns>) DO UPDATE SET ... WHERE
 which compares NULLs correctly (NULL vs NULL is unchanged, NULL vs value
 is changed) and avoids a read per row.
 """
+import logging
+from contextlib import nullcontext
+
 from sqlalchemy import literal_column, or_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from chalicelib.utils.log_context import log_step
+
+logger = logging.getLogger('chalice')
 
 # Default rows per upsert statement; keeps statement size and Neon round
 # trips low.
@@ -26,7 +33,7 @@ DEFAULT_BATCH_SIZE = 500
 
 def conditional_upsert(db, model, values: list[dict], conflict_columns: list[str],
                        data_columns: list[str], batch_size: int = DEFAULT_BATCH_SIZE,
-                       refresh_columns: list[str] | None = None) -> dict:
+                       refresh_columns: list[str] | None = None, step: str | None = None) -> dict:
     """
     Batched conditional upsert with operation-lineage semantics.
 
@@ -50,6 +57,8 @@ def conditional_upsert(db, model, values: list[dict], conflict_columns: list[str
             data columns when a row changes, but never compared (e.g. a
             snapshot timestamp that differs on every run). An otherwise
             unchanged row keeps its stored value.
+        step (str | None): When given, the upsert is logged as this step
+            (chalicelib.utils.log_context.log_step) with its row counts.
 
     Returns:
         dict: Counts with keys 'inserted', 'updated', 'unchanged'.
@@ -60,8 +69,22 @@ def conditional_upsert(db, model, values: list[dict], conflict_columns: list[str
         returned.
     """
     table = model.__table__
-    inserted = updated = unchanged = 0
+    with log_step(step) if step else nullcontext():
+        if step:
+            logger.info(f"Found {len(values):,} rows to upsert into {table.name}.")
+        counts = _upsert_batches(db, model, table, values, conflict_columns, data_columns,
+                                 batch_size, refresh_columns)
+        if step:
+            logger.info(f"Inserted {counts['inserted']:,} new rows to {table.name}.")
+            logger.info(f"Updated {counts['updated']:,} changed rows in {table.name}.")
+            logger.info(f"Left {counts['unchanged']:,} rows unchanged in {table.name}.")
+    return counts
 
+
+def _upsert_batches(db, model, table, values, conflict_columns, data_columns,
+                    batch_size, refresh_columns) -> dict:
+    """The batched statements behind ``conditional_upsert``."""
+    inserted = updated = unchanged = 0
     for start in range(0, len(values), batch_size):
         batch = values[start:start + batch_size]
         stmt = pg_insert(model).values(batch)

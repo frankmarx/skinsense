@@ -68,6 +68,19 @@ Before committing frontend changes: `npm run lint` and `npm run build`.
 
 See [testing.md](testing.md). The quickest full run is `make test-local` from `backend/`.
 
+### 4. Running a job from your machine
+
+"Run now" and the schedules always run the deployed code, through the queue. To try ETL code changes on real data without deploying, set the values at the top of `backend/dev-scripts/run_job.py` and run it from `backend/`:
+
+```bash
+venv/bin/python dev-scripts/run_job.py
+```
+
+- `STAGES`: `silver` replays `silver_transform` from bronze already in S3 (set `OP_ID` to the job's `bronze_load` operation ID, from the health page; no API call). `bronze` runs extract and bronze_load, calling the marketplace API and writing a new bronze object. `full` runs every stage. Bronze is the raw API response, so it can only be redone by calling the API again.
+- `ENV`: `local` starts the local test Postgres (every migration applied) and uses the dev bucket; Neon is not touched, but `bronze` and `full` write to the dev bucket. `dev` writes to the dev database and bucket (asks to confirm), `prod` to production (type `prod` to confirm). The database URL and API keys come from the stage's secret, never from `.env`.
+- Each run is logged in the target database: an event with source `local` named `local_<job>`, one manager, the job and its operations. A `silver` replay keeps the original bronze op_id as silver lineage.
+- The target database needs the migrations the code expects. `dev-scripts/local-test-db.sh reset` wipes the local one.
+
 ## Changing the database schema
 
 Migrations are the only thing that creates or changes tables; the app never runs `create_all` (a test fails if any code does). After changing a model in `models/`, from `backend/`:

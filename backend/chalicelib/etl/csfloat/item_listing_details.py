@@ -121,11 +121,9 @@ class CSFloatListingDetailETL(FeedETL):
                 "is_souvenir": item.get('is_souvenir'),
             }
 
-        counts = upsert_item_listing_details(db, self.datasource, op_uuid, listings)
-        inserted, updated, unchanged = counts['inserted'], counts['updated'], counts['unchanged']
-
         self.log(
-            f"Silver listing detail upsert (operation {op_id}): "
-            f"inserted={inserted}, updated={updated}, unchanged={unchanged}, skipped={skipped}"
+            f"Read {len(records):,} records from bronze data; "
+            f"{len(listings):,} listings to load, {skipped:,} skipped."
         )
-        return inserted + updated
+        counts = upsert_item_listing_details(db, self.datasource, op_uuid, listings)
+        return counts['inserted'] + counts['updated']

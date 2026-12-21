@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from sqlalchemy.exc import IntegrityError
 
 from chalicelib.db import SessionLocal
+from chalicelib.utils import log_context
 from chalicelib.models import (
     EventLogDetails,
     JobLogDetails,
@@ -67,7 +68,7 @@ def create_event(source: str, event_name: str, event_id: str | None = None) -> s
     managers' (``event_status`` derives one for display).
 
     Args:
-        source: 'scheduled' or 'manual'.
+        source: 'scheduled', 'manual', or 'local' (dev-scripts/run_job.py).
         event_name: What fired: the SCHEDULES key for a schedule; for a
             manual run, the schedule, manager or ``manual_<job>`` run.
         event_id: The EventBridge event ID for scheduled events; generated
@@ -349,7 +350,9 @@ def operation(job_id: str, stage: str, action: str | None = None):
     op_id = create_operation(job_id, stage, action or stage)
     handle = OperationHandle(op_id)
     try:
-        yield handle
+        # Lines logged inside the block are stamped op=<op_id>.
+        with log_context.bind(op_id=op_id):
+            yield handle
     except Exception as e:
         finish_operation(op_id, success=False, error_message=e)
         raise
