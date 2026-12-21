@@ -11,6 +11,17 @@
 
 Bronze keys are `csfloat/<feed>/<op_id>.json.gz`. Which manager runs each feed is in [reference/jobs.md](../reference/jobs.md).
 
+## Rate limits
+
+Read from the `X-RateLimit-Limit`, `-Remaining` and `-Reset` headers on every response (Reset is unix seconds). CSFloat doesn't publish them; measured 2026-12-20:
+
+| Route | Limit | Window |
+|---|---|---|
+| `/listings` | 200 requests (one page of 50 is one request) | 1 hour, fixed: opened by the first call, refills at Reset |
+| `/listings/price-list` | 50,000, separate from `/listings` | about 4 hours |
+
+To re-measure, run `dev-scripts/probe_csfloat.py` from `backend/` (8 calls over about 50 minutes, writes nothing). It also checks `/listings?def_index=&paint_index=`, which returns every wear, StatTrak and Souvenir listing of one skin or Doppler phase. The default sort isn't by recency; pass `sort_by=most_recent` for newest first.
+
 ## Feeds
 
 ### `item_listings`
