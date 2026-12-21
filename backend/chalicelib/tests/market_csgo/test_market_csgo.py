@@ -171,7 +171,7 @@ def _set_tracked(db_session, names, tracked: bool) -> None:
     items_data = []
     for name in names:
         items_data.append({"full_name": name, **item_attributes_from_name(name)})
-    item_map = bulk_get_or_create_items(db=db_session, items_data=items_data, op_id=uuid.uuid4())
+    item_map, _ = bulk_get_or_create_items(db=db_session, items_data=items_data, op_id=uuid.uuid4())
     db_session.query(ItemMaster).filter(ItemMaster.item_id.in_(list(item_map.values()))).update(
         {ItemMaster.track_listings: tracked}, synchronize_session=False
     )
