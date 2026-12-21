@@ -9,17 +9,24 @@ All in `frontend/src/pages/`, calling Cognito directly through `frontend/src/aut
 - `/sign-up`: name, email and password, then the 6-digit code Cognito emails. Unconfirmed users can't sign in. Needs self-registration on in the pool.
 - `/sign-in`: email and password, then back to `?next=` (only same-site paths). Users an admin created set a new password here first.
 - `/forgot-password`: emails a code, then takes the code and a new password.
-- `/account`: name, email, member-since date and sign out. The person button in the header opens it.
+- `/account`: name, email, member-since date and sign out.
+- `/settings`: night mode.
+
+The person button in the header opens a menu with View Account, Settings, Control Center (admins only) and Sign out, and the name of whoever is logged in.
 
 Signed-in users who open `/sign-up` or `/forgot-password` go to `/account`.
 
 ## The account row
 
-1. After sign-in, `/account` calls `GET /me` with the ID token.
+1. The first signed-in page load calls `GET /me` with the ID token (`frontend/src/account/AccountProvider.jsx`); the header, `/account` and `/settings` share the answer.
 2. `link_account` (`backend/chalicelib/accounts/service.py`) upserts `accounts.account` by `cognito_sub`, copying the email (lowercased) and name from the token. One statement, so two tabs can't create two rows.
 3. `updated_at` moves only when the email or name changed.
 
 Cognito stays the source of truth for passwords, groups and email verification. The row exists so our own tables can point at a person by `account_id`.
+
+## Settings
+
+Night mode is saved on the account (`accounts.account.night_mode`, on by default), so it follows the person to every device. The toggle on `/settings` changes the look at once and sends `PATCH /me/settings`; if saving fails it switches back and shows an error. The browser also keeps the last look in `localStorage` (`theme`), used until `GET /me` answers and on the signed-out pages.
 
 ## Decisions
 

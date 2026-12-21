@@ -1,4 +1,4 @@
-/* Account pages (/sign-in, /sign-up, /forgot-password, /account), imported
+/* Account pages (/sign-in, /sign-up, /forgot-password, /account, /settings), imported
    by AccountLayout. Buttons, inputs and the wordmark come from index.css. */
 
 .account-page {
@@ -79,3 +79,12 @@
 }
 .account-facts dt { color: var(--text-secondary); }
 .account-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* /settings */
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}

@@ -25,7 +25,7 @@ Every place to update for common changes, docs included, in the same PR. Paths a
 
 ## New job or data source
 
-Follow [development.md](../development.md#adding-a-data-source-or-feed). It covers the registry, connector, ETL, `orchestration/definitions.py`, admin button, tests and docs.
+Follow [development.md](../development.md#adding-a-data-source-or-feed). It covers the registry, connector, ETL, `orchestration/definitions.py`, Control Center button, tests and docs.
 
 ## New API route
 

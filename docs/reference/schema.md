@@ -61,7 +61,7 @@ All four have `start_time` and `end_time`. Status values are in [flows/pipeline-
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `account` | `account_id` (UUID), `cognito_sub` (unique), `email` (lowercased, indexed, not unique), `name`, `created_at`, `updated_at` | one row per Cognito user, written by `GET /me`; `updated_at` moves only when the email or name changes |
+| `account` | `account_id` (UUID), `cognito_sub` (unique), `email` (lowercased, indexed, not unique), `name`, `night_mode` (default true), `created_at`, `updated_at` | one row per Cognito user, written by `GET /me`; `night_mode` is set by `PATCH /me/settings`; `updated_at` moves only when the email or name changes |
 
 How rows get created and the Stripe tables planned next to it: [flows/accounts.md](../flows/accounts.md).
 

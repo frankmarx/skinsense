@@ -44,6 +44,7 @@ ROUTE_ACCESS = {
     'GET /logs/managers/{manager_id}': 'admin',
     'GET /config': 'public',
     'GET /me': 'user',
+    'PATCH /me/settings': 'user',
     'GET /skin-data/items': 'user',
     'POST /skin-data/items/lookup': 'user',
 }

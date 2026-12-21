@@ -67,7 +67,7 @@ Each stage's pool and app client IDs are `COGNITO_USER_POOL_ID` and `COGNITO_CLI
 - **Sign-in identifier:** email (users sign in with their email, which is also their Cognito username).
 - **App client:** public (no secret), with `ALLOW_USER_PASSWORD_AUTH` (what `/sign-in` uses) and `ALLOW_REFRESH_TOKEN_AUTH`.
 - **Self-registration:** on for `/sign-up` to work (Sign-up > Self-registration). While it's off, `/sign-up` shows "Sign-up is closed for now" and only admins can create users. With it on, anyone can make an account and use every `user` route.
-- **`admin` group:** members get the admin console and admin routes.
+- **`admin` group:** members get the Control Center and admin routes.
 
 For `/sign-up` codes and `/forgot-password` to work:
 

@@ -56,7 +56,7 @@ const ADMIN_TABS = [
 ];
 
 /**
- * Admin panel layout: the header and tabs, then the page for the current
+ * Control Center layout: the header and tabs, then the page for the current
  * URL (/admin/actions or /admin/health). Each tab is a link, so a page
  * survives a refresh and can be bookmarked. The admin data comes from
  * AdminConsole and reaches the pages through the outlet context.
@@ -66,10 +66,10 @@ export const AdminPanel = (props) => (
     <header className="page-header">
       <div>
         <span className="eyebrow">Admin</span>
-        <h2>Control room</h2>
+        <h2>Control Center</h2>
       </div>
     </header>
-    <nav className="tabs" aria-label="Admin pages">
+    <nav className="tabs" aria-label="Control Center pages">
       {ADMIN_TABS.map((tab) => (
         <NavLink key={tab.to} to={tab.to} className="tab">
           {tab.label}

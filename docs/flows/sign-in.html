@@ -43,7 +43,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
 <h1>Sign-in</h1>
 <p class="lede">From the login form to an authorized API call. The details are in <a href="sign-in.md">sign-in.md</a>.</p>
 <div class="lanes" style="--n:4">
-  <div class="lane"><h3>Browser</h3><p>1. Calls public <code>GET /config</code></p><p>3. Shows <code>/sign-in</code> (email and password)</p><p>5. Sends <code>Bearer &lt;ID token&gt;</code></p><p>Shows the admin button only if <code>cognito:groups</code> has <code>admin</code></p></div>
+  <div class="lane"><h3>Browser</h3><p>1. Calls public <code>GET /config</code></p><p>3. Shows <code>/sign-in</code> (email and password)</p><p>5. Sends <code>Bearer &lt;ID token&gt;</code></p><p>Shows Control Center in the profile menu only if <code>cognito:groups</code> has <code>admin</code></p></div>
   <div class="lane"><h3>Cognito</h3><p>4. Checks email and password, returns ID token with groups</p></div>
   <div class="lane"><h3>API Gateway</h3><p>6. Authorizer validates the token</p><p>Missing, invalid or expired: <span class="tag fail">401</span>, Lambda never runs</p></div>
   <div class="lane"><h3>API Lambda</h3><p>2. Returns pool and client IDs</p><p>7. <code>ROUTE_ACCESS</code> check: <code>user</code> needs claims, <code>admin</code> needs the group</p><p>Not admin: <span class="tag fail">403</span></p></div>

@@ -16,6 +16,7 @@
   --accent-hover: #24597c;
   --accent-soft: rgba(47, 111, 153, 0.1);
   --accent-contrast: #ffffff;
+  --switch-on: #2f6f99;
   --highlight: #8a6d1f;
   --card-shadow: 0 1px 2px rgba(11, 13, 18, 0.04), 0 4px 16px rgba(11, 13, 18, 0.04);
   --header-bg: rgba(255, 255, 255, 0.85);
@@ -46,6 +47,7 @@
   --accent-hover: #c3e6fa;
   --accent-soft: rgba(168, 213, 240, 0.12);
   --accent-contrast: #0b0d12;
+  --switch-on: #5aa9d6;
   --highlight: #fef8dc;
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
   --header-bg: rgba(11, 13, 18, 0.85);
@@ -236,19 +238,80 @@ select {
 }
 .brand-accent { color: var(--accent-color); }
 
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.header-user {
-  margin-right: 8px;
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
-}
 .btn-icon.is-active {
   color: var(--accent-color);
   border-color: var(--accent-color);
+}
+
+/* Dropdown menu (profile button) */
+.profile-menu { position: relative; }
+
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 208px;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--card-shadow);
+}
+.menu-item {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.menu-item:hover { background: var(--accent-soft); }
+.menu-item[aria-current='page'] { color: var(--accent-color); }
+.menu-note {
+  margin: 6px 0 0;
+  padding: 10px 12px 6px;
+  border-top: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.menu-note strong { font-weight: 600; color: var(--text-primary); }
+
+/* Toggle switch */
+.switch {
+  flex: none;
+  width: 51px;
+  height: 31px;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background-color 0.25s ease;
+}
+.switch:focus-visible { border-radius: 999px; }
+.switch:disabled { opacity: 0.5; cursor: not-allowed; }
+.switch-knob {
+  display: block;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
+  transition: transform 0.25s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.switch[aria-checked='true'] { background: var(--switch-on); }
+.switch[aria-checked='true'] .switch-knob { transform: translateX(20px); }
+@media (prefers-reduced-motion: reduce) {
+  .switch, .switch-knob { transition: none; }
 }
 
 /* Price grid */
