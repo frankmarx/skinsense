@@ -1,18 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { SidebarLayout } from '../components/SidebarLayout';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { valueByType } from './breakdownModel';
 import { InventoryBreakdown } from './InventoryBreakdown';
+import { InventoryFilters } from './InventoryFilters';
 import { InventoryCard } from './InventoryCard';
 import { useInventory } from './useInventory';
 import { useItemMasterLookup } from './useItemMasterLookup';
-import { filterByType, filterInventory, joinWithItemMaster } from './inventoryModel';
+import { countByType, filterByType, filterInventory, joinWithItemMaster } from './inventoryModel';
 import { loadItemPrices } from './inventorySource';
 import './inventory.css';
 
 /**
- * /inventory: the signed-in user's inventory as a searchable grid, with its
- * value broken down by item type. The chosen type is kept in the URL
+ * /inventory: the signed-in user's inventory as a grid, with its value
+ * broken down by item type and the filters in a sidebar. The chosen type is kept in the URL
  * (?type=Rifle), so a refresh or the back button keeps it.
  *
  * Each item is enriched from item_master (item type, wear), fetched for the
@@ -42,68 +44,62 @@ export function InventoryPage({ sessionExpired }) {
     [inventory, itemMaster],
   );
   const types = useMemo(() => valueByType(rows, prices?.items ?? []), [rows, prices]);
+  // Until the item master loads, every item would count as "Other".
+  const typeCounts = useMemo(() => (itemMasterLoading ? [] : countByType(rows)), [rows, itemMasterLoading]);
   const visible = filterInventory(filterByType(rows, selectedType), query);
   const totalItems = rows.reduce((sum, row) => sum + row.amount, 0);
 
   return (
-    <main className="page">
-      <header className="page-header">
-        <div>
-          <span className="eyebrow">Inventory</span>
-          <h2>Your items</h2>
-          {inventory && (
-            <p className="muted">
-              {totalItems} items · Steam ID {inventory.steam_id}
-            </p>
+    <main className="page page--wide">
+      <SidebarLayout
+        label="Filters"
+        sidebar={
+          <InventoryFilters
+            query={query}
+            onQueryChange={setQuery}
+            typeCounts={typeCounts}
+            selectedType={selectedType}
+            onSelectType={selectType}
+          />
+        }
+      >
+        <header className="page-header">
+          <div>
+            <span className="eyebrow">Inventory</span>
+            <h2>Your items</h2>
+            {inventory && (
+              <p className="muted">
+                {totalItems} items · Steam ID {inventory.steam_id}
+              </p>
+            )}
+          </div>
+        </header>
+
+        <div className="inventory-status">
+          {itemMasterLoading && <p className="muted">Loading market data…</p>}
+          {itemMasterError && (
+            <p className="error-text" role="alert">Couldn't load market data: {itemMasterError}</p>
+          )}
+          {pricesError && (
+            <p className="error-text" role="alert">Couldn't load item prices: {pricesError}</p>
+          )}
+          {loading && <p className="muted">Loading inventory…</p>}
+          {error && <p className="error-text" role="alert">Couldn't load your inventory: {error}</p>}
+          {inventory && visible.length === 0 && (
+            <p className="muted">{rows.length ? 'No items match.' : 'Your inventory is empty.'}</p>
           )}
         </div>
-        <div className="toolbar">
-          <select
-            className="input"
-            value={selectedType ?? ''}
-            onChange={(e) => selectType(e.target.value || null)}
-            aria-label="Item type"
-          >
-            <option value="">All types</option>
-            {types.map(({ type }) => (
-              <option key={type} value={type}>{type}</option>
-            ))}
-          </select>
-          <input
-            type="search"
-            className="input"
-            placeholder="Search your items"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search your items"
-          />
+
+        <div className="card-grid">
+          {/* Waits for the item types, which come from the item master. */}
+          {rows.length > 0 && prices && !itemMasterLoading && (
+            <InventoryBreakdown types={types} selectedType={selectedType} onSelect={selectType} />
+          )}
+          {visible.map((row) => (
+            <InventoryCard key={row.asset_id} row={row} />
+          ))}
         </div>
-      </header>
-
-      <div className="inventory-status">
-        {itemMasterLoading && <p className="muted">Loading market data…</p>}
-        {itemMasterError && (
-          <p className="error-text" role="alert">Couldn't load market data: {itemMasterError}</p>
-        )}
-        {pricesError && (
-          <p className="error-text" role="alert">Couldn't load item prices: {pricesError}</p>
-        )}
-        {loading && <p className="muted">Loading inventory…</p>}
-        {error && <p className="error-text" role="alert">Couldn't load your inventory: {error}</p>}
-        {inventory && visible.length === 0 && (
-          <p className="muted">{rows.length ? 'No items match.' : 'Your inventory is empty.'}</p>
-        )}
-      </div>
-
-      <div className="card-grid">
-        {/* Waits for the item types, which come from the item master. */}
-        {rows.length > 0 && prices && !itemMasterLoading && (
-          <InventoryBreakdown types={types} selectedType={selectedType} onSelect={selectType} />
-        )}
-        {visible.map((row) => (
-          <InventoryCard key={row.asset_id} row={row} />
-        ))}
-      </div>
+      </SidebarLayout>
     </main>
   );
 }

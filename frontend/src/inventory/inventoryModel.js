@@ -68,6 +68,15 @@ export function joinWithItemMaster(entries, itemMaster) {
   });
 }
 
+/** How many items the user owns of each type, by name: [{ type, count }]. */
+export function countByType(rows) {
+  const counts = new Map();
+  rows.forEach((row) => counts.set(row.typeLabel, (counts.get(row.typeLabel) ?? 0) + row.amount));
+  return [...counts]
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => a.type.localeCompare(b.type));
+}
+
 /** Rows of one item type (`typeLabel`); every row when `type` is null. */
 export function filterByType(rows, type) {
   return type ? rows.filter((row) => row.typeLabel === type) : rows;

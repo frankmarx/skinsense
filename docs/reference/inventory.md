@@ -9,7 +9,7 @@
 - `useItemMasterLookup.js` fetches the `item_master` rows for the inventory's names only, through `POST /skin-data/items/lookup` ([api.md](api.md)), in batches of 1000.
 - `inventoryModel.js` `joinWithItemMaster()` matches each item to those rows by `market_hash_name` = `full_name` (exact match, as the ETLs do). Items with no match still show, marked "Not in item master yet".
 - `loadItemPrices()` returns today's price per item, also spoofed ([`mockItemPrices.json`](../../frontend/src/inventory/mockItemPrices.json)): the lowest price across marketplaces, for one copy.
-- `InventoryPage.jsx` renders the type filter, search box and grid; `InventoryCard.jsx` renders one item.
+- `InventoryPage.jsx` renders the grid, with the search box and item type list in the sidebar (`InventoryFilters.jsx`); `InventoryCard.jsx` renders one item.
 
 ## Breakdown
 

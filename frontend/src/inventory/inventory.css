@@ -1,6 +1,6 @@
 /*
- * Inventory page cards. Page layout, header, toolbar and grid come from
- * the shared classes in index.css (.page, .page-header, .toolbar, .card-grid);
+ * Inventory page cards. Page layout, header, sidebar and grid come from
+ * the shared classes in index.css (.page, .page-header, .sidebar, .card-grid);
  * colors, fonts and radii from its theme variables.
  */
 .inventory-status:not(:empty) { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
@@ -67,13 +67,13 @@
 .breakdown__type { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: 0.875rem; }
 .breakdown__share { font-size: 0.75rem; }
 /* Tiles too small for text show it in the card's header instead. */
-@container (max-width: 55px) or (max-height: 27px) {
+@container (max-width: 51px) or (max-height: 27px) {
   .breakdown__label { display: none; }
 }
 @container (max-height: 47px) {
   .breakdown__share { display: none; }
 }
 /* Below this width the grid has one column, so there is nothing to span. */
-@media (max-width: 583px) {
+@media (max-width: 523px) {
   .breakdown { grid-column: auto; grid-row: auto; }
 }
