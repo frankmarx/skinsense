@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useAsyncData } from '../hooks/useAsyncData';
 import { loadInventory } from './inventorySource';
 
 /**
@@ -8,17 +8,6 @@ import { loadInventory } from './inventorySource';
  * (shape: see inventorySource.js).
  */
 export function useInventory() {
-  const [state, setState] = useState({ inventory: null, loading: true, error: null });
-
-  useEffect(() => {
-    let cancelled = false;
-    loadInventory()
-      .then((inventory) => !cancelled && setState({ inventory, loading: false, error: null }))
-      .catch((err) => !cancelled && setState({ inventory: null, loading: false, error: err.message }));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return state;
+  const { data, loading, error } = useAsyncData(loadInventory);
+  return { inventory: data, loading, error };
 }

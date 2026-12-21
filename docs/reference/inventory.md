@@ -1,14 +1,21 @@
 # Inventory
 
-The home page shows the signed-in user's CS2 inventory. For now every user sees the same spoofed inventory, kept in [`frontend/src/inventory/mockInventory.json`](../../frontend/src/inventory/mockInventory.json). Later it will come from a per-user inventory table, filled by a "connect Steam" flow.
+`/inventory` shows the signed-in user's CS2 inventory. For now every user sees the same spoofed inventory, kept in [`frontend/src/inventory/mockInventory.json`](../../frontend/src/inventory/mockInventory.json). Later it will come from a per-user inventory table, filled by a "connect Steam" flow.
 
-## How the home page gets it
+## How the page gets it
 
 - `inventorySource.js` `loadInventory()` returns the inventory. Today it returns the JSON file; when the table exists, only this function changes (to call the API).
 - `useInventory.js` loads it once per sign-in.
 - `useItemMasterLookup.js` fetches the `item_master` rows for the inventory's names only, through `POST /skin-data/items/lookup` ([api.md](api.md)), in batches of 1000.
 - `inventoryModel.js` `joinWithItemMaster()` matches each item to those rows by `market_hash_name` = `full_name` (exact match, as the ETLs do). Items with no match still show, marked "Not in item master yet".
-- `InventoryPage.jsx` renders the search box and grid; `InventoryCard.jsx` renders one item.
+- `loadItemPrices()` returns today's price per item, also spoofed ([`mockItemPrices.json`](../../frontend/src/inventory/mockItemPrices.json)): the lowest price across marketplaces, for one copy.
+- `InventoryPage.jsx` renders the type filter, search box and grid; `InventoryCard.jsx` renders one item.
+
+## Breakdown
+
+The square at the top left shows the inventory's value by item type (`InventoryBreakdown.jsx`, with the math in `breakdownModel.js`). An item counts as its price x `amount`, under its `item_type`, or "Other" when the item master has no type for it. Clicking a tile filters the grid to that type, and clicking it again clears the filter. The filter is kept in the URL (`/inventory?type=Rifle`).
+
+Tile size follows value, except that every type is drawn at 2% or more so it can still be seen and clicked. The percentages shown are the real ones.
 
 ## File shape
 

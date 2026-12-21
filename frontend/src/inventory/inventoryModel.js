@@ -1,5 +1,5 @@
 /**
- * Pure helpers that turn raw inventory entries into what the home page shows.
+ * Pure helpers that turn raw inventory entries into what the inventory page shows.
  */
 
 /** Placeholders the backend parser stores when a name has no finish or wear. */
@@ -7,6 +7,9 @@ const PLACEHOLDERS = new Set(['Default', 'Unknown']);
 
 /** Item master value, or null when missing or a parser placeholder. */
 const masterValue = (value) => (value == null || PLACEHOLDERS.has(value) ? null : value);
+
+/** Type label for items the item master has no type for. */
+const OTHER_TYPE = 'Other';
 
 /** Market-name prefixes that mark an item's variant. */
 const STATTRAK = 'StatTrak™ ';
@@ -42,7 +45,7 @@ export function parseMarketHashName(name) {
  * (item_master.full_name, matched exactly, as the ETLs do).
  *
  * Returns one row per entry with display fields: { ...entry, itemId,
- * itemType, baseItem, finish, wear, statTrak, souvenir, inItemMaster }.
+ * itemType, typeLabel ("Other" when there is no itemType), baseItem, finish, wear, statTrak, souvenir, inItemMaster }.
  * Item master values win; the parsed name fills in for unmatched items.
  */
 export function joinWithItemMaster(entries, itemMaster) {
@@ -54,6 +57,7 @@ export function joinWithItemMaster(entries, itemMaster) {
       ...entry,
       itemId: master?.item_id ?? null,
       itemType: master?.item_type ?? null,
+      typeLabel: master?.item_type ?? OTHER_TYPE,
       baseItem: master?.base_item ?? parsed.baseItem,
       finish: masterValue(master?.finish) ?? parsed.finish,
       wear: masterValue(master?.wear) ?? parsed.wear,
@@ -62,6 +66,11 @@ export function joinWithItemMaster(entries, itemMaster) {
       inItemMaster: Boolean(master),
     };
   });
+}
+
+/** Rows of one item type (`typeLabel`); every row when `type` is null. */
+export function filterByType(rows, type) {
+  return type ? rows.filter((row) => row.typeLabel === type) : rows;
 }
 
 /** Case-insensitive search over the full market name. */

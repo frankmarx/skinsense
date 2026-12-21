@@ -7,7 +7,7 @@ export const LOOKUP_BATCH_SIZE = 1000;
 /**
  * Fetches the item master rows for `names` (market_hash_names) through
  * POST /skin-data/items/lookup, in batches of LOOKUP_BATCH_SIZE, so the
- * home page loads only the items the user owns instead of the whole table.
+ * inventory page loads only the items the user owns instead of the whole table.
  * Refetches when the set of names changes.
  *
  * Returns { items, loading, error }. Calls `sessionExpired` on a 401.

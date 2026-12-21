@@ -10,6 +10,7 @@ import {
 } from 'react-router-dom';
 import { AccountProvider } from './account/AccountProvider';
 import { Header } from './components/Header';
+import { HomePage } from './home/HomePage';
 import { InventoryPage } from './inventory/InventoryPage';
 import { AuthProvider, RequireAuth, SignedOutOnly, useAuth } from './auth/AuthProvider';
 import { SignInPage } from './pages/SignInPage';
@@ -17,6 +18,7 @@ import { SignUpPage } from './pages/SignUpPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { AccountPage } from './pages/AccountPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ViewsPage } from './pages/ViewsPage';
 import { ThemeProvider } from './theme/ThemeProvider';
 
 // The Control Center (run controls, run log, pipeline health) lives in its own
@@ -85,9 +87,12 @@ function Root() {
               </RequireAuth>
             }
           >
-            {/* The homepage is the inventory item list for now. */}
-            <Route path="/" element={<Navigate to="/inventory/items" replace />} />
-            <Route path="/inventory/items" element={<InventoryRoute />} />
+            <Route path="/" element={<Navigate to="/home" replace />} />
+            <Route path="/home" element={<HomePage />} />
+            <Route path="/inventory" element={<InventoryRoute />} />
+            {/* The inventory's old URL. */}
+            <Route path="/inventory/items" element={<Navigate to="/inventory" replace />} />
+            <Route path="/views" element={<ViewsPage />} />
             <Route path="/account" element={<AccountPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/admin" element={<AdminRoute />}>

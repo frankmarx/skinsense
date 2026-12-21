@@ -26,6 +26,9 @@
   --run-depth-1: #e2edf5;
   --run-depth-2: #d2e3ef;
   --run-depth-3: #c0d7e8;
+  /* Inventory breakdown: one hue, stronger = worth more. */
+  --treemap-strong: #8fc1e0;
+  --treemap-soft: #dfecf5;
 
   --font-display: 'Space Grotesk', system-ui, sans-serif;
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -56,6 +59,8 @@
   --run-depth-1: #1a2130;
   --run-depth-2: #1f283a;
   --run-depth-3: #253046;
+  --treemap-strong: #2f6f99;
+  --treemap-soft: #22344a;
 }
 
 * {
@@ -243,8 +248,9 @@ select {
   border-color: var(--accent-color);
 }
 
-/* Dropdown menu (profile button) */
-.profile-menu { position: relative; }
+/* Header dropdown menus (pages and profile) */
+.site-header__menus { display: flex; gap: 8px; }
+.dropdown { position: relative; }
 
 .menu {
   position: absolute;
@@ -314,6 +320,17 @@ select {
 @media (prefers-reduced-motion: reduce) {
   .switch, .switch-knob { transition: none; }
 }
+
+/* D W M Y buttons */
+.range-selector { display: flex; gap: 6px; }
+
+/* Price changes; the sign carries the direction too, not only the color. */
+.price-change { font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.price-change--up { color: #3ddc97; }
+.price-change--down { color: #ff6b6b; }
+.price-change--flat { color: var(--text-secondary); }
+:root:not([data-theme='dark']) .price-change--up { color: #12804f; }
+:root:not([data-theme='dark']) .price-change--down { color: #c53030; }
 
 /* Price grid */
 .toolbar {

@@ -11,8 +11,18 @@
  *     tradable, marketable, float_value, paint_seed, acquired_at }] }
  */
 import mockInventory from './mockInventory.json';
+import mockItemPrices from './mockItemPrices.json';
 
 /** Returns the user's inventory. Async so callers are ready for the API. */
 export async function loadInventory() {
   return mockInventory;
+}
+
+/**
+ * Returns today's price of each item the user owns, also spoofed for now:
+ * { as_of, items: [{ market_hash_name, price }] }. `price` is for one copy,
+ * the lowest across marketplaces.
+ */
+export async function loadItemPrices() {
+  return mockItemPrices;
 }
