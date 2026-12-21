@@ -3,7 +3,9 @@ Tests for the admin routes' handlers: POST /events/sync dispatch and
 validation, and GET /logs nesting. SQS is patched out; the database is
 the local test Postgres (make test-local).
 """
+import datetime
 import json
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -84,6 +86,38 @@ def test_sync_requires_the_admin_group():
         response = trigger_sync_handler(app)
     assert response.status_code == 403
     send.assert_not_called()
+
+
+@pytest.fixture
+def denver_machine(monkeypatch):
+    """Runs the test as if on a machine whose local time is not UTC."""
+    monkeypatch.setenv('TZ', 'America/Denver')
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_logs_times_are_utc_with_an_offset(db_session, denver_machine):
+    from chalicelib.tests.pipeline_test_utils import consume_for_test
+
+    before = datetime.datetime.now(datetime.timezone.utc)
+    response, messages = _sync({'job': 'csfloat_test_connection'})
+    with patch('chalicelib.etl.csfloat.item_listings.get_item_listings', return_value=[{'market_hash_name': 'a'}]):
+        consume_for_test(messages)
+    after = datetime.datetime.now(datetime.timezone.utc)
+
+    body = get_logs_handler(_app()).body
+    event = next(e for e in body['events'] if e['event_id'] == response.body['event_id'])
+    [manager] = event['managers']
+    [job] = manager['jobs']
+    [operation] = job['operations']
+    times = [event['event_time'], event['end_time']]
+    times += [row[key] for row in (manager, job, operation) for key in ('start_time', 'end_time')]
+    for value in times:
+        parsed = datetime.datetime.fromisoformat(value)
+        assert parsed.utcoffset() == datetime.timedelta(0)
+        assert before <= parsed <= after
 
 
 def test_logs_nest_managers_jobs_and_operations(db_session):

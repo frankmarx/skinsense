@@ -1,3 +1,4 @@
+import datetime
 import logging
 import uuid
 
@@ -185,8 +186,12 @@ def trigger_sync_handler(app):
     )
 
 
-def _iso(value):
-    return value.isoformat() if value else None
+def _utc_iso(value):
+    """
+    A run-log time as ISO 8601 with its UTC offset. The columns are naive
+    UTC; without the offset, browsers would read them as local time.
+    """
+    return value.replace(tzinfo=datetime.timezone.utc).isoformat() if value else None
 
 
 @require_admin_group
@@ -224,8 +229,8 @@ def get_logs_handler(app):
                 "status": operation.status,
                 "record_count": operation.record_count,
                 "error_message": operation.error_message,
-                "start_time": _iso(operation.start_time),
-                "end_time": _iso(operation.end_time),
+                "start_time": _utc_iso(operation.start_time),
+                "end_time": _utc_iso(operation.end_time),
             })
         jobs_by_manager = {}
         for job in jobs:
@@ -236,8 +241,8 @@ def get_logs_handler(app):
                 "params": job.params,
                 "status": job.status,
                 "error_message": job.error_message,
-                "start_time": _iso(job.start_time),
-                "end_time": _iso(job.end_time),
+                "start_time": _utc_iso(job.start_time),
+                "end_time": _utc_iso(job.end_time),
                 "operations": operations_by_job.get(job.job_id, []),
             })
         managers_by_event = {}
@@ -247,8 +252,8 @@ def get_logs_handler(app):
                 "manager_name": manager.manager_name,
                 "status": manager.status,
                 "error_message": manager.error_message,
-                "start_time": _iso(manager.start_time),
-                "end_time": _iso(manager.end_time),
+                "start_time": _utc_iso(manager.start_time),
+                "end_time": _utc_iso(manager.end_time),
                 "lambda_request_id": manager.lambda_request_id,
                 "cloudwatch_url": cloudwatch_log_url(
                     manager.log_group, manager.log_stream, manager.start_time, manager.end_time
@@ -264,7 +269,7 @@ def get_logs_handler(app):
                 "event_id": str(event.event_id),
                 "event_name": event.event_name,
                 "source": event.source,
-                "event_time": _iso(event.event_time),
+                "event_time": _utc_iso(event.event_time),
                 "status": status,
                 "end_time": max(end_times) if status != 'Running' and end_times else None,
                 "managers": event_managers,
