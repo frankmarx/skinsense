@@ -16,6 +16,8 @@ The fixed terms used across the code and docs. Run levels nest as Event > Manage
 | **Lineage** | `ins_op_id` (first insert) and `upd_op_id` (last data change) on every silver row, pointing at the `bronze_load` operation. |
 | **`market_hash_name`** | Steam's item name (e.g. `AK-47 \| Redline (Field-Tested)`), the cross-source join key. Resolved to `item_master.item_id` in silver. |
 | **Parent item** | A skin across all its variants (`P250 \| Asiimov` covers every wear, StatTrak and Souvenir). A `parent_item_master` row; `item_master.parent_item_id` points to it. |
+| **def_index, paint_index** | The game's IDs for a skin's base item (AK-47 is 7) and finish (Redline is 282). Stored on `parent_item_master` and `parent_item_paint`; CSFloat filters listings by them. |
+| **Phase** | A Doppler-style finish's variant (`Phase 2`, `Ruby`, `Emerald`). Each has its own `paint_index` under one parent. |
 | **Tracked item** | An `item_master` row with `track_listings = true`. Listing-detail jobs pull only these on a schedule. |
 
 All names are lowercase snake_case. IDs are `event_id`, `manager_id`, `job_id` and `op_id`.

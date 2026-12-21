@@ -1,6 +1,7 @@
 """
-The datasource registry: one entry per marketplace, read by the ETLs,
-the job definitions and the ``datasource`` table seed.
+The datasource registry: one entry per marketplace or other external
+source (the CSGO-API skin catalog), read by the ETLs, the job definitions
+and the ``datasource`` table seed.
 
 Adding a marketplace starts here (see docs/development.md, Adding a data
 source or feed). Its feeds are the ``JOB_DEFINITIONS`` whose ETL class
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class DatasourceInfo:
     """
-    One marketplace.
+    One marketplace or other external source.
 
     Attributes:
         datasource_id: The ``datasource.datasource_id`` key ('1', '2', ...),
@@ -36,4 +37,12 @@ MARKET_CSGO = DatasourceInfo(
     datasource_id='3', slug='market_csgo', name='market.csgo.com', url='https://market.csgo.com'
 )
 
-DATASOURCES: dict[str, DatasourceInfo] = {ds.slug: ds for ds in (CSFLOAT, SKINPORT, MARKET_CSGO)}
+# Not a marketplace: the game's skin catalog (def_index, paint_index,
+# Doppler phases) as published by the community CSGO-API project.
+CSGO_API = DatasourceInfo(
+    datasource_id='4', slug='csgo_api', name='CSGO-API', url='https://github.com/ByMykel/CSGO-API'
+)
+
+DATASOURCES: dict[str, DatasourceInfo] = {
+    ds.slug: ds for ds in (CSFLOAT, SKINPORT, MARKET_CSGO, CSGO_API)
+}

@@ -14,9 +14,10 @@ Everything that can run, as declared in `backend/chalicelib/orchestration/defini
 | `market_csgo_item_listing_details` | `load_market_csgo` | `item_listing_detail` | Full pipeline |
 | `market_csgo_item_master` | `load_market_csgo` | `item_master` | Full pipeline |
 | `market_csgo_item_listings` | `load_market_csgo` | `item_day_listing` | Full pipeline |
+| `csgo_api_parent_item_master` | manual only | `parent_item_master`, `parent_item_paint` | Full pipeline; run after a CS2 update adds skins |
 | `csfloat_test_connection`, `market_csgo_test_connection` | manual only | none | Extract-only health check |
 
-Per-feed details (endpoint, keys, units) are in each marketplace's doc: [CSFloat](../integrations/csfloat.md), [Skinport](../integrations/skinport.md), [market.csgo.com](../integrations/market_csgo.md).
+Per-feed details (endpoint, keys, units) are in each marketplace's doc: [CSFloat](../integrations/csfloat.md), [Skinport](../integrations/skinport.md), [market.csgo.com](../integrations/market_csgo.md), and the skin catalog [CSGO-API](../integrations/csgo_api.md).
 
 `JobDefinition` fields: `etl_cls` (its `datasource` is the job's), `stages` (a prefix of `extract`, `bronze_load`, `silver_transform`; default all three), `required_params` (a job with any can only run manually) and `description` (shown on the admin page).
 

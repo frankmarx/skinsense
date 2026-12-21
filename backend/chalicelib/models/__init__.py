@@ -5,6 +5,7 @@ from chalicelib.models.common.manager_log_details import ManagerLogDetails
 from chalicelib.models.common.job_log_details import JobLogDetails
 from chalicelib.models.common.operation_log_details import OperationLogDetails
 from chalicelib.models.silver.parent_item_master import ParentItemMaster
+from chalicelib.models.silver.parent_item_paint import ParentItemPaint
 from chalicelib.models.silver.item_master import ItemMaster
 from chalicelib.models.silver.item_day_sale import ItemDaySales
 from chalicelib.models.silver.item_day_listing import ItemDayListing
