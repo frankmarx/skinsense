@@ -25,7 +25,6 @@ from sqlalchemy import text
 from chalicelib.datasources import DatasourceInfo
 from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
-    link_parent_items,
     ensure_datasource_row,
     item_attributes_from_name,
 )
@@ -94,9 +93,8 @@ def upsert_item_day_listings(db, datasource: DatasourceInfo, op_id, snapshot_ts:
         db=db,
         items_data=[{'full_name': name, **item_attributes_from_name(name)} for name in summaries],
         op_id=op_id,
+        link_parents=True,
     )
-    # New names get their parents (see link_parent_items).
-    link_parent_items(db, op_id)
 
     values = []
     unresolved = 0
@@ -173,8 +171,8 @@ def upsert_item_paint_day_listings(db, datasource: DatasourceInfo, op_id, snapsh
         db=db,
         items_data=[{'full_name': name, **item_attributes_from_name(name)} for name in names],
         op_id=op_id,
+        link_parents=True,
     )
-    link_parent_items(db, op_id)
     paints = {
         (item_id, phase): paint_index
         for item_id, phase, paint_index in db.execute(_PHASE_PAINTS, {'item_ids': list(item_map.values())})
