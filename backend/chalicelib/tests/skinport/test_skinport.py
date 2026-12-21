@@ -238,10 +238,15 @@ def test_job_skinport_item_listings(db_session, mock_s3):
     skinport/item_listings/<op_id>.json.gz, and silver writes one
     item_day_listing row (datasource '2') per listed item on the UTC date
     of Skinport's updated_at: unlisted items are skipped and Doppler phases
-    are combined into one row. The Skinport API is mocked.
+    are combined into one row. Each phase record is also written to
+    item_paint_day_listing under its parent_item_paint paint_index,
+    unlisted phases included; a phase with no paint row is counted as
+    unresolved_paint. The Skinport API is mocked.
     """
     from datetime import date
-    from chalicelib.models import ItemDayListing, ItemMaster
+    from chalicelib.models import (
+        ItemDayListing, ItemMaster, ItemPaintDayListing, ParentItemMaster, ParentItemPaint,
+    )
 
     suffix = uuid.uuid4().hex[:8]
     awp = f"AWP | Skinport L {suffix} (Field-Tested)"
@@ -253,8 +258,24 @@ def test_job_skinport_item_listings(db_session, mock_s3):
         {**_raw_item(awp, "https://skinport.com/market/rifle/awp?item=X", quantity=2), "suggested_price": 11.0},
         {**_raw_item(doppler, knife, version="Phase 1", quantity=3), "mean_price": 500.0, "min_price": 400.0, "max_price": 900.0},
         {**_raw_item(doppler, knife, version="Ruby", quantity=1), "mean_price": 1550.0, "min_price": 1500.0, "max_price": 1600.0},
+        {**_raw_item(doppler, knife, version="Sapphire", quantity=0), "suggested_price": 3600.0},
+        _raw_item(doppler, knife, version="Emerald", quantity=0),
         _raw_item(unlisted, "https://skinport.com/market/pistol/p250?item=X", quantity=0),
     ]
+
+    # The test's own skin catalog parent: Phase 1, Ruby and Sapphire paints, no Emerald.
+    seed_op = uuid.uuid4()
+    parent_id = uuid.uuid4()
+    db_session.add(ParentItemMaster(
+        parent_item_id=parent_id, name=f"Karambit | Doppler {suffix}", base_item="Karambit",
+        finish=f"Doppler {suffix}", def_index=507, ins_op_id=seed_op, upd_op_id=seed_op,
+    ))
+    db_session.flush()
+    db_session.add_all([
+        ParentItemPaint(parent_item_id=parent_id, paint_index=paint, phase=phase, ins_op_id=seed_op, upd_op_id=seed_op)
+        for paint, phase in [(418, "Phase 1"), (415, "Ruby"), (416, "Sapphire")]
+    ])
+    db_session.commit()
 
     try:
         with patch('chalicelib.etl.skinport.item_listings.get_items', return_value=payload) as get_items:
@@ -263,9 +284,9 @@ def test_job_skinport_item_listings(db_session, mock_s3):
 
         assert result['status'] == 'success', result['error_message']
         assert [(op.stage, op.record_count) for op in ops] == [
-            ('extract', 4), ('bronze_load', 4), ('silver_transform', 2),
+            ('extract', 6), ('bronze_load', 6), ('silver_transform', 5),
         ]
-        assert ops[2].error_message == 'bad_rows=0'
+        assert ops[2].error_message == 'bad_rows=1 (unresolved_paint=1)'
         bronze_op_id = ops[1].op_id
         assert get_bronze(f"s3://{mock_s3}/skinport/item_listings/{bronze_op_id}.json.gz") == payload
 
@@ -283,9 +304,24 @@ def test_job_skinport_item_listings(db_session, mock_s3):
         assert (d.listings_count, d.min_price, d.max_price, d.mean_price, d.median_price, d.suggested_price) == \
             (4, 400.0, 1600.0, 762.5, None, None)
         assert a.ins_op_id == bronze_op_id
+
+        paints = {
+            row.paint_index: row for row in db_session.query(ItemPaintDayListing)
+            .filter(ItemPaintDayListing.item_id == d.item_id)
+        }
+        assert set(paints) == {418, 415, 416}
+        assert all(p.datasource_id == '2' and p.day == date(2026, 12, 8) and p.ins_op_id == bronze_op_id
+                   for p in paints.values())
+        p1 = paints[418]
+        assert (p1.listings_count, p1.min_price, p1.max_price, p1.mean_price, p1.median_price, p1.suggested_price) == \
+            (3, 400.0, 900.0, 500.0, 10.4, 10.0)
+        sapphire = paints[416]
+        assert (sapphire.listings_count, sapphire.min_price, sapphire.suggested_price) == (0, None, 3600.0)
     finally:
         db_session.rollback()
         item_ids = [i for (i,) in db_session.query(ItemMaster.item_id).filter(ItemMaster.full_name.in_(names))]
+        db_session.query(ItemPaintDayListing).filter(ItemPaintDayListing.item_id.in_(item_ids)).delete(synchronize_session=False)
         db_session.query(ItemDayListing).filter(ItemDayListing.item_id.in_(item_ids)).delete(synchronize_session=False)
         db_session.query(ItemMaster).filter(ItemMaster.item_id.in_(item_ids)).delete(synchronize_session=False)
+        db_session.query(ParentItemMaster).filter(ParentItemMaster.parent_item_id == parent_id).delete(synchronize_session=False)
         db_session.commit()

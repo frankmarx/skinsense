@@ -1,6 +1,6 @@
 # Item master sync
 
-How a source's item list becomes `item_master` and `parent_item_master` rows. Code: `sync_item_master`, then `link_parent_items`, both in `backend/chalicelib/etl/shared/item_master.py`. They are separate calls: each item_master silver transform calls one after the other in the same transaction. Columns are in [reference/schema.md](../reference/schema.md#item_master).
+How a source's item list becomes `item_master` and `parent_item_master` rows. Code: `sync_item_master`, then `link_parent_items`, both in `backend/chalicelib/etl/shared/item_master.py`. They are separate calls: each item_master silver transform calls one after the other in the same transaction. Columns are in [reference/schema.md](../reference/schema.md#item_master). The skin catalog job also upserts `parent_item_master` rows on the same (`base_item`, `finish`) key ([integrations/csgo_api.md](../integrations/csgo_api.md)), so either can create a parent first.
 
 ## Who calls it
 

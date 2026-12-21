@@ -13,8 +13,10 @@ CSFLOAT_BASE_URL = "https://csfloat.com/api/v1"
 CSFLOAT_LISTINGS_URL = f"{CSFLOAT_BASE_URL}/listings"
 CSFLOAT_PRICE_LIST_URL = f"{CSFLOAT_LISTINGS_URL}/price-list"
 
-# Retry/backoff behavior for CSFloat's per-route rate limits (e.g. /listings:
-# 200 requests per ~35-minute window). Every response carries
+# Retry/backoff behavior for CSFloat's per-route rate limits (/listings: 200
+# requests per hour, a fixed window opened by the first call; one page is one
+# request; measured with dev-scripts/probe_csfloat.py, see
+# docs/integrations/csfloat.md). Every response carries
 # X-RateLimit-Limit/Remaining/Reset; 429 means wait for the reset. Waits are
 # capped so an exhausted window fails the job quickly for an SQS retry rather
 # than stalling inside the Lambda timeout.

@@ -374,7 +374,7 @@ def test_listing_details_without_names_pulls_tracked_items(db_session, mock_s3):
     from chalicelib.etl.shared.item_master import bulk_get_or_create_items, item_attributes_from_name
     from chalicelib.models import ItemMaster
 
-    items = bulk_get_or_create_items(
+    items, _ = bulk_get_or_create_items(
         db=db_session,
         items_data=[{"full_name": n, **item_attributes_from_name(n)} for n in (tracked, untracked)],
         op_id=uuid.uuid4(),

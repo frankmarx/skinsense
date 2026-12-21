@@ -17,10 +17,11 @@ Where duplicate rows already exist for a name, lookups resolve to one of
 them (the lowest item_id, so the choice is stable) and the item master
 sync updates all of them.
 
-Parents are kept separate from these writes: every silver transform that
-writes item_master rows calls ``link_parent_items`` afterwards, in the same
-transaction, which keeps parent_item_master and item_master.parent_item_id
-in step.
+Parents are kept separate from these writes: the item master transforms
+call ``link_parent_items`` after every sync, and the listing upserts only
+when ``bulk_get_or_create_items`` reports inserted names, in the same
+transaction, which keeps parent_item_master and
+item_master.parent_item_id in step.
 """
 import logging
 import uuid
@@ -266,7 +267,7 @@ def get_or_create_item(db, full_name: str, item_type: str = None, wear: str = No
     return item
 
 
-def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
+def bulk_get_or_create_items(db, items_data: list[dict], op_id=None) -> tuple[dict, int]:
     """
     Resolves a batch of names to item_ids, inserting the missing ones.
     Existing rows are never modified (the item master ETLs do that).
@@ -279,9 +280,13 @@ def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
         rows get it stamped into their NOT NULL ins_op_id/upd_op_id lineage
         columns; call sites that don't pass it will fail on insert against
         the migrated schema.
-    :return: A dictionary mapping {full_name: item_id} where every item_id is
-        a uuid.UUID object. Where a name has duplicate rows, the lowest
-        item_id is returned.
+    :return: ``(item_map, inserted)``: item_map is {full_name: item_id}
+        where every item_id is a uuid.UUID object (where a name has
+        duplicate rows, the lowest item_id); inserted is how many new
+        item_master rows were created. Callers run ``link_parent_items``
+        when inserted > 0 so the new rows get their parents; rows that
+        already existed were linked when they were inserted, and the item
+        master transforms re-link the whole table on every sync.
     """
     unique_items = {}
     for item in items_data:
@@ -294,6 +299,7 @@ def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
         return found
 
     item_map = existing_map()
+    inserted = 0
     if len(item_map) < len(unique_items):
         # Re-check under the lock: another load may have inserted some of
         # the missing names since the first read.
@@ -309,8 +315,9 @@ def bulk_get_or_create_items(db, items_data: list[dict], op_id=None):
         for record in new_records:
             item_map[record['full_name']] = record['item_id']
         db.flush()
+        inserted = len(new_records)
 
-    return item_map
+    return item_map, inserted
 
 
 # One round trip per batch: the rows' new values arrive as parallel arrays
