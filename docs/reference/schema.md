@@ -55,7 +55,7 @@ One row per run level, each committed on its own so it survives a crash. How the
 | `job_log_details` | `job_id`, `manager_id`, `job_name`, `datasource_id`, `position`, `params`, `status`, `error_message` | datasource and params are stored here only; operations share them |
 | `operation_log_details` | `op_id`, `job_id`, `stage`, `action`, `status`, `record_count`, `error_message` | `op_id` of `bronze_load` names the bronze object |
 
-All four have `start_time` and `end_time`. Status values are in [flows/pipeline-run.md](../flows/pipeline-run.md#statuses).
+Managers, jobs and operations have `start_time` and `end_time`; events have `event_time`. All are stored in UTC without an offset. Status values are in [flows/pipeline-run.md](../flows/pipeline-run.md#statuses).
 
 ## Account tables (`accounts` schema)
 
