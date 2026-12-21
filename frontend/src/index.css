@@ -284,7 +284,7 @@ select {
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.menu-note-name { color: var(--text-secondary); font-size: 0.75rem; font-weight: 400; }
+.menu-note-name { display: block; color: var(--text-secondary); font-size: 0.75rem; font-weight: 400; }
 
 /* Toggle switch */
 .switch {
