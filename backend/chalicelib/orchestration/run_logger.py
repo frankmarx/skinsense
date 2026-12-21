@@ -55,7 +55,11 @@ def format_error_message(error: BaseException | str | None) -> str | None:
 
 
 def _now() -> datetime.datetime:
-    return datetime.datetime.now()
+    """
+    The current time in UTC, naive to match the run-log columns. Explicitly
+    UTC so runs from a developer's machine are stored like Lambda's.
+    """
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 
 
 # --------------------------------------------------------------------------
