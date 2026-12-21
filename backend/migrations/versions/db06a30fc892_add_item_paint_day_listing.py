@@ -2,8 +2,8 @@
 
 Per-paint (Doppler-style phase) day listings, keyed by (item_id,
 paint_index, datasource_id, day). No foreign key to parent_item_paint: the
-ETL resolves paint_index through item_master.parent_item_id. Nothing writes
-it yet; no backfill here.
+ETL resolves paint_index through item_master.parent_item_id. Written by
+the Skinport item_listings silver step; no backfill here.
 
 Revision ID: db06a30fc892
 Revises: bd8055897a7d

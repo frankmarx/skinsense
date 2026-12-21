@@ -22,7 +22,8 @@ Bronze keys are `skinport/<feed>/<op_id>.json.gz`. Which manager runs each feed 
 
 - Same endpoint as `item_master`.
 - Writes `item_day_listing`, one row per listed item; `quantity = 0` items are skipped. The only source that fills `max_price`, `mean_price`, `median_price` and `suggested_price`.
-- Doppler-style finishes come back once per phase and are combined into one row: counts summed, lowest min, highest max, listing-weighted mean, and `median_price`/`suggested_price` NULL when more than one phase is listed.
+- Doppler-style finishes come back once per phase, the phase name in `version` (`Phase 1` to `Phase 4`, `Ruby`, `Sapphire`, `Black Pearl`, `Emerald`; `null` for every other item). They are combined into one `item_day_listing` row: counts summed, lowest min, highest max, listing-weighted mean, and `median_price`/`suggested_price` NULL when more than one phase is listed.
+- Each phase record is also written as it is to `item_paint_day_listing`, phases with no listings included (`suggested_price` is still set). The phase name is matched exactly to `parent_item_paint.phase` of the item's parent; a phase with no paint row is skipped and counted as `unresolved_paint` in `bad_rows`.
 - `day` and `snapshot_ts` come from `updated_at`.
 
 ### `item_sales_history`
