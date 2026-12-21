@@ -20,7 +20,7 @@ def _console_escape(value: str) -> str:
 
 
 def _epoch_ms(value: datetime.datetime) -> int:
-    # Run times are naive; the Lambda that wrote them runs in UTC.
+    # Run times are naive UTC (run_logger._now).
     if value.tzinfo is None:
         value = value.replace(tzinfo=datetime.timezone.utc)
     return int(value.timestamp() * 1000)
