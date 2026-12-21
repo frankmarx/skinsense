@@ -10,6 +10,7 @@ const RUN_ACTIONS = [
   { label: 'Load market.csgo', body: { manager: 'load_market_csgo' } },
   { label: 'Load Skinport', body: { manager: 'load_skinport' } },
   { label: 'Load CSFloat', body: { manager: 'load_csfloat' } },
+  { label: 'Load skin catalog', body: { job: 'csgo_api_parent_item_master' } },
   { label: 'Test CSFloat connection', body: { job: 'csfloat_test_connection' } },
   { label: 'Test market.csgo connection', body: { job: 'market_csgo_test_connection' } },
 ];

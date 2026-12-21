@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 from chalicelib.etl.csfloat.item_listing_details import CSFloatListingDetailETL
 from chalicelib.etl.csfloat.item_listings import CSFloatListingETL
+from chalicelib.etl.csgo_api.parent_item_master import CsgoApiParentItemMasterETL
 from chalicelib.etl.feed_etl import FeedETL
 from chalicelib.etl.market_csgo.item_listing_details import MarketCsgoListingDetailETL
 from chalicelib.etl.market_csgo.item_listings import MarketCsgoListingETL
@@ -116,6 +117,13 @@ JOB_DEFINITIONS: dict[str, JobDefinition] = {
         etl_cls=CSFloatListingETL,
         stages=('extract',),
         description='CSFloat API connection test.',
+    ),
+    'csgo_api_parent_item_master': JobDefinition(
+        etl_cls=CsgoApiParentItemMasterETL,
+        description=(
+            'CSGO-API skin catalog into parent_item_master (def_index) and '
+            'parent_item_paint. Manual: run after a CS2 update adds skins.'
+        ),
     ),
     'market_csgo_item_listing_details': JobDefinition(
         etl_cls=MarketCsgoListingDetailETL,
