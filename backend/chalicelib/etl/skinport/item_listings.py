@@ -1,6 +1,7 @@
 """
 Skinport /v1/items into silver ``item_day_listing``, one row per listed
-item. Bronze, lineage and stage order: docs/flows/pipeline-run.md.
+item, and ``item_paint_day_listing``, one row per Doppler-style phase.
+Bronze, lineage and stage order: docs/flows/pipeline-run.md.
 
 /v1/items is fetched with ``tradable=false`` so trade-locked listings are
 counted too. Each record gives quantity plus min/max/mean/median listing
@@ -11,7 +12,10 @@ price and Skinport's suggested price, already in USD dollars.
   listings".
 - Doppler-style finishes come back as one record per phase (``version`` =
   "Phase 2", "Ruby", ...) under the same market_hash_name. They are
-  combined into one row per item (see ``combine_skinport_records``).
+  combined into one row per item (see ``combine_skinport_records``), and
+  each phase record is also written as it is to item_paint_day_listing,
+  including phases with no listings (Skinport still sends their
+  suggested_price). See ``phase_summaries``.
 - ``snapshot_ts`` is Skinport's ``updated_at`` (the time its 5-minute cache
   was built), so the row's ``day`` is that UTC date.
 """
@@ -25,7 +29,12 @@ from chalicelib.connectors.skinport.schemas import Item
 from chalicelib.datasources import SKINPORT
 from chalicelib.db import db_transaction
 from chalicelib.etl.feed_etl import FeedETL
-from chalicelib.etl.shared.day_listing import op_snapshot_ts, upsert_item_day_listings
+from chalicelib.etl.shared.day_listing import (
+    DATA_COLUMNS,
+    op_snapshot_ts,
+    upsert_item_day_listings,
+    upsert_item_paint_day_listings,
+)
 
 logger = logging.getLogger('chalice')
 
@@ -70,8 +79,23 @@ def combine_skinport_records(records: list[Item]) -> dict | None:
     }
 
 
+def phase_summaries(records: list[Item]) -> dict[tuple[str, str], dict]:
+    """
+    One summary per (market_hash_name, phase) for the records that carry
+    a phase (``version``), listed or not, with the record's own values.
+    Phases with no listings are kept for their suggested_price.
+    """
+    return {
+        (r.market_hash_name, r.version): {
+            'listings_count': r.quantity,
+            **{column: getattr(r, column) for column in DATA_COLUMNS if column != 'listings_count'},
+        }
+        for r in records if r.version
+    }
+
+
 class SkinportListingETL(FeedETL):
-    """Skinport /v1/items -> bronze -> item_day_listing."""
+    """Skinport /v1/items -> bronze -> item_day_listing and item_paint_day_listing."""
 
     datasource = SKINPORT
     feed = 'item_listings'
@@ -91,15 +115,16 @@ class SkinportListingETL(FeedETL):
     def silver_transform(self, op_id: str, db=None, **params) -> int:
         """
         Reads this operation's bronze object and upserts one item_day_listing row
-        per listed item (see chalicelib.etl.shared.day_listing).
+        per listed item and one item_paint_day_listing row per phase record
+        (see chalicelib.etl.shared.day_listing), in one transaction.
 
         Records that fail the ``Item`` schema are skipped and noted on the
-        operation as ``bad_rows=<n> (invalid=…)``. Unlisted items (quantity 0)
-        and the extra per-phase records are expected and not counted as
-        bad.
+        operation as ``bad_rows=<n> (invalid=…)``, as are phase records
+        whose paint is not in parent_item_paint (``unresolved_paint``).
+        Unlisted items (quantity 0) are expected and not counted as bad.
 
         Returns:
-            int: Silver rows inserted or updated.
+            int: Silver rows inserted or updated, both tables together.
         """
         op_uuid = uuid.UUID(str(op_id))
         raw_items = self.read_bronze(op_id)
@@ -138,5 +163,14 @@ class SkinportListingETL(FeedETL):
             f"{invalid:,} invalid."
         )
         counts = upsert_item_day_listings(db, self.datasource, op_uuid, snapshot_ts, summaries)
-        self.note_bad_rows(invalid + counts['unresolved'], {'invalid': invalid, 'unresolved_item': counts['unresolved']})
-        return counts['inserted'] + counts['updated']
+
+        phases = phase_summaries([r for records in by_name.values() for r in records])
+        self.log(f"Found {len(phases):,} phase records to load into item_paint_day_listing.")
+        paint_counts = upsert_item_paint_day_listings(db, self.datasource, op_uuid, snapshot_ts, phases)
+
+        self.note_bad_rows(
+            invalid + counts['unresolved'] + paint_counts['unresolved'],
+            {'invalid': invalid, 'unresolved_item': counts['unresolved'],
+             'unresolved_paint': paint_counts['unresolved']},
+        )
+        return counts['inserted'] + counts['updated'] + paint_counts['inserted'] + paint_counts['updated']

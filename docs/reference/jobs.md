@@ -9,7 +9,7 @@ Everything that can run, as declared in `backend/chalicelib/orchestration/defini
 | `csfloat_item_listings` | `load_csfloat` | `item_day_listing` | Full pipeline |
 | `csfloat_item_listing_details` | `load_csfloat` | `item_listing_detail` | Full pipeline |
 | `skinport_item_master` | `load_skinport` | `item_master` | Full pipeline |
-| `skinport_item_listings` | `load_skinport` | `item_day_listing` | Full pipeline |
+| `skinport_item_listings` | `load_skinport` | `item_day_listing`, `item_paint_day_listing` | Full pipeline |
 | `skinport_item_sales_history` | manual only | planned: `item_day_sale` | Bronze only; the job ends `Failed` |
 | `market_csgo_item_listing_details` | `load_market_csgo` | `item_listing_detail` | Full pipeline |
 | `market_csgo_item_master` | `load_market_csgo` | `item_master` | Full pipeline |

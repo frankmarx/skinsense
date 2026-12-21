@@ -85,20 +85,21 @@ def test_bulk_get_or_create_items_returns_uuid_objects(db_session):
     op_id = uuid.uuid4()
 
     try:
-        first = bulk_get_or_create_items(db_session, [
+        first, first_inserted = bulk_get_or_create_items(db_session, [
             {"full_name": unique_name, "item_type": "AK-47",
              "wear": "Field-Tested", "stat_track": False, "souvenir": False},
         ], op_id=op_id)
         assert isinstance(first[unique_name], uuid.UUID)
 
         # Duplicate entries resolve to the same single row/UUID.
-        second = bulk_get_or_create_items(db_session, [
+        second, second_inserted = bulk_get_or_create_items(db_session, [
             {"full_name": unique_name, "item_type": "AK-47",
              "wear": "Field-Tested", "stat_track": False, "souvenir": False},
             {"full_name": unique_name, "item_type": "AK-47",
              "wear": "Field-Tested", "stat_track": False, "souvenir": False},
         ], op_id=op_id)
         assert second[unique_name] == first[unique_name]
+        assert (first_inserted, second_inserted) == (1, 0)
         rows = db_session.query(ItemMaster).filter(
             ItemMaster.full_name == unique_name
         ).all()
@@ -253,7 +254,7 @@ def test_sync_item_master_updates_every_duplicate_row(db_session):
 
         # Lookups resolve to the lowest item_id, consistently.
         lowest = _rows(db_session, name)[0].item_id
-        assert bulk_get_or_create_items(db_session, [{"full_name": name}])[name] == lowest
+        assert bulk_get_or_create_items(db_session, [{"full_name": name}])[0][name] == lowest
     finally:
         _cleanup(db_session, [name])
 
