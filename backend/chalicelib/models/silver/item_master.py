@@ -66,4 +66,5 @@ class ItemMaster(Base):
     parent = relationship("ParentItemMaster", back_populates="items")
     day_sales = relationship("ItemDaySales", back_populates="item")
     day_listings = relationship("ItemDayListing", back_populates="item")
+    paint_day_listings = relationship("ItemPaintDayListing", back_populates="item")
     listing_details = relationship("ItemListingDetail", back_populates="item")

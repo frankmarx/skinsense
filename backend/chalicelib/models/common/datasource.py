@@ -13,4 +13,5 @@ class Datasource(Base):
     # Relationship to items belonging to this datasource
     day_sales = relationship("ItemDaySales", back_populates="datasource")
     day_listings = relationship("ItemDayListing", back_populates="datasource")
+    paint_day_listings = relationship("ItemPaintDayListing", back_populates="datasource")
     listing_details = relationship("ItemListingDetail", back_populates="datasource")
