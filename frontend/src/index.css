@@ -250,6 +250,7 @@ select {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
+  width: max-content;
   min-width: 208px;
   max-width: min(320px, calc(100vw - 32px));
   padding: 6px;
@@ -279,11 +280,11 @@ select {
   margin: 6px 0 0;
   padding: 10px 12px 6px;
   border-top: 1px solid var(--border-color);
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
-.menu-note strong { font-weight: 600; color: var(--text-primary); }
+.menu-note-name { color: var(--text-secondary); font-size: 0.75rem; font-weight: 400; }
 
 /* Toggle switch */
 .switch {

@@ -68,7 +68,7 @@ export function ProfileMenu({ links, userName, signOut }) {
             Sign out
           </button>
           <p className="menu-note">
-            Logged in as <strong>{userName}</strong>
+            Logged in as <span className="menu-note-name">{userName}</span>
           </p>
         </div>
       )}
