@@ -132,14 +132,11 @@ class SkinportListingETL(FeedETL):
             datetime.fromtimestamp(max(updated_at), tz=timezone.utc)
             if updated_at else op_snapshot_ts(db, op_uuid)
         )
-        counts = upsert_item_day_listings(db, self.datasource, op_uuid, snapshot_ts, summaries)
-
         self.log(
-            f"Silver Skinport item_day_listing upsert (operation {op_id}): "
-            f"day={counts['day']}, records_read={len(raw_items)}, items={len(by_name)}, "
-            f"listed_items={len(summaries)}, phases_combined={phase_combined}, "
-            f"inserted={counts['inserted']}, updated={counts['updated']}, "
-            f"unchanged={counts['unchanged']}, invalid={invalid}"
+            f"Read {len(raw_items):,} records ({len(by_name):,} item names) from bronze data; "
+            f"{len(summaries):,} listed items to load ({phase_combined:,} with Doppler phases combined), "
+            f"{invalid:,} invalid."
         )
+        counts = upsert_item_day_listings(db, self.datasource, op_uuid, snapshot_ts, summaries)
         self.note_bad_rows(invalid + counts['unresolved'], {'invalid': invalid, 'unresolved_item': counts['unresolved']})
         return counts['inserted'] + counts['updated']

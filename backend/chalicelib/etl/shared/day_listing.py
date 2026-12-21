@@ -16,16 +16,20 @@ chalicelib.etl.shared.upsert.conditional_upsert):
 - ``snapshot_ts`` is written with any change but never compared: it is the
   time of the snapshot that last changed the row.
 """
+import logging
 from datetime import datetime, timezone
 
 from chalicelib.datasources import DatasourceInfo
 from chalicelib.etl.shared.item_master import (
     bulk_get_or_create_items,
+    link_parent_items,
     ensure_datasource_row,
     item_attributes_from_name,
 )
 from chalicelib.etl.shared.upsert import conditional_upsert
 from chalicelib.models import ItemDayListing, OperationLogDetails
+
+logger = logging.getLogger('chalice')
 
 # Rows per upsert statement.
 BATCH_SIZE = 500
@@ -88,6 +92,8 @@ def upsert_item_day_listings(db, datasource: DatasourceInfo, op_id, snapshot_ts:
         items_data=[{'full_name': name, **item_attributes_from_name(name)} for name in summaries],
         op_id=op_id,
     )
+    # New names get their parents (see link_parent_items).
+    link_parent_items(db, op_id)
 
     values = []
     unresolved = 0
@@ -106,6 +112,7 @@ def upsert_item_day_listings(db, datasource: DatasourceInfo, op_id, snapshot_ts:
             'upd_op_id': op_id,
         })
 
+    logger.info(f"Snapshot day: {day} (UTC).")
     counts = conditional_upsert(
         db=db,
         model=ItemDayListing,
@@ -114,5 +121,6 @@ def upsert_item_day_listings(db, datasource: DatasourceInfo, op_id, snapshot_ts:
         data_columns=DATA_COLUMNS,
         refresh_columns=REFRESH_COLUMNS,
         batch_size=BATCH_SIZE,
+        step="Day Listing Upsert",
     )
     return {**counts, 'unresolved': unresolved, 'day': day}

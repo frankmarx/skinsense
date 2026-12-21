@@ -88,11 +88,9 @@ class CSFloatListingETL(FeedETL):
         # The price list carries no snapshot time: use the bronze operation's
         # start time, so re-runs of this operation land on the same day.
         snapshot_ts = op_snapshot_ts(db, op_uuid)
-        counts = upsert_item_day_listings(db, self.datasource, op_uuid, snapshot_ts, summaries)
-        inserted, updated, unchanged = counts['inserted'], counts['updated'], counts['unchanged']
-
         self.log(
-            f"Silver item day listing upsert (operation {op_id}): day={counts['day']}, "
-            f"inserted={inserted}, updated={updated}, unchanged={unchanged}, skipped={skipped}"
+            f"Read {len(records):,} records from bronze data; "
+            f"{len(summaries):,} items to load, {skipped:,} skipped."
         )
-        return inserted + updated
+        counts = upsert_item_day_listings(db, self.datasource, op_uuid, snapshot_ts, summaries)
+        return counts['inserted'] + counts['updated']

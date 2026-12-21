@@ -257,7 +257,7 @@
 .run-detail pre,
 .run-detail code { font-size: 12px; font-family: var(--font-mono); white-space: pre-wrap; }
 
-/* Manager logs (ManagerLogs + LogViewer) */
+/* Run logs (RunLogs + LogViewer) */
 .run-logs { margin-top: 16px; }
 .run-logs-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .run-logs-meta { flex: 1; }

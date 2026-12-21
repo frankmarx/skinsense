@@ -9,7 +9,7 @@ Skinsense collects Counter-Strike 2 skin market data from CSFloat, Skinport and 
 | Developer | [Development](docs/development.md) | Setup, migrations, adding a feed, deployment, step by step |
 | Developer | [Testing](docs/testing.md) | Running the tests and writing new ones |
 | Developer | [Integrations](docs/integrations/) | AWS (including Cognito), Neon and each marketplace API |
-| Developer | [Flows](docs/flows/) | A pipeline run, a sign-in and accounts, traced step by step |
+| Developer | [Flows](docs/flows/) | A pipeline run, the item master sync, a sign-in and accounts, traced step by step |
 | Developer | [Reference](docs/reference/) | API, schema, jobs, configuration, inventory file, change checklists, glossary |
 | Everyone | [Business](docs/business/) | What data we collect and what's next, without code |
 

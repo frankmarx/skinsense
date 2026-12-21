@@ -9,7 +9,8 @@ Every silver table has NOT NULL `ins_op_id` (first inserting operation, never ch
 | Table | Grain | Primary key | Data columns | Written by |
 |---|---|---|---|---|
 | `datasource` | one marketplace | `datasource_id` | `name`, `url` | the shared silver upserts, on first write (`ensure_datasource_row`, from `datasources.py`) |
-| `item_master` | one item, by `market_hash_name`, shared across datasources | `item_id` (UUID) | `full_name`, `item_type`, `base_item` (`AK-47`, `Karambit`), `finish` (`Redline`), `wear`, `stat_track`, `souvenir`, `track_listings` | Skinport and market.csgo.com `item_master`; every other transform inserts missing names (`bulk_get_or_create_items`, no category) |
+| `parent_item_master` | one skin: `base_item` + `finish`, across every wear, StatTrak and Souvenir variant | `parent_item_id` (UUID) | `name` (`P250 \| Asiimov`, `Karambit` for a vanilla knife), `base_item`, `finish` (unique together) | `link_parent_items`, called by every silver transform that writes item_master |
+| `item_master` | one item, by `market_hash_name`, shared across datasources | `item_id` (UUID) | `full_name`, `item_type`, `base_item` (`AK-47`, `Karambit`), `finish` (`Redline`), `wear`, `stat_track`, `souvenir`, `track_listings`, `parent_item_id` | Skinport and market.csgo.com `item_master`; every other transform inserts missing names (`bulk_get_or_create_items`, no category) |
 | `item_day_listing` | item x datasource x UTC day of the source snapshot | (`item_id`, `datasource_id`, `day`) | `listings_count`, `min_price`, `max_price`, `mean_price`, `median_price`, `suggested_price` (NULL where the source lacks them), `snapshot_ts` | all three `item_listings` feeds |
 | `item_listing_detail` | one listing per datasource | (`datasource_id`, `listing_id`) | `item_id`, `listing_created_ts` (UTC), `listing_type`, `list_price`, `def_index`, `paint_index`, `paint_seed`, `float_value`, `is_stattrak`, `is_souvenir` (`day` is deprecated, never written) | CSFloat and market.csgo.com `item_listing_details` |
 | `item_day_sale` | item x datasource x day | (`item_id`, `datasource_id`, `day`) | `sell_count`, `min_price` | nothing yet (planned: Skinport `item_sales_history`) |
@@ -18,8 +19,10 @@ Only `item_master` is exposed through the API ([api.md](api.md)).
 
 ### `item_master`
 
-- Synced by `sync_item_master` (`etl/shared/item_master.py`). Each name is matched to `full_name` exactly, with no case folding: Steam has distinct names like `Sticker | NiKo | Paris 2023` and `Sticker | niko  | Paris 2023`. Changed rows are updated, new names inserted, and a renamed item gets a new row.
+- Synced by `sync_item_master` (`etl/shared/item_master.py`; step by step in [flows/sync-item-master.md](../flows/sync-item-master.md)). Each name is matched to `full_name` exactly, with no case folding: Steam has distinct names like `Sticker | NiKo | Paris 2023` and `Sticker | niko  | Paris 2023`. Changed rows are updated, new names inserted, and a renamed item gets a new row.
 - `item_type` uses market.csgo.com's vocabulary (`Rifle`, `Knife`, `Sticker`, `Charm`, ...). market.csgo.com overwrites it; Skinport only sets it on insert.
+- `base_item`, `finish` and `wear` come from the name (`etl/shared/market_hash_name.py`). `wear` is set only by a trailing `(Factory New)`, `(Minimal Wear)`, `(Field-Tested)`, `(Well-Worn)` or `(Battle-Scarred)`, otherwise `Unknown`. A sticker's `(Holo)` and tournament stay in `finish`.
+- `parent_item_id` links an item to its skin in `parent_item_master`. Only items with a real wear or a name starting with `★` get one (vanilla knives have finish `Default`); stickers, cases and the like stay NULL. `link_parent_items` (`etl/shared/item_master.py`) is called by the item_master silver transforms after `sync_item_master`, and by the day-listing and listing-detail upserts after `bulk_get_or_create_items`: it creates missing parents, links rows, and clears the parent of rows that fell out of scope.
 
 ### `item_day_listing`
 
@@ -35,7 +38,7 @@ One row per run level, each committed on its own so it survives a crash. How the
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `event_log_details` | `event_id` (unique), `event_name`, `source` (`scheduled` or `manual`), `event_time` | no status column; `GET /logs` derives one |
+| `event_log_details` | `event_id` (unique), `event_name`, `source` (`scheduled`, `manual`, or `local` from `dev-scripts/run_job.py`), `event_time` | no status column; `GET /logs` derives one |
 | `manager_log_details` | `manager_id`, `event_id`, `manager_name`, `position`, `status`, `error_message`, `log_group`, `log_stream`, `lambda_request_id` | the log fields let the API read its CloudWatch lines |
 | `job_log_details` | `job_id`, `manager_id`, `job_name`, `datasource_id`, `position`, `params`, `status`, `error_message` | datasource and params are stored here only; operations share them |
 | `operation_log_details` | `op_id`, `job_id`, `stage`, `action`, `status`, `record_count`, `error_message` | `op_id` of `bronze_load` names the bronze object |

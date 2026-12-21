@@ -363,6 +363,7 @@ def get_bronze_parquet(
 
     bucket = get_s3_bronze_bucket()
     key = bronze_parquet_key(datasource, feed, snapshot_date, op_id)
+    logger.info(f"Reading bronze data from S3: s3://{bucket}/{key}.")
     try:
         obj = boto3.client('s3').get_object(Bucket=bucket, Key=key)
     except ClientError as e:

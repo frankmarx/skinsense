@@ -91,15 +91,11 @@ class MarketCsgoListingETL(FeedETL):
         except (KeyError, TypeError, ValueError, OverflowError, OSError):
             snapshot_ts = op_snapshot_ts(db, op_uuid)
 
-        counts = upsert_item_day_listings(db, self.datasource, op_uuid, snapshot_ts, summaries)
-
         self.log(
-            f"Silver market.csgo.com item_day_listing upsert (operation {op_id}): "
-            f"day={counts['day']}, records_read={len(records)}, items={len(summaries)}, "
-            f"inserted={counts['inserted']}, updated={counts['updated']}, "
-            f"unchanged={counts['unchanged']}, unlisted={unlisted}, "
-            f"invalid={invalid}, duplicate={duplicate}"
+            f"Read {len(records):,} records from bronze data; {len(summaries):,} listed items to load, "
+            f"{unlisted:,} unlisted, {invalid:,} invalid, {duplicate:,} duplicate."
         )
+        counts = upsert_item_day_listings(db, self.datasource, op_uuid, snapshot_ts, summaries)
         self.note_bad_rows(
             invalid + duplicate + counts['unresolved'],
             {'invalid': invalid, 'duplicate': duplicate, 'unresolved_item': counts['unresolved']},

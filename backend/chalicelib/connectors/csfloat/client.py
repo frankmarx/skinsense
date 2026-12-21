@@ -1,9 +1,12 @@
 import json
+import logging
 import time
 import requests
 from chalicelib.connectors import REQUEST_TIMEOUT
 from typing import List, Optional
 from chalicelib.utils.config import get_csfloat_api_key
+
+logger = logging.getLogger('chalice')
 
 # Configuration
 CSFLOAT_BASE_URL = "https://csfloat.com/api/v1"
@@ -38,7 +41,7 @@ def _get_with_rate_limit(url: str, params: Optional[dict], headers: dict) -> dic
                 wait = min(max(reset_ts - time.time(), 1.0), MAX_RATE_LIMIT_WAIT_SECONDS)
             except ValueError:
                 wait = 2.0 ** attempt
-            print(f"Rate limited by CSFloat; sleeping {wait:.1f}s (attempt {attempt + 1})")
+            logger.warning(f"Rate limited by CSFloat; sleeping {wait:.1f}s (attempt {attempt + 1})")
             time.sleep(wait)
             continue
         response.raise_for_status()
@@ -92,7 +95,7 @@ def get_item_listings() -> List[dict]:
         # or a dictionary containing the list in a key.
         return data if isinstance(data, list) else data.get("items", [])
     except Exception as e:
-        print(f"Error fetching price list from CSFloat: {e}")
+        logger.error(f"Error fetching price list from CSFloat: {e}")
         return []
 
 def get_item_listing_details(market_hash_name: str) -> List[dict]:

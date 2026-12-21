@@ -73,3 +73,36 @@ def test_star_alone_is_not_stattrak():
     # A leading star marks knives/gloves only; it must not imply StatTrak™.
     _, _, _, stat, _ = parse_market_hash_name("★ Karambit | Fade (Factory New)")
     assert stat is False
+
+
+def test_vanilla_knife_has_default_finish():
+    assert parse_market_hash_name("★ Karambit") == (
+        "Karambit", "Default", "Unknown", False, False
+    )
+
+
+def test_sticker_variant_and_event_stay_in_finish():
+    # "(Holo)" is not a wear, and the tournament after the second "|" is
+    # part of the sticker's identity.
+    assert parse_market_hash_name("Sticker | Natus Vincere (Holo) | Katowice 2014") == (
+        "Sticker", "Natus Vincere (Holo) | Katowice 2014", "Unknown", False, False
+    )
+
+
+def test_distinct_stickers_keep_distinct_finishes():
+    holo = parse_market_hash_name("Sticker | Natus Vincere (Holo) | Katowice 2014")
+    foil = parse_market_hash_name("Sticker | Natus Vincere (Foil) | Katowice 2014")
+    paper = parse_market_hash_name("Sticker | Natus Vincere | Katowice 2014")
+    assert len({holo[1], foil[1], paper[1]}) == 3
+
+
+def test_graffiti_colour_is_not_a_wear():
+    assert parse_market_hash_name("Sealed Graffiti | Lambda (Bazooka Pink)") == (
+        "Sealed Graffiti", "Lambda (Bazooka Pink)", "Unknown", False, False
+    )
+
+
+def test_souvenir_package_is_not_souvenir_prefix():
+    _, _, wear, _, souvenir = parse_market_hash_name("ESL One Cologne 2015 Cobblestone Souvenir Package")
+    assert wear == "Unknown"
+    assert souvenir is False

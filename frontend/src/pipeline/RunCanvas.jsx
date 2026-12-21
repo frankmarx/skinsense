@@ -1,5 +1,5 @@
 import React from 'react';
-import { ManagerLogs } from './ManagerLogs';
+import { RunLogs } from './RunLogs';
 import { RunRectangle } from './RunRectangle';
 import { LEVELS, formatDuration, formatTime } from './runModel';
 
@@ -7,8 +7,9 @@ import { LEVELS, formatDuration, formatTime } from './runModel';
  * The focused node as a large rectangle with its children inside, one shade
  * darker per level: canvas = depth d-1 (white for an event), focused box =
  * depth d, children = depth d+1. An operation has no children, so its box
- * shows its details instead. A manager also gets its live logs panel;
- * `onRefresh` reloads the page's runs when a live manager finishes.
+ * shows its details instead. Managers, jobs and operations also get a
+ * logs panel (live while running); `onRefresh` reloads the page's runs
+ * when a live manager finishes.
  */
 export function RunCanvas({ node, onSelect, onRefresh }) {
   const depth = LEVELS[node.level].depth;
@@ -29,8 +30,8 @@ export function RunCanvas({ node, onSelect, onRefresh }) {
           </div>
         )}
         {node.level === 'job' && <JobContext node={node} />}
-        {/* Keyed so switching managers resets the panel and its polling. */}
-        {node.level === 'manager' && <ManagerLogs key={node.key} node={node} onFinished={onRefresh} />}
+        {/* Keyed so switching nodes resets the panel and its polling. */}
+        {node.level !== 'event' && <RunLogs key={node.key} node={node} onFinished={onRefresh} />}
       </RunRectangle>
     </div>
   );

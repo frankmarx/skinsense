@@ -43,6 +43,7 @@ From `frontend/`: `npm run dev` (port 3000), `npm run lint`, `npm run build`.
 - Terminology is fixed: Event > Manager > Job > Operation. Don't rename.
 - Silver prices are USD dollars; bronze keeps native units. Silver reads its input from bronze by `op_id`, never from the extract payload.
 - Clients raise on HTTP errors and always pass `REQUEST_TIMEOUT`.
+- Log through `logging.getLogger('chalice')` (or `FeedETL.log`), never `print`, so lines reach CloudWatch and local runs alike; `print` only in a module's `__main__` CLI. Wrap work finer than an operation in `log_step` (`utils/log_context.py`).
 - Absolute imports in Python. `pyarrow` is imported inside functions (only the consumer Lambda has it).
 - No emojis anywhere: code, UI, docs, commits.
 - Frontend: small reusable components; follow the existing look in `frontend/src/index.css`.

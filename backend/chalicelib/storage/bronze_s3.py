@@ -26,10 +26,13 @@ from __future__ import annotations
 
 import gzip
 import json
+import logging
 
 import boto3
 
 from chalicelib.utils.config import get_s3_bronze_bucket
+
+logger = logging.getLogger('chalice')
 
 
 def bronze_key(datasource: str, feed: str, op_id: str) -> str:
@@ -230,5 +233,6 @@ def get_bronze(uri_or_key: str) -> dict | list:
         if len(parts) != 2 or not parts[1]:
             raise ValueError(f"Invalid S3 bronze URI (no key): {uri_or_key!r}")
         bucket, key = parts
+    logger.info(f"Reading bronze data from S3: s3://{bucket}/{key}.")
     obj = boto3.client("s3").get_object(Bucket=bucket, Key=key)
     return json.loads(gzip.decompress(obj["Body"].read()))
