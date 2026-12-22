@@ -61,7 +61,7 @@ Managers, jobs and operations have `start_time` and `end_time`; events have `eve
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `account` | `account_id` (UUID), `cognito_sub` (unique), `email` (lowercased, indexed, not unique), `name`, `night_mode` (default true), `created_at`, `updated_at` | one row per Cognito user, written by `GET /me`; `night_mode` is set by `PATCH /me/settings`; `updated_at` moves only when the email or name changes |
+| `account` | `account_id` (UUID), `cognito_sub` (unique), `email` (lowercased, indexed, not unique), `name`, `night_mode` and `show_breakdown` (both default true), `created_at`, `updated_at` | one row per Cognito user, written by `GET /me`; the two settings are changed by `PATCH /me/settings`; `updated_at` moves only when the email or name changes |
 
 How rows get created and the Stripe tables planned next to it: [flows/accounts.md](../flows/accounts.md).
 

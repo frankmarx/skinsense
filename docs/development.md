@@ -7,7 +7,7 @@ Backend paths are relative to `backend/chalicelib/` unless they start with `back
 ## Prerequisites
 
 - Python 3.11 (the deployed Lambdas and the pyarrow layer use 3.11)
-- Node.js 20.19+ or 22.12+ (Vite needs it) and npm
+- Node.js 22.12+ or 24+ (Vitest needs it; 23 and 25 are not supported) and npm
 - AWS credentials on your machine (`~/.aws/credentials`, SSO or an assumed role), region `us-east-1` unless `AWS_REGION` is set. Never put AWS keys in `.env` or any config file.
 - Your AWS user or role needs the local-run permissions in [integrations/aws.md](integrations/aws.md#iam).
 - Access to the Neon project ([integrations/neon.md](integrations/neon.md))
@@ -64,7 +64,9 @@ Pages have their own URLs (React Router, set up in `frontend/src/App.jsx` the sa
 
 To add a page, add a `<Route>` in `App.jsx`, and list it in `components/PagesMenu.jsx` if it belongs in the hamburger menu. Routes inside the `RequireAuth` route need a signed-in user, and `useAuth()` gives the user and `sessionExpired`. Admin pages go under the `/admin` route and read the admin data with `useOutletContext()`. Any host serving the built app needs an SPA rewrite (unknown paths to `index.html`), or a refresh on `/admin/health` returns 404. The Vite dev server already does this.
 
-Before committing frontend changes: `npm run lint` and `npm run build`.
+While something loads, show `components/Spinner.jsx` (the spinning karambit): `<Spinner size={80} label="Loading your inventory" />`, or `CenteredSpinner` to put it in the middle of the space it's in.
+
+Before committing frontend changes: `npm run lint`, `npm test` and `npm run build`.
 
 ### 3. Tests
 

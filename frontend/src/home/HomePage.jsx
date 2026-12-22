@@ -1,4 +1,5 @@
 import React from 'react';
+import { PageHeader } from '../components/PageHeader';
 import { BestMarketsCard } from './BestMarketsCard';
 import { BigMoversCard } from './BigMoversCard';
 import { OverviewCard } from './OverviewCard';
@@ -8,13 +9,7 @@ import './home.css';
 export function HomePage() {
   return (
     <main className="page">
-      <header className="page-header">
-        <div>
-          <span className="eyebrow">Home</span>
-          <h2>At a glance</h2>
-          <p className="muted">Showing sample data for now.</p>
-        </div>
-      </header>
+      <PageHeader eyebrow="Home" title="At a glance">Showing sample data for now.</PageHeader>
       <div className="home-grid">
         <OverviewCard />
         <BigMoversCard />

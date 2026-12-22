@@ -12,6 +12,9 @@ from sqlalchemy.dialects.postgresql import insert
 
 from chalicelib.models.accounts.account import Account
 
+#: The account columns that are the user's settings. All are true or false.
+SETTINGS = ('night_mode', 'show_breakdown')
+
 
 def link_account(db, *, sub: str, email: str, name: str | None) -> Account:
     """
@@ -37,16 +40,18 @@ def link_account(db, *, sub: str, email: str, name: str | None) -> Account:
     return db.query(Account).filter(Account.cognito_sub == sub).one()
 
 
-def save_settings(db, *, sub: str, night_mode: bool) -> Account | None:
+def save_settings(db, *, sub: str, changes: dict[str, bool]) -> Account | None:
     """
-    Stores the settings of the account with this ``cognito_sub`` and
-    returns it, or None if there is no such account (GET /me creates it).
+    Stores ``changes`` (names from SETTINGS; the others keep their value) on
+    the account with this ``cognito_sub`` and returns it, or None if there is
+    no such account (GET /me creates it).
 
     ``updated_at`` stays put: it tracks the profile, not settings. Commits.
     """
     account = db.query(Account).filter(Account.cognito_sub == sub).one_or_none()
     if account is None:
         return None
-    account.night_mode = night_mode
+    for name, value in changes.items():
+        setattr(account, name, value)
     db.commit()
     return account

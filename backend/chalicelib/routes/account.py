@@ -1,6 +1,6 @@
 from chalice import BadRequestError, Response
 
-from chalicelib.accounts.service import link_account, save_settings
+from chalicelib.accounts.service import SETTINGS, link_account, save_settings
 from chalicelib.db import SessionLocal
 from chalicelib.routes.access import ADMIN_GROUP, claim_groups, request_claims, require_signed_in
 
@@ -15,7 +15,7 @@ def _error(message, status_code):
 
 def serialize_settings(account):
     """The account's settings, as GET /me and PATCH /me/settings return them."""
-    return {"night_mode": account.night_mode}
+    return {name: getattr(account, name) for name in SETTINGS}
 
 
 def serialize_account(account, groups):
@@ -57,25 +57,34 @@ def get_me_handler(app):
     )
 
 
+def _valid_settings(body):
+    """Whether a PATCH /me/settings body names at least one setting, and only settings, as booleans."""
+    return (
+        isinstance(body, dict)
+        and bool(body)
+        and all(name in SETTINGS and isinstance(value, bool) for name, value in body.items())
+    )
+
+
 @require_signed_in
 def update_settings_handler(app):
     """
     PATCH /me/settings: saves the signed-in user's settings.
 
-    Body: ``{"night_mode": true | false}``. Returns the saved settings in
-    the same shape. 400 for any other body; 404 if the account has no row
-    yet (GET /me creates it).
+    Body: the settings to change, e.g. ``{"night_mode": false}``; any left
+    out keep their value. Returns all the settings. 400 for an empty body,
+    an unknown setting or a value that isn't a boolean; 404 if the account
+    has no row yet (GET /me creates it).
     """
     try:
         body = app.current_request.json_body
     except BadRequestError:
         body = None
-    night_mode = body.get('night_mode') if isinstance(body, dict) else None
-    if not isinstance(night_mode, bool):
-        return _error('Body must be {"night_mode": true} or {"night_mode": false}.', 400)
+    if not _valid_settings(body):
+        return _error(f"Body must set one or more of {', '.join(SETTINGS)} to true or false.", 400)
 
     with SessionLocal() as db:
-        account = save_settings(db, sub=request_claims(app)['sub'], night_mode=night_mode)
+        account = save_settings(db, sub=request_claims(app)['sub'], changes=body)
         if account is None:
             return _error("No account yet. Reload the page and try again.", 404)
         settings = serialize_settings(account)

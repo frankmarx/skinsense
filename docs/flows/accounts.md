@@ -26,7 +26,12 @@ Cognito stays the source of truth for passwords, groups and email verification. 
 
 ## Settings
 
-Night mode is saved on the account (`accounts.account.night_mode`, on by default), so it follows the person to every device. The toggle on `/settings` changes the look at once and sends `PATCH /me/settings`; if saving fails it switches back and shows an error. The browser also keeps the last look in `localStorage` (`theme`), used until `GET /me` answers and on the signed-out pages.
+Settings are saved on the account, so they follow the person to every device. Each is a true/false column on `accounts.account`, on by default, changed with `PATCH /me/settings`. If saving fails, the page switches back and shows an error.
+
+- **Night mode** (`night_mode`). The toggle on `/settings` changes the look at once. The browser also keeps the last look in `localStorage` (`theme`), used until `GET /me` answers and on the signed-out pages.
+- **Breakdown on the inventory page** (`show_breakdown`), changed with the button and the X on `/inventory`.
+
+To add one: the column and its migration, `SETTINGS` in `accounts/service.py`, and the page that uses it.
 
 ## Decisions
 
