@@ -2,8 +2,8 @@
  * Pure helpers for the inventory breakdown: which tiles it shows for the
  * checked filters, and the treemap layout that draws them.
  */
-import { isChecked } from '../filters/filterSelection';
-import { idDepth, idTrail, pathId } from '../filters/filterTreeModel';
+import { isChecked, matchesSelection } from '../filters/filterSelection';
+import { idDepth, idPath, idTrail, pathId } from '../filters/filterTreeModel';
 
 /** Smallest share of the square a tile is drawn at, so cheap ones can still be seen and clicked. */
 const MIN_DRAWN_SHARE = 0.02;
@@ -38,38 +38,69 @@ const PLURALS = {
 };
 const pluralType = (type) => PLURALS[type] ?? `${type}s`;
 
-const typeList = new Intl.ListFormat('en-US', { type: 'conjunction' });
+/** "Desert Eagle" -> "Desert Eagles". Names that already end in an "s" stay as they are ("USP-S"). */
+const pluralBaseItem = (name) => (/s$/i.test(name) ? name : `${name}s`.replace(/Knifes$/, 'Knives'));
+
+/** Most names in the title; past this it says the item types instead. */
+const MAX_TITLE_NAMES = 2;
+
+const nameList = new Intl.ListFormat('en-US', { type: 'conjunction' });
 
 /** How deep the tiles split: the deepest checked level, or item types when nothing is checked. */
 const tileDepth = (selection) => Math.max(1, ...selection.map(idDepth));
 
 /**
+ * The parts of the tree the breakdown narrows to, as node IDs; empty means the
+ * whole tree. A node checked at the deepest level brings in its parent, so it
+ * shows among its siblings. Any other checked node is a part by itself.
+ */
+function shownBranches(selection) {
+  const depth = tileDepth(selection);
+  if (depth === 1) return [];
+  const branches = selection.map((id) => (idDepth(id) === depth ? idTrail(id)[depth - 2] : id));
+  return [...new Set(branches)].sort();
+}
+
+/** A branch's name in the title: "Pistols", "Desert Eagles", "Karambit Doppler". */
+function branchName(id, tiles) {
+  const [type, baseItem, ...finish] = idPath(id);
+  if (!baseItem) return pluralType(type);
+  // One that is a tile itself is a single item (a case), not a group of them.
+  const isGroup = finish.length === 0 && !tiles.some((tile) => tile.id === id);
+  return isGroup ? pluralBaseItem(baseItem) : [baseItem, ...finish].join(' ');
+}
+
+/**
  * What the breakdown is showing, for its title: "All Items" while its tiles
- * are the item types, otherwise the types it's down to ("Knives", "Pistols
- * and Rifles"). `tiles` is breakdownTiles' result for the same selection.
+ * are the item types, otherwise what it's narrowed to ("Pistols", "Desert
+ * Eagles and Karambits"). `tiles` is breakdownTiles' result for the same selection.
  */
 export function breakdownTitle(tiles, selection) {
-  if (tileDepth(selection) === 1) return 'All Items';
-  const types = [...new Set(tiles.map((tile) => tile.path[0]))].sort();
-  return typeList.format(types.map(pluralType));
+  const branches = shownBranches(selection);
+  if (branches.length === 0) return 'All Items';
+  if (branches.length <= MAX_TITLE_NAMES) {
+    return nameList.format(branches.map((id) => branchName(id, tiles)));
+  }
+  const types = [...new Set(branches.map((id) => idPath(id)[0]))];
+  return nameList.format(types.map(pluralType));
 }
 
 /**
  * The breakdown's tiles for a selection (filterSelection.js), most valuable
- * first. They split at the deepest checked level, inside the item types that
- * have something checked; with nothing checked, they are all the item types.
+ * first. They split at the deepest checked level, inside shownBranches; with
+ * nothing checked, they are all the item types.
  *
  * Each is { id, path, value, share, checked }. `share` is out of the whole
  * inventory, 0 to 1, so it doesn't change with the filters.
  */
 export function breakdownTiles(items, selection) {
   const depth = tileDepth(selection);
-  const touchedTypes = selection.map((id) => idTrail(id)[0]);
+  const branches = shownBranches(selection);
   const total = items.reduce((sum, item) => sum + item.value, 0);
 
   const tiles = new Map();
   items
-    .filter(({ path }) => depth === 1 || touchedTypes.includes(pathId(path.slice(0, 1))))
+    .filter(({ path }) => matchesSelection(branches, pathId(path)))
     .forEach(({ path, value }) => {
       const tilePath = path.slice(0, depth);
       const id = pathId(tilePath);

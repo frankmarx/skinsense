@@ -78,6 +78,7 @@
 }
 @container (max-height: 47px) {
   .breakdown__share { display: none; }
+  .breakdown__name { white-space: nowrap; }
 }
 /* Below this width the grid has one column, so there is nothing to span. */
 @media (max-width: 503px) {

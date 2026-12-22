@@ -19,6 +19,9 @@ export function itemPath({ itemType, baseItem, finish, phase }) {
 /** ["Rifle", "AK-47"] -> "Rifle/AK-47". Labels are escaped, so one may contain a slash. */
 export const pathId = (path) => path.map(encodeURIComponent).join('/');
 
+/** "Rifle/AK-47" -> ["Rifle", "AK-47"], the reverse of pathId. */
+export const idPath = (id) => id.split('/').map(decodeURIComponent);
+
 /** How deep a node is: 1 for an item type. */
 export const idDepth = (id) => id.split('/').length;
 

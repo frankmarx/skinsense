@@ -28,7 +28,7 @@ Wear, StatTrak and Souvenir are not in the tree because they apply across it.
 
 The square at the top left shows what the inventory's value is made of (`InventoryBreakdown.jsx`, with the math in `breakdownModel.js`). An item counts as its price x `amount`.
 
-One rule decides the tiles: they split at the deepest checked level, inside the item types that have something checked. Checked tiles are lit and the others dimmed. Clicking a tile is the same as clicking its checkbox in the tree.
+The tiles split at the deepest checked level. What's checked at that level shows next to its siblings: check two Desert Eagle finishes and the box shows every Desert Eagle finish, with those two lit and the others dimmed. Anything checked higher up shows in full. Clicking a tile is the same as clicking its checkbox in the tree.
 
 | Checked | Tiles |
 |---|---|
@@ -36,8 +36,10 @@ One rule decides the tiles: they split at the deepest checked level, inside the 
 | Pistol | Every item type, Pistol lit |
 | AK-47 | Every rifle by base item, AK-47 lit |
 | Pistol and AK-47 | Every pistol and rifle by base item, the pistols and AK-47 lit |
+| Desert Eagle Blaze | Every Desert Eagle by finish, Blaze lit |
+| Desert Eagle Blaze and Glock-18 | Every Desert Eagle and Glock-18 by finish, Blaze and the Glock-18s lit |
 
-The title says what it's showing: "All Items" while the tiles are item types, otherwise the types it's down to ("Knives", "Pistols and Rifles").
+The title says what it's showing: "All Items" while the tiles are item types, otherwise what it's narrowed to ("Pistols", "Desert Eagles and Karambits"). With more than two names it says the item types instead.
 
 Percentages are always out of the whole inventory. Tile size follows value, except that every tile is drawn at 2% or more of the square so it can still be seen and clicked. Past 16 tiles, the cheapest are put together in one that can't be clicked.
 
