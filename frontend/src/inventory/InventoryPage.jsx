@@ -119,8 +119,8 @@ export function InventoryPage({ sessionExpired }) {
 function InventoryLoading() {
   return (
     <main className="page page--wide">
-      <SidebarLayout label="Filters" sidebar={<CenteredSpinner size={96} />}>
-        <CenteredSpinner size={200} label="Loading your inventory" />
+      <SidebarLayout label="Filters" sidebar={<CenteredSpinner size={80} />}>
+        <CenteredSpinner size={170} label="Loading your inventory" />
       </SidebarLayout>
     </main>
   );

@@ -64,7 +64,7 @@ Pages have their own URLs (React Router, set up in `frontend/src/App.jsx` the sa
 
 To add a page, add a `<Route>` in `App.jsx`, and list it in `components/PagesMenu.jsx` if it belongs in the hamburger menu. Routes inside the `RequireAuth` route need a signed-in user, and `useAuth()` gives the user and `sessionExpired`. Admin pages go under the `/admin` route and read the admin data with `useOutletContext()`. Any host serving the built app needs an SPA rewrite (unknown paths to `index.html`), or a refresh on `/admin/health` returns 404. The Vite dev server already does this.
 
-While something loads, show `components/Spinner.jsx` (the spinning karambit): `<Spinner size={96} label="Loading your inventory" />`, or `CenteredSpinner` to put it in the middle of the space it's in.
+While something loads, show `components/Spinner.jsx` (the spinning karambit): `<Spinner size={80} label="Loading your inventory" />`, or `CenteredSpinner` to put it in the middle of the space it's in.
 
 Before committing frontend changes: `npm run lint` and `npm run build`.
 
