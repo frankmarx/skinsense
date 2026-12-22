@@ -26,6 +26,9 @@
   --run-depth-1: #e2edf5;
   --run-depth-2: #d2e3ef;
   --run-depth-3: #c0d7e8;
+  /* Inventory breakdown: one hue, stronger = worth more. */
+  --treemap-strong: #8fc1e0;
+  --treemap-soft: #dfecf5;
 
   --font-display: 'Space Grotesk', system-ui, sans-serif;
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -56,6 +59,8 @@
   --run-depth-1: #1a2130;
   --run-depth-2: #1f283a;
   --run-depth-3: #253046;
+  --treemap-strong: #2f6f99;
+  --treemap-soft: #22344a;
 }
 
 * {
@@ -113,6 +118,9 @@ select {
   margin: 0 auto;
   padding: 40px 24px 64px;
 }
+
+/* Room for a sidebar beside a full-width grid. */
+.page--wide { max-width: 1440px; }
 
 .page-header {
   display: flex;
@@ -243,8 +251,9 @@ select {
   border-color: var(--accent-color);
 }
 
-/* Dropdown menu (profile button) */
-.profile-menu { position: relative; }
+/* Header dropdown menus (pages and profile) */
+.site-header__menus { display: flex; gap: 8px; }
+.dropdown { position: relative; }
 
 .menu {
   position: absolute;
@@ -315,18 +324,70 @@ select {
   .switch, .switch-knob { transition: none; }
 }
 
-/* Price grid */
-.toolbar {
+/* Sidebar (inventory filters, views list) */
+.sidebar-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; }
+.sidebar {
+  position: sticky;
+  top: calc(var(--header-height) + 24px);
+  align-self: start;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 24px;
+  max-height: calc(100vh - var(--header-height) - 48px);
+  overflow-y: auto;
+  padding: 20px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
 }
-.toolbar .input { width: 260px; }
+.sidebar .input { width: 100%; }
+.sidebar__title {
+  margin-bottom: 10px;
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.sidebar__list { display: flex; flex-direction: column; gap: 2px; }
+.sidebar__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.sidebar__item:hover { background: var(--accent-soft); }
+.sidebar__item[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-color); }
+.sidebar__count { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+@media (max-width: 899px) {
+  .sidebar-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .sidebar { position: static; max-height: none; }
+  .sidebar__list { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .sidebar__item { border-color: var(--border-color); }
+}
 
+/* D W M Y buttons */
+.range-selector { display: flex; gap: 6px; }
+
+/* Price changes; the sign carries the direction too, not only the color. */
+.price-change { font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.price-change--up { color: #3ddc97; }
+.price-change--down { color: #ff6b6b; }
+.price-change--flat { color: var(--text-secondary); }
+:root:not([data-theme='dark']) .price-change--up { color: #12804f; }
+:root:not([data-theme='dark']) .price-change--down { color: #c53030; }
+
+/* Card grid */
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 16px;
 }
 
