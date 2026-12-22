@@ -10,6 +10,7 @@
       "marketable": true,
       "float_value": 0.2213,
       "paint_seed": 661,
+      "phase": null,
       "acquired_at": "2025-03-14T21:05:00Z"
     },
     {
@@ -20,6 +21,7 @@
       "marketable": true,
       "float_value": 0.3018,
       "paint_seed": 128,
+      "phase": null,
       "acquired_at": "2025-06-02T16:40:00Z"
     },
     {
@@ -30,6 +32,7 @@
       "marketable": true,
       "float_value": 0.2745,
       "paint_seed": 902,
+      "phase": null,
       "acquired_at": "2024-11-20T02:12:00Z"
     },
     {
@@ -40,6 +43,7 @@
       "marketable": true,
       "float_value": 0.0112,
       "paint_seed": 412,
+      "phase": null,
       "acquired_at": "2026-12-05T19:30:00Z"
     },
     {
@@ -50,7 +54,30 @@
       "marketable": true,
       "float_value": 0.2391,
       "paint_seed": 77,
+      "phase": null,
       "acquired_at": "2025-09-09T23:15:00Z"
+    },
+    {
+      "asset_id": "38211477213",
+      "market_hash_name": "★ Bayonet | Doppler (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0341,
+      "paint_seed": 690,
+      "phase": "Phase 4",
+      "acquired_at": "2026-07-03T09:05:00Z"
+    },
+    {
+      "asset_id": "38211477212",
+      "market_hash_name": "★ Bayonet | Doppler (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0183,
+      "paint_seed": 274,
+      "phase": "Phase 2",
+      "acquired_at": "2026-02-11T18:20:00Z"
     },
     {
       "asset_id": "38211477206",
@@ -60,6 +87,7 @@
       "marketable": true,
       "float_value": 0.0874,
       "paint_seed": 331,
+      "phase": null,
       "acquired_at": "2025-01-27T14:00:00Z"
     },
     {
@@ -70,6 +98,7 @@
       "marketable": true,
       "float_value": 0.1102,
       "paint_seed": 545,
+      "phase": null,
       "acquired_at": "2024-08-18T20:45:00Z"
     },
     {
@@ -80,6 +109,7 @@
       "marketable": true,
       "float_value": 0.0231,
       "paint_seed": 873,
+      "phase": null,
       "acquired_at": "2025-12-01T11:10:00Z"
     },
     {
@@ -90,6 +120,7 @@
       "marketable": true,
       "float_value": 0.0089,
       "paint_seed": 19,
+      "phase": null,
       "acquired_at": "2025-04-22T09:55:00Z"
     },
     {
@@ -100,7 +131,767 @@
       "marketable": true,
       "float_value": null,
       "paint_seed": null,
+      "phase": null,
       "acquired_at": "2023-05-21T17:00:00Z"
+    },
+    {
+      "asset_id": "38211477301",
+      "market_hash_name": "AK-47 | Vulcan (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.2252,
+      "paint_seed": 155,
+      "phase": null,
+      "acquired_at": "2025-08-03T05:40:00Z"
+    },
+    {
+      "asset_id": "38211477302",
+      "market_hash_name": "AK-47 | Bloodsport (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.102,
+      "paint_seed": 50,
+      "phase": null,
+      "acquired_at": "2025-03-27T13:25:00Z"
+    },
+    {
+      "asset_id": "38211477303",
+      "market_hash_name": "AK-47 | Neon Rider (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1684,
+      "paint_seed": 549,
+      "phase": null,
+      "acquired_at": "2025-11-13T07:10:00Z"
+    },
+    {
+      "asset_id": "38211477304",
+      "market_hash_name": "AK-47 | Slate (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0082,
+      "paint_seed": 597,
+      "phase": null,
+      "acquired_at": "2024-04-22T07:00:00Z"
+    },
+    {
+      "asset_id": "38211477305",
+      "market_hash_name": "AK-47 | Ice Coaled (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1651,
+      "paint_seed": 520,
+      "phase": null,
+      "acquired_at": "2026-03-09T09:00:00Z"
+    },
+    {
+      "asset_id": "38211477306",
+      "market_hash_name": "AK-47 | Redline (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0883,
+      "paint_seed": 89,
+      "phase": null,
+      "acquired_at": "2026-06-20T18:25:00Z"
+    },
+    {
+      "asset_id": "38211477307",
+      "market_hash_name": "M4A1-S | Hyper Beast (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.25,
+      "paint_seed": 72,
+      "phase": null,
+      "acquired_at": "2026-09-20T20:00:00Z"
+    },
+    {
+      "asset_id": "38211477308",
+      "market_hash_name": "M4A1-S | Decimator (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0903,
+      "paint_seed": 565,
+      "phase": null,
+      "acquired_at": "2026-09-13T12:40:00Z"
+    },
+    {
+      "asset_id": "38211477309",
+      "market_hash_name": "M4A1-S | Nightmare (Field-Tested)",
+      "amount": 1,
+      "tradable": false,
+      "marketable": true,
+      "float_value": 0.2479,
+      "paint_seed": 847,
+      "phase": null,
+      "acquired_at": "2025-11-13T01:10:00Z"
+    },
+    {
+      "asset_id": "38211477310",
+      "market_hash_name": "M4A1-S | Player Two (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.115,
+      "paint_seed": 971,
+      "phase": null,
+      "acquired_at": "2024-08-06T03:25:00Z"
+    },
+    {
+      "asset_id": "38211477311",
+      "market_hash_name": "M4A4 | Asiimov (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.2025,
+      "paint_seed": 643,
+      "phase": null,
+      "acquired_at": "2024-01-19T04:00:00Z"
+    },
+    {
+      "asset_id": "38211477312",
+      "market_hash_name": "M4A4 | Neo-Noir (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1163,
+      "paint_seed": 64,
+      "phase": null,
+      "acquired_at": "2026-01-03T06:40:00Z"
+    },
+    {
+      "asset_id": "38211477313",
+      "market_hash_name": "M4A4 | The Emperor (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.2824,
+      "paint_seed": 407,
+      "phase": null,
+      "acquired_at": "2025-06-20T11:40:00Z"
+    },
+    {
+      "asset_id": "38211477314",
+      "market_hash_name": "M4A4 | Desolate Space (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1632,
+      "paint_seed": 227,
+      "phase": null,
+      "acquired_at": "2025-08-16T15:25:00Z"
+    },
+    {
+      "asset_id": "38211477315",
+      "market_hash_name": "AWP | Hyper Beast (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1625,
+      "paint_seed": 880,
+      "phase": null,
+      "acquired_at": "2024-06-24T08:40:00Z"
+    },
+    {
+      "asset_id": "38211477316",
+      "market_hash_name": "AWP | Neo-Noir (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0821,
+      "paint_seed": 430,
+      "phase": null,
+      "acquired_at": "2024-09-01T06:25:00Z"
+    },
+    {
+      "asset_id": "38211477317",
+      "market_hash_name": "AWP | Wildfire (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1846,
+      "paint_seed": 121,
+      "phase": null,
+      "acquired_at": "2026-01-25T16:25:00Z"
+    },
+    {
+      "asset_id": "38211477318",
+      "market_hash_name": "AWP | Chromatic Aberration (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0397,
+      "paint_seed": 574,
+      "phase": null,
+      "acquired_at": "2024-05-17T11:10:00Z"
+    },
+    {
+      "asset_id": "38211477319",
+      "market_hash_name": "AWP | Atheris (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.3364,
+      "paint_seed": 186,
+      "phase": null,
+      "acquired_at": "2024-09-18T16:25:00Z"
+    },
+    {
+      "asset_id": "38211477320",
+      "market_hash_name": "AWP | Redline (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0798,
+      "paint_seed": 585,
+      "phase": null,
+      "acquired_at": "2026-04-26T07:40:00Z"
+    },
+    {
+      "asset_id": "38211477321",
+      "market_hash_name": "SSG 08 | Blood in the Water (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1206,
+      "paint_seed": 382,
+      "phase": null,
+      "acquired_at": "2024-04-17T15:25:00Z"
+    },
+    {
+      "asset_id": "38211477322",
+      "market_hash_name": "SSG 08 | Dragonfire (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.174,
+      "paint_seed": 730,
+      "phase": null,
+      "acquired_at": "2024-05-16T08:10:00Z"
+    },
+    {
+      "asset_id": "38211477323",
+      "market_hash_name": "USP-S | Printstream (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1662,
+      "paint_seed": 62,
+      "phase": null,
+      "acquired_at": "2025-08-26T23:25:00Z"
+    },
+    {
+      "asset_id": "38211477324",
+      "market_hash_name": "USP-S | Neo-Noir (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.119,
+      "paint_seed": 509,
+      "phase": null,
+      "acquired_at": "2025-02-08T03:10:00Z"
+    },
+    {
+      "asset_id": "38211477325",
+      "market_hash_name": "USP-S | Cortex (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0469,
+      "paint_seed": 438,
+      "phase": null,
+      "acquired_at": "2025-04-16T19:00:00Z"
+    },
+    {
+      "asset_id": "38211477326",
+      "market_hash_name": "USP-S | Orion (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0533,
+      "paint_seed": 477,
+      "phase": null,
+      "acquired_at": "2026-06-26T20:00:00Z"
+    },
+    {
+      "asset_id": "38211477327",
+      "market_hash_name": "Glock-18 | Water Elemental (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1165,
+      "paint_seed": 465,
+      "phase": null,
+      "acquired_at": "2024-07-26T22:10:00Z"
+    },
+    {
+      "asset_id": "38211477328",
+      "market_hash_name": "Glock-18 | Vogue (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0259,
+      "paint_seed": 255,
+      "phase": null,
+      "acquired_at": "2024-07-26T20:25:00Z"
+    },
+    {
+      "asset_id": "38211477329",
+      "market_hash_name": "Glock-18 | Bullet Queen (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.3315,
+      "paint_seed": 716,
+      "phase": null,
+      "acquired_at": "2026-07-15T12:00:00Z"
+    },
+    {
+      "asset_id": "38211477330",
+      "market_hash_name": "Glock-18 | Gamma Doppler (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0535,
+      "paint_seed": 84,
+      "phase": "Phase 1",
+      "acquired_at": "2024-03-01T04:40:00Z"
+    },
+    {
+      "asset_id": "38211477331",
+      "market_hash_name": "Glock-18 | Gamma Doppler (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0399,
+      "paint_seed": 538,
+      "phase": "Emerald",
+      "acquired_at": "2024-10-27T19:40:00Z"
+    },
+    {
+      "asset_id": "38211477332",
+      "market_hash_name": "Desert Eagle | Printstream (Minimal Wear)",
+      "amount": 1,
+      "tradable": false,
+      "marketable": true,
+      "float_value": 0.1096,
+      "paint_seed": 352,
+      "phase": null,
+      "acquired_at": "2025-03-18T17:10:00Z"
+    },
+    {
+      "asset_id": "38211477333",
+      "market_hash_name": "Desert Eagle | Code Red (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.3169,
+      "paint_seed": 295,
+      "phase": null,
+      "acquired_at": "2026-11-04T16:10:00Z"
+    },
+    {
+      "asset_id": "38211477334",
+      "market_hash_name": "Desert Eagle | Kumicho Dragon (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0422,
+      "paint_seed": 75,
+      "phase": null,
+      "acquired_at": "2024-04-01T08:10:00Z"
+    },
+    {
+      "asset_id": "38211477335",
+      "market_hash_name": "Desert Eagle | Mecha Industries (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.081,
+      "paint_seed": 429,
+      "phase": null,
+      "acquired_at": "2024-10-11T08:40:00Z"
+    },
+    {
+      "asset_id": "38211477336",
+      "market_hash_name": "P250 | Asiimov (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1893,
+      "paint_seed": 351,
+      "phase": null,
+      "acquired_at": "2024-06-15T21:40:00Z"
+    },
+    {
+      "asset_id": "38211477337",
+      "market_hash_name": "P250 | See Ya Later (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.012,
+      "paint_seed": 501,
+      "phase": null,
+      "acquired_at": "2026-03-18T04:00:00Z"
+    },
+    {
+      "asset_id": "38211477338",
+      "market_hash_name": "MP9 | Starlight Protector (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.104,
+      "paint_seed": 986,
+      "phase": null,
+      "acquired_at": "2024-10-01T04:10:00Z"
+    },
+    {
+      "asset_id": "38211477339",
+      "market_hash_name": "MP9 | Hydra (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.303,
+      "paint_seed": 783,
+      "phase": null,
+      "acquired_at": "2026-02-18T01:25:00Z"
+    },
+    {
+      "asset_id": "38211477340",
+      "market_hash_name": "MAC-10 | Neon Rider (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0388,
+      "paint_seed": 809,
+      "phase": null,
+      "acquired_at": "2026-09-16T03:00:00Z"
+    },
+    {
+      "asset_id": "38211477341",
+      "market_hash_name": "MAC-10 | Stalker (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.3499,
+      "paint_seed": 322,
+      "phase": null,
+      "acquired_at": "2025-01-25T03:40:00Z"
+    },
+    {
+      "asset_id": "38211477342",
+      "market_hash_name": "P90 | Asiimov (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0978,
+      "paint_seed": 359,
+      "phase": null,
+      "acquired_at": "2024-08-11T19:10:00Z"
+    },
+    {
+      "asset_id": "38211477343",
+      "market_hash_name": "★ Karambit | Doppler (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0412,
+      "paint_seed": 594,
+      "phase": "Phase 1",
+      "acquired_at": "2025-09-18T15:10:00Z"
+    },
+    {
+      "asset_id": "38211477344",
+      "market_hash_name": "★ Karambit | Doppler (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0546,
+      "paint_seed": 71,
+      "phase": "Phase 3",
+      "acquired_at": "2025-09-07T14:10:00Z"
+    },
+    {
+      "asset_id": "38211477345",
+      "market_hash_name": "★ Karambit | Tiger Tooth (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0574,
+      "paint_seed": 968,
+      "phase": null,
+      "acquired_at": "2025-08-11T02:10:00Z"
+    },
+    {
+      "asset_id": "38211477346",
+      "market_hash_name": "★ Karambit | Slaughter (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0925,
+      "paint_seed": 714,
+      "phase": null,
+      "acquired_at": "2024-11-10T03:10:00Z"
+    },
+    {
+      "asset_id": "38211477347",
+      "market_hash_name": "★ Butterfly Knife | Doppler (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0458,
+      "paint_seed": 63,
+      "phase": "Phase 2",
+      "acquired_at": "2026-11-12T04:25:00Z"
+    },
+    {
+      "asset_id": "38211477348",
+      "market_hash_name": "★ Butterfly Knife | Marble Fade (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0503,
+      "paint_seed": 318,
+      "phase": null,
+      "acquired_at": "2025-04-24T03:40:00Z"
+    },
+    {
+      "asset_id": "38211477349",
+      "market_hash_name": "★ Butterfly Knife | Night (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.2983,
+      "paint_seed": 698,
+      "phase": null,
+      "acquired_at": "2024-11-27T07:10:00Z"
+    },
+    {
+      "asset_id": "38211477350",
+      "market_hash_name": "★ Butterfly Knife",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2026-07-11T13:10:00Z"
+    },
+    {
+      "asset_id": "38211477351",
+      "market_hash_name": "★ M9 Bayonet | Lore (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.3378,
+      "paint_seed": 292,
+      "phase": null,
+      "acquired_at": "2024-06-01T10:40:00Z"
+    },
+    {
+      "asset_id": "38211477352",
+      "market_hash_name": "★ M9 Bayonet | Damascus Steel (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0493,
+      "paint_seed": 909,
+      "phase": null,
+      "acquired_at": "2024-07-11T16:25:00Z"
+    },
+    {
+      "asset_id": "38211477353",
+      "market_hash_name": "★ Sport Gloves | Amphibious (Minimal Wear)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.1228,
+      "paint_seed": 24,
+      "phase": null,
+      "acquired_at": "2024-02-26T07:00:00Z"
+    },
+    {
+      "asset_id": "38211477354",
+      "market_hash_name": "★ Specialist Gloves | Fade (Field-Tested)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.3646,
+      "paint_seed": 364,
+      "phase": null,
+      "acquired_at": "2025-01-25T05:25:00Z"
+    },
+    {
+      "asset_id": "38211477355",
+      "market_hash_name": "★ Specialist Gloves | Crimson Kimono (Well-Worn)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.3931,
+      "paint_seed": 120,
+      "phase": null,
+      "acquired_at": "2025-11-27T08:40:00Z"
+    },
+    {
+      "asset_id": "38211477356",
+      "market_hash_name": "Sticker | Natus Vincere (Holo) | Paris 2023",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2026-10-16T22:25:00Z"
+    },
+    {
+      "asset_id": "38211477357",
+      "market_hash_name": "Sticker | s1mple | Paris 2023",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2024-03-14T02:25:00Z"
+    },
+    {
+      "asset_id": "38211477358",
+      "market_hash_name": "Sticker | Crown (Foil)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2026-02-26T08:00:00Z"
+    },
+    {
+      "asset_id": "38211477359",
+      "market_hash_name": "StatTrak™ AWP | Asiimov (Field-Tested)",
+      "amount": 1,
+      "tradable": false,
+      "marketable": true,
+      "float_value": 0.2636,
+      "paint_seed": 224,
+      "phase": null,
+      "acquired_at": "2024-02-09T03:40:00Z"
+    },
+    {
+      "asset_id": "38211477360",
+      "market_hash_name": "Souvenir AWP | Safari Mesh (Field-Tested)",
+      "amount": 1,
+      "tradable": false,
+      "marketable": true,
+      "float_value": 0.3256,
+      "paint_seed": 133,
+      "phase": null,
+      "acquired_at": "2026-07-09T19:10:00Z"
+    },
+    {
+      "asset_id": "38211477361",
+      "market_hash_name": "StatTrak™ M4A4 | Neo-Noir (Field-Tested)",
+      "amount": 1,
+      "tradable": false,
+      "marketable": true,
+      "float_value": 0.3189,
+      "paint_seed": 408,
+      "phase": null,
+      "acquired_at": "2026-04-04T05:25:00Z"
+    },
+    {
+      "asset_id": "38211477362",
+      "market_hash_name": "Revolution Case",
+      "amount": 12,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2024-05-21T09:10:00Z"
+    },
+    {
+      "asset_id": "38211477363",
+      "market_hash_name": "Fracture Case",
+      "amount": 8,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2026-11-06T08:25:00Z"
+    },
+    {
+      "asset_id": "38211477364",
+      "market_hash_name": "Dreams & Nightmares Case",
+      "amount": 5,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2025-01-01T00:10:00Z"
+    },
+    {
+      "asset_id": "38211477365",
+      "market_hash_name": "Recoil Case",
+      "amount": 4,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2024-08-04T21:40:00Z"
+    },
+    {
+      "asset_id": "38211477366",
+      "market_hash_name": "Sir Bloody Miami Darryl | The Professionals",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2026-07-17T09:10:00Z"
+    },
+    {
+      "asset_id": "38211477367",
+      "market_hash_name": "Special Agent Ava | FBI",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2025-04-27T22:10:00Z"
+    },
+    {
+      "asset_id": "38211477368",
+      "market_hash_name": "Charm | Lil' Ava",
+      "amount": 1,
+      "tradable": false,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2025-01-27T04:00:00Z"
+    },
+    {
+      "asset_id": "38211477369",
+      "market_hash_name": "Music Kit | TWERL and Ekko & Sidetrack, Under Bright Lights",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": null,
+      "paint_seed": null,
+      "phase": null,
+      "acquired_at": "2026-05-14T05:00:00Z"
     },
     {
       "asset_id": "38211477211",
@@ -110,6 +901,7 @@
       "marketable": true,
       "float_value": null,
       "paint_seed": null,
+      "phase": null,
       "acquired_at": "2026-11-30T22:00:00Z"
     }
   ]

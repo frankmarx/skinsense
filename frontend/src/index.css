@@ -12,6 +12,7 @@
   --text-secondary: #5b6475;
   --border-color: #e2e5ec;
   --border-strong: #c9ceda;
+  --spinner-color: #c3c8d3;
   --accent-color: #2f6f99;
   --accent-hover: #24597c;
   --accent-soft: rgba(47, 111, 153, 0.1);
@@ -46,6 +47,7 @@
   --text-secondary: #98a1b3;
   --border-color: #262c3a;
   --border-strong: #343c4e;
+  --spinner-color: #4a5368;
   --accent-color: #a8d5f0;
   --accent-hover: #c3e6fa;
   --accent-soft: rgba(168, 213, 240, 0.12);
@@ -125,11 +127,11 @@ select {
 .page-header {
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 28px;
 }
+.page-header__text { flex: 1; min-width: 0; }
+.page-header__action { flex: none; display: flex; gap: 8px; }
 
 .eyebrow {
   display: block;
@@ -194,6 +196,7 @@ select {
 .btn-ghost:hover { color: var(--text-primary); background: var(--accent-soft); }
 
 .btn-icon {
+  position: relative;
   width: 38px;
   padding: 0;
 }
@@ -246,10 +249,23 @@ select {
 }
 .brand-accent { color: var(--accent-color); }
 
-.btn-icon.is-active {
+.btn-icon.is-active,
+.btn-icon[aria-pressed='true'] {
   color: var(--accent-color);
   border-color: var(--accent-color);
 }
+/* On the button's corner. */
+.btn-icon__dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent-color);
+}
+/* A button that stays on is lit up. */
+.btn-icon[aria-pressed='true'] { background: var(--accent-soft); }
 
 /* Header dropdown menus (pages and profile) */
 .site-header__menus { display: flex; gap: 8px; }
@@ -325,52 +341,50 @@ select {
 }
 
 /* Sidebar (inventory filters, views list) */
-.sidebar-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; }
+.sidebar-layout {
+  display: grid;
+  grid-template: 'sidebar header' auto 'sidebar content' 1fr / 248px minmax(0, 1fr);
+  column-gap: 24px;
+}
+.sidebar-layout--collapsed { grid-template: 'header' auto 'content' 1fr / minmax(0, 1fr); }
+.sidebar-layout__header { grid-area: header; }
 .sidebar {
+  grid-area: sidebar;
   position: sticky;
   top: calc(var(--header-height) + 24px);
   align-self: start;
   display: flex;
   flex-direction: column;
   gap: 24px;
-  max-height: calc(100vh - var(--header-height) - 48px);
+  /* Full height even when it's short or still loading. */
+  height: calc(100vh - var(--header-height) - 64px);
   overflow-y: auto;
   padding: 20px 16px;
   border: 1px solid var(--border-color);
   border-radius: var(--radius);
   background: var(--bg-secondary);
 }
+.sidebar[hidden] { display: none; }
+/* Dark checkboxes and scrollbar. */
+[data-theme='dark'] .sidebar { color-scheme: dark; }
+/* At least as tall as the sidebar, so a spinner sits mid-screen. */
+.sidebar-layout__content { grid-area: content; display: flex; flex-direction: column; min-height: calc(100vh - var(--header-height) - 104px); }
 .sidebar .input { width: 100%; }
-.sidebar__title {
-  margin-bottom: 10px;
+.sidebar__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+/* Small capitals over a group: sidebar sections, lists in a card. */
+.group-label {
   font-size: 0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-secondary);
 }
-.sidebar__list { display: flex; flex-direction: column; gap: 2px; }
-.sidebar__item {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: none;
-  font-size: 0.875rem;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-.sidebar__item:hover { background: var(--accent-soft); }
-.sidebar__item[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-color); }
-.sidebar__count { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.sidebar__action { min-height: 0; padding: 2px 8px; font-size: 0.75rem; }
+/* No room beside the content. The same width is in useSidebarShown.js. */
 @media (max-width: 899px) {
-  .sidebar-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .sidebar { position: static; max-height: none; }
-  .sidebar__list { flex-direction: row; flex-wrap: wrap; gap: 8px; }
-  .sidebar__item { border-color: var(--border-color); }
+  .sidebar-layout:not(.sidebar-layout--collapsed) {
+    grid-template: 'header' auto 'sidebar' auto 'content' 1fr / minmax(0, 1fr);
+  }
+  .sidebar { position: static; height: auto; margin-bottom: 28px; }
 }
 
 /* D W M Y buttons */
@@ -384,10 +398,20 @@ select {
 :root:not([data-theme='dark']) .price-change--up { color: #12804f; }
 :root:not([data-theme='dark']) .price-change--down { color: #c53030; }
 
-/* Card grid */
+/* Cards */
+.card,
+.panel {
+  padding: 20px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+}
+/* Cards that rise a little when pointed at. */
+.card--lift { transition: border-color 0.2s ease, transform 0.2s ease; }
+.card--lift:hover { border-color: var(--border-strong); transform: translateY(-2px); }
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 16px;
 }
 
@@ -417,13 +441,7 @@ select {
 .tab[aria-selected='true'],
 .tab[aria-current='page'] { color: var(--text-primary); border-bottom-color: var(--accent-color); }
 
-.panel {
-  padding: 20px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius);
-  background: var(--bg-secondary);
-  margin-bottom: 24px;
-}
+.panel { margin-bottom: 24px; }
 .panel-title {
   display: flex;
   justify-content: space-between;
@@ -471,11 +489,17 @@ select {
 :root:not([data-theme='dark']) .status-text--completed { color: #138a5a; }
 :root:not([data-theme='dark']) .status-text--failed { color: #c53030; }
 
-/* Base keyframe spinner animation */
+/* Spinner (a karambit silhouette) */
+.spinner { display: inline-block; flex: none; color: var(--spinner-color); animation: spin 0.6s linear infinite; }
+.spinner svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.spinner-center { flex: 1; display: grid; place-items: center; min-height: 160px; }
+/* Backwards, so the point of the blade leads. */
 @keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+  to { transform: rotate(-360deg); }
 }
-.spinner {
-  animation: spin 1s linear infinite;
+@keyframes pulse {
+  50% { opacity: 0.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: pulse 2s ease-in-out infinite; }
 }

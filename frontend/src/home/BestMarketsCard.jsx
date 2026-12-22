@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAsyncData } from '../hooks/useAsyncData';
-import { formatDollars } from '../utils/format';
+import { formatDollars, formatItemName } from '../utils/format';
 import { HomeCard } from './HomeCard';
 import { loadBestMarkets } from './homeSource';
 
@@ -14,7 +14,7 @@ export function BestMarketsCard() {
           <p className="muted">Cheapest current listing on each marketplace, before fees.</p>
           <ul className="home-list">
             {items.map((item) => (
-              <BestMarketItem key={item.market_hash_name} item={item} />
+              <BestMarketItem key={formatItemName(item)} item={item} />
             ))}
           </ul>
         </>
@@ -27,7 +27,7 @@ function BestMarketItem({ item }) {
   const [best, ...others] = [...item.offers].sort((a, b) => b.lowest_price - a.lowest_price);
   return (
     <li>
-      <p className="home-list__name">{item.market_hash_name}</p>
+      <p className="home-list__name">{formatItemName(item)}</p>
       <p className="home-list__row best-market">
         <span>{best.marketplace}</span>
         <span>{formatDollars(best.lowest_price)}</span>

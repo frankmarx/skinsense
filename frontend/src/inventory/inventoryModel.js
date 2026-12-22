@@ -2,6 +2,8 @@
  * Pure helpers that turn raw inventory entries into what the inventory page shows.
  */
 
+import { itemPath } from '../filters/filterTreeModel';
+
 /** Placeholders the backend parser stores when a name has no finish or wear. */
 const PLACEHOLDERS = new Set(['Default', 'Unknown']);
 
@@ -10,6 +12,13 @@ const masterValue = (value) => (value == null || PLACEHOLDERS.has(value) ? null 
 
 /** Type label for items the item master has no type for. */
 const OTHER_TYPE = 'Other';
+
+/** What players call a knife with no finish. */
+const NO_FINISH_KNIFE = 'Vanilla';
+
+/** Doppler and Gamma Doppler come in phases, which the item's name leaves out. */
+const hasPhases = (finish) => /Doppler$/.test(finish ?? '');
+const UNKNOWN_PHASE = 'Unknown phase';
 
 /** Market-name prefixes that mark an item's variant. */
 const STATTRAK = 'StatTrak™ ';
@@ -45,45 +54,41 @@ export function parseMarketHashName(name) {
  * (item_master.full_name, matched exactly, as the ETLs do).
  *
  * Returns one row per entry with display fields: { ...entry, itemId,
- * itemType, typeLabel ("Other" when there is no itemType), baseItem, finish, wear, statTrak, souvenir, inItemMaster }.
- * Item master values win; the parsed name fills in for unmatched items.
+ * itemType, baseItem, finish, phase, wear, statTrak, souvenir, inItemMaster,
+ * path }. Item master values win; the parsed name fills in for unmatched items.
+ * `path` is the row's place in the filter tree (filterTreeModel.js), under "Other"
+ * when it has no item type.
  */
 export function joinWithItemMaster(entries, itemMaster) {
   const byName = new Map(itemMaster.map((item) => [item.full_name, item]));
   return entries.map((entry) => {
     const parsed = parseMarketHashName(entry.market_hash_name);
     const master = byName.get(entry.market_hash_name);
+    const itemType = master?.item_type ?? null;
+    const baseItem = master?.base_item ?? parsed.baseItem;
+    const finish =
+      masterValue(master?.finish) ??
+      parsed.finish ??
+      (entry.market_hash_name.startsWith(STAR) ? NO_FINISH_KNIFE : null);
+    const phase = entry.phase ?? (hasPhases(finish) ? UNKNOWN_PHASE : null);
     return {
       ...entry,
       itemId: master?.item_id ?? null,
-      itemType: master?.item_type ?? null,
-      typeLabel: master?.item_type ?? OTHER_TYPE,
-      baseItem: master?.base_item ?? parsed.baseItem,
-      finish: masterValue(master?.finish) ?? parsed.finish,
+      itemType,
+      baseItem,
+      finish,
+      phase,
       wear: masterValue(master?.wear) ?? parsed.wear,
       statTrak: master?.stat_track ?? parsed.statTrak,
       souvenir: parsed.souvenir,
       inItemMaster: Boolean(master),
+      path: itemPath({ itemType: itemType ?? OTHER_TYPE, baseItem, finish, phase }),
     };
   });
 }
 
-/** How many items the user owns of each type, by name: [{ type, count }]. */
-export function countByType(rows) {
-  const counts = new Map();
-  rows.forEach((row) => counts.set(row.typeLabel, (counts.get(row.typeLabel) ?? 0) + row.amount));
-  return [...counts]
-    .map(([type, count]) => ({ type, count }))
-    .sort((a, b) => a.type.localeCompare(b.type));
-}
-
-/** Rows of one item type (`typeLabel`); every row when `type` is null. */
-export function filterByType(rows, type) {
-  return type ? rows.filter((row) => row.typeLabel === type) : rows;
-}
-
 /** Case-insensitive search over the full market name. */
-export function filterInventory(rows, query) {
+export function searchInventory(rows, query) {
   const q = query.trim().toLowerCase();
   if (!q) return rows;
   return rows.filter((row) => row.market_hash_name.toLowerCase().includes(q));

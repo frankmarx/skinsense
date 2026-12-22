@@ -58,6 +58,7 @@ skinsense/
         ├── api/            # Authenticated fetch helper
         ├── pages/          # Account, settings and Control Center pages
         ├── hooks/          # Shared hooks
+        ├── filters/        # Checkbox filter tree, for any list of items
         ├── home/           # Home page cards (mock JSON for now)
         ├── inventory/      # The user's inventory (mock JSON for now)
         ├── admin/          # Control Center (admins only)

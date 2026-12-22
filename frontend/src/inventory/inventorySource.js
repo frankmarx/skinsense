@@ -8,7 +8,7 @@
  *
  * Shape (one entry per Steam asset; see docs/reference/inventory.md):
  *   { steam_id, fetched_at, items: [{ asset_id, market_hash_name, amount,
- *     tradable, marketable, float_value, paint_seed, acquired_at }] }
+ *     tradable, marketable, float_value, paint_seed, phase, acquired_at }] }
  */
 import mockInventory from './mockInventory.json';
 import mockItemPrices from './mockItemPrices.json';
@@ -20,8 +20,8 @@ export async function loadInventory() {
 
 /**
  * Returns today's price of each item the user owns, also spoofed for now:
- * { as_of, items: [{ market_hash_name, price }] }. `price` is for one copy,
- * the lowest across marketplaces.
+ * { as_of, items: [{ market_hash_name, phase, price }] }. `price` is for one
+ * copy, the lowest across marketplaces.
  */
 export async function loadItemPrices() {
   return mockItemPrices;
