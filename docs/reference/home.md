@@ -2,7 +2,7 @@
 
 `/home` shows three cards about the signed-in user's inventory. Each reads a spoofed JSON file in `frontend/src/home/` for now. The files are the guide for the queries that will replace them: keep the shapes, and only the functions in `homeSource.js` change.
 
-Prices are USD dollars and days are UTC dates (`YYYY-MM-DD`). `as_of` is the latest day with prices, which is not always today: prices load once a day ([jobs.md](jobs.md)).
+An item is its `market_hash_name` plus `phase` (null unless it's a Doppler), because phases of one name sell for very different prices. Prices are USD dollars and days are UTC dates (`YYYY-MM-DD`). `as_of` is the latest day with prices, which is not always today: prices load once a day ([jobs.md](jobs.md)).
 
 ## Ranges
 
@@ -22,20 +22,20 @@ Overview and Big Movers hold one block per range, under `ranges`:
   "as_of": "2026-12-21",
   "ranges": {
     "D": {
-      "start_value": 5328.57,
-      "end_value": 5332.91,
-      "change": 4.34,
-      "change_pct": 0.08,
+      "start_value": 6273.21,
+      "end_value": 6296.41,
+      "change": 23.2,
+      "change_pct": 0.37,
       "points": [
-        { "day": "2026-12-20", "value": 5328.57 },
-        { "day": "2026-12-21", "value": 5332.91 }
+        { "day": "2026-12-20", "value": 6273.21 },
+        { "day": "2026-12-21", "value": 6296.41 }
       ]
     }
   }
 }
 ```
 
-`value` is the whole inventory on that day: each item's price x its `amount`, added up. `start_value` and `end_value` are the first and last points. `change_pct` is a percent (0.08 means 0.08%).
+`value` is the whole inventory on that day: each item's price x its `amount`, added up. `start_value` and `end_value` are the first and last points. `change_pct` is a percent (0.37 means 0.37%).
 
 ## Big Movers: `mockBigMovers.json`
 
@@ -45,11 +45,12 @@ Overview and Big Movers hold one block per range, under `ranges`:
   "end_day": "2026-12-21",
   "up": [
     {
-      "market_hash_name": "★ Karambit | Fade (Factory New)",
-      "start_price": 1830.7,
-      "end_price": 1846.0,
-      "change": 15.3,
-      "change_pct": 0.84
+      "market_hash_name": "★ Sport Gloves | Vice (Field-Tested)",
+      "phase": null,
+      "start_price": 891.61,
+      "end_price": 912.4,
+      "change": 20.79,
+      "change_pct": 2.33
     }
   ],
   "down": []
@@ -66,6 +67,7 @@ Overview and Big Movers hold one block per range, under `ranges`:
   "items": [
     {
       "market_hash_name": "★ Karambit | Fade (Factory New)",
+      "phase": null,
       "offers": [
         { "marketplace": "Skinport", "lowest_price": 1978.5 },
         { "marketplace": "CSFloat", "lowest_price": 1889.0 }

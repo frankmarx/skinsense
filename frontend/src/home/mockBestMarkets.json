@@ -3,6 +3,7 @@
   "items": [
     {
       "market_hash_name": "★ Karambit | Fade (Factory New)",
+      "phase": null,
       "offers": [
         { "marketplace": "Skinport", "lowest_price": 1978.5 },
         { "marketplace": "CSFloat", "lowest_price": 1889.0 },
@@ -11,6 +12,7 @@
     },
     {
       "market_hash_name": "Glock-18 | Fade (Factory New)",
+      "phase": null,
       "offers": [
         { "marketplace": "CSFloat", "lowest_price": 1462.0 },
         { "marketplace": "Skinport", "lowest_price": 1449.99 },
@@ -19,6 +21,7 @@
     },
     {
       "market_hash_name": "★ Sport Gloves | Vice (Field-Tested)",
+      "phase": null,
       "offers": [
         { "marketplace": "Skinport", "lowest_price": 968.2 },
         { "marketplace": "market.csgo.com", "lowest_price": 931.75 },

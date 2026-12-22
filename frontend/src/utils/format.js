@@ -29,3 +29,6 @@ export const formatDay = (day) => shortDay.format(new Date(day));
 
 /** "2026-12-21" -> "Dec 21, 2026" */
 export const formatFullDay = (day) => fullDay.format(new Date(day));
+
+/** An item's name with its phase, which market names leave out: "★ Bayonet | Doppler (Factory New), Phase 2". */
+export const formatItemName = ({ market_hash_name: name, phase }) => (phase ? `${name}, ${phase}` : name);

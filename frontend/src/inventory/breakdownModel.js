@@ -1,27 +1,65 @@
 /**
- * Pure helpers for the inventory breakdown: value per item type, and the
- * treemap layout that draws it.
+ * Pure helpers for the inventory breakdown: which tiles it shows for the
+ * checked filters, and the treemap layout that draws them.
  */
+import { isChecked } from '../filters/filterSelection';
+import { idDepth, idTrail, pathId } from '../filters/filterTreeModel';
 
-/** Smallest share of the square a type is drawn at, so cheap types can still be seen and clicked. */
+/** Smallest share of the square a tile is drawn at, so cheap ones can still be seen and clicked. */
 const MIN_DRAWN_SHARE = 0.02;
 
+/** Most tiles drawn at once; the cheapest beyond this are put together in one. */
+const MAX_TILES = 16;
+
+/** Prices are per name and phase: a Ruby and a Phase 2 share a name but not a price. */
+const priceKey = ({ market_hash_name: name, phase }) => JSON.stringify([name, phase ?? null]);
+
 /**
- * Totals the value of joinWithItemMaster rows by item type. `prices` is
- * [{ market_hash_name, price }]. Returns [{ type, value, share }], most
- * valuable first; `share` is 0 to 1. Items without a price count as 0.
+ * What each joinWithItemMaster row is worth: [{ path, value }]. `prices` is
+ * [{ market_hash_name, phase, price }]. Items without a price count as 0.
  */
-export function valueByType(rows, prices) {
-  const priceByName = new Map(prices.map((item) => [item.market_hash_name, item.price]));
-  const totals = new Map();
-  rows.forEach((row) => {
-    const value = (priceByName.get(row.market_hash_name) ?? 0) * row.amount;
-    totals.set(row.typeLabel, (totals.get(row.typeLabel) ?? 0) + value);
-  });
-  const total = [...totals.values()].reduce((sum, value) => sum + value, 0);
-  return [...totals]
-    .map(([type, value]) => ({ type, value, share: total ? value / total : 0 }))
+export function valueItems(rows, prices) {
+  const priceByKey = new Map(prices.map((item) => [priceKey(item), item.price]));
+  return rows.map((row) => ({
+    path: row.path,
+    value: (priceByKey.get(priceKey(row)) ?? 0) * row.amount,
+  }));
+}
+
+/**
+ * The breakdown's tiles for a selection (filterSelection.js), most valuable
+ * first. They split at the deepest checked level, inside the item types that
+ * have something checked; with nothing checked, they are all the item types.
+ *
+ * Each is { id, path, value, share, checked }. `share` is out of the whole
+ * inventory, 0 to 1, so it doesn't change with the filters.
+ */
+export function breakdownTiles(items, selection) {
+  const depth = Math.max(1, ...selection.map(idDepth));
+  const touchedTypes = selection.map((id) => idTrail(id)[0]);
+  const total = items.reduce((sum, item) => sum + item.value, 0);
+
+  const tiles = new Map();
+  items
+    .filter(({ path }) => depth === 1 || touchedTypes.includes(pathId(path.slice(0, 1))))
+    .forEach(({ path, value }) => {
+      const tilePath = path.slice(0, depth);
+      const id = pathId(tilePath);
+      const tile = tiles.get(id) ?? { id, path: tilePath, value: 0, checked: isChecked(selection, id) };
+      tiles.set(id, { ...tile, value: tile.value + value });
+    });
+  return [...tiles.values()]
+    .map((tile) => ({ ...tile, share: total ? tile.value / total : 0 }))
     .sort((a, b) => b.value - a.value);
+}
+
+/**
+ * Splits tiles into the ones to draw on their own and the cheapest `rest`,
+ * which is empty unless there are more than MAX_TILES.
+ */
+export function splitSmallest(tiles) {
+  if (tiles.length <= MAX_TILES) return { shown: tiles, rest: [] };
+  return { shown: tiles.slice(0, MAX_TILES - 1), rest: tiles.slice(MAX_TILES - 1) };
 }
 
 /** The worst width-to-height ratio in a strip of tiles `length` long (1 is square). */
@@ -34,20 +72,21 @@ function worstRatio(areas, length) {
 }
 
 /**
- * Squarified treemap: places one tile per type in a width x height box, with
- * tiles as close to square as possible. Returns the types in order, each with
- * { left, top, width, height } in percent of the box.
+ * Squarified treemap: lays `values` (largest first) out in a width x height
+ * box, as close to square as possible. Returns one { left, top, width,
+ * height } per value, in percent of the box.
  */
-export function treemapTiles(types, width, height) {
-  const weights = types.map((entry) => Math.max(entry.share, MIN_DRAWN_SHARE));
+export function treemapLayout(values, width, height) {
+  const total = values.reduce((sum, value) => sum + value, 0) || 1;
+  const weights = values.map((value) => Math.max(value / total, MIN_DRAWN_SHARE));
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
   const areas = weights.map((weight) => (weight / totalWeight) * width * height);
 
-  const tiles = [];
-  let box = { x: 0, y: 0, width, height };
-  while (tiles.length < types.length) {
-    const start = tiles.length;
-    const length = Math.min(box.width, box.height);
+  const boxes = [];
+  let free = { x: 0, y: 0, width, height };
+  while (boxes.length < areas.length) {
+    const start = boxes.length;
+    const length = Math.min(free.width, free.height);
     let end = start + 1;
     while (
       end < areas.length &&
@@ -56,16 +95,15 @@ export function treemapTiles(types, width, height) {
       end += 1;
     }
 
-    // Lay the strip along the box's shorter side, then carry on in what's left.
+    // Lay the strip along the free space's shorter side, then carry on in what's left.
     const depth = areas.slice(start, end).reduce((sum, area) => sum + area, 0) / length;
-    const vertical = box.width >= box.height;
+    const vertical = free.width >= free.height;
     let offset = 0;
     for (let i = start; i < end; i += 1) {
       const side = areas[i] / depth;
-      const x = vertical ? box.x : box.x + offset;
-      const y = vertical ? box.y + offset : box.y;
-      tiles.push({
-        ...types[i],
+      const x = vertical ? free.x : free.x + offset;
+      const y = vertical ? free.y + offset : free.y;
+      boxes.push({
         left: (x / width) * 100,
         top: (y / height) * 100,
         width: ((vertical ? depth : side) / width) * 100,
@@ -73,9 +111,9 @@ export function treemapTiles(types, width, height) {
       });
       offset += side;
     }
-    box = vertical
-      ? { ...box, x: box.x + depth, width: box.width - depth }
-      : { ...box, y: box.y + depth, height: box.height - depth };
+    free = vertical
+      ? { ...free, x: free.x + depth, width: free.width - depth }
+      : { ...free, y: free.y + depth, height: free.height - depth };
   }
-  return tiles;
+  return boxes;
 }

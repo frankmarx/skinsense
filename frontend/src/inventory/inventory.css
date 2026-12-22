@@ -56,6 +56,7 @@
   background: color-mix(in srgb, var(--treemap-strong) var(--strength), var(--treemap-soft));
   transition: opacity 0.2s ease, filter 0.2s ease;
 }
+.breakdown__tile[aria-disabled] { cursor: default; }
 .breakdown__tile:hover { filter: brightness(1.12); }
 .breakdown__tile:focus-visible { outline-offset: -4px; outline-color: var(--text-primary); }
 .breakdown__tile.is-dimmed { opacity: 0.35; }
@@ -64,16 +65,21 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   color: var(--text-primary); line-height: 1.3; text-align: center;
 }
-.breakdown__type { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: 0.875rem; }
+.breakdown__name, .breakdown__context { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.breakdown__name { font-weight: 600; font-size: 0.875rem; }
+.breakdown__context { font-size: 0.75rem; }
 .breakdown__share { font-size: 0.75rem; }
 /* Tiles too small for text show it in the card's header instead. */
 @container (max-width: 51px) or (max-height: 27px) {
   .breakdown__label { display: none; }
 }
+@container (max-height: 63px) {
+  .breakdown__context { display: none; }
+}
 @container (max-height: 47px) {
   .breakdown__share { display: none; }
 }
 /* Below this width the grid has one column, so there is nothing to span. */
-@media (max-width: 523px) {
+@media (max-width: 503px) {
   .breakdown { grid-column: auto; grid-row: auto; }
 }

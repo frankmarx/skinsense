@@ -4,7 +4,7 @@ import React from 'react';
 const formatFloat = (value) => (value == null ? null : value.toFixed(4));
 
 /**
- * One inventory item as a card: name, finish, wear, variant tags, float
+ * One inventory item as a card: name, finish, phase, wear, variant tags, float
  * and paint seed, quantity, and whether it can be traded.
  *
  * `row` is one entry from joinWithItemMaster (inventoryModel.js).
@@ -21,6 +21,7 @@ export function InventoryCard({ row }) {
         {row.finish ?? row.baseItem}
       </h3>
       <div className="inventory-card__tags">
+        {row.phase && <span className="inventory-tag">{row.phase}</span>}
         {row.wear && <span className="inventory-tag">{row.wear}</span>}
         {row.statTrak && <span className="inventory-tag inventory-tag--stattrak">StatTrak™</span>}
         {row.souvenir && <span className="inventory-tag inventory-tag--souvenir">Souvenir</span>}

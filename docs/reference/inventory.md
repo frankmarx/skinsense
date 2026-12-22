@@ -8,14 +8,34 @@
 - `useInventory.js` loads it once per sign-in.
 - `useItemMasterLookup.js` fetches the `item_master` rows for the inventory's names only, through `POST /skin-data/items/lookup` ([api.md](api.md)), in batches of 1000.
 - `inventoryModel.js` `joinWithItemMaster()` matches each item to those rows by `market_hash_name` = `full_name` (exact match, as the ETLs do). Items with no match still show, marked "Not in item master yet".
-- `loadItemPrices()` returns today's price per item, also spoofed ([`mockItemPrices.json`](../../frontend/src/inventory/mockItemPrices.json)): the lowest price across marketplaces, for one copy.
-- `InventoryPage.jsx` renders the grid, with the search box and item type list in the sidebar (`InventoryFilters.jsx`); `InventoryCard.jsx` renders one item.
+- `loadItemPrices()` returns today's price per item and phase, also spoofed ([`mockItemPrices.json`](../../frontend/src/inventory/mockItemPrices.json)): the lowest price across marketplaces, for one copy.
+- `InventoryPage.jsx` renders the grid, with the search box and filter tree in the sidebar (`InventoryFilters.jsx`); `InventoryCard.jsx` renders one item.
+
+## Filters
+
+The sidebar's checkbox tree goes Item Type, Base Item, Finish, Phase. The code is in `frontend/src/filters/` and knows nothing about inventories, so other pages can use it with any list of items.
+
+- **Levels:** an item skips levels it doesn't have (a case has no finish) or that repeat the one above (a sticker's type and base item are both "Sticker"). Items the item master has no type for are under "Other", knives without a finish are "Vanilla", and a Doppler whose phase isn't known is "Unknown phase".
+- **Checkboxes:** checking a node checks everything under it. A dash means only part of it is checked. Checking everything under a node one by one is the same as checking the node.
+- **Matching:** an item shows if any checked node contains it. With nothing checked, everything shows.
+- **URL:** the checked nodes are kept in the address (`/inventory?filter=Pistol&filter=Rifle/AK-47`).
+
+Wear, StatTrak and Souvenir are not in the tree because they apply across it.
 
 ## Breakdown
 
-The square at the top left shows the inventory's value by item type (`InventoryBreakdown.jsx`, with the math in `breakdownModel.js`). An item counts as its price x `amount`, under its `item_type`, or "Other" when the item master has no type for it. Clicking a tile filters the grid to that type, and clicking it again clears the filter. The filter is kept in the URL (`/inventory?type=Rifle`).
+The square at the top left shows what the inventory's value is made of (`InventoryBreakdown.jsx`, with the math in `breakdownModel.js`). An item counts as its price x `amount`.
 
-Tile size follows value, except that every type is drawn at 2% or more so it can still be seen and clicked. The percentages shown are the real ones.
+One rule decides the tiles: they split at the deepest checked level, inside the item types that have something checked. Checked tiles are lit and the others dimmed. Clicking a tile is the same as clicking its checkbox in the tree.
+
+| Checked | Tiles |
+|---|---|
+| Nothing | Every item type |
+| Pistol | Every item type, Pistol lit |
+| AK-47 | Every rifle by base item, AK-47 lit |
+| Pistol and AK-47 | Every pistol and rifle by base item, the pistols and AK-47 lit |
+
+Percentages are always out of the whole inventory. Tile size follows value, except that every tile is drawn at 2% or more of the square so it can still be seen and clicked. Past 16 tiles, the cheapest are put together in one that can't be clicked.
 
 ## File shape
 
@@ -34,6 +54,7 @@ One entry per Steam asset, named after the fields a Steam inventory response giv
       "marketable": true,
       "float_value": 0.2213,
       "paint_seed": 661,
+      "phase": null,
       "acquired_at": "2025-03-14T21:05:00Z"
     }
   ]
@@ -49,4 +70,5 @@ One entry per Steam asset, named after the fields a Steam inventory response giv
 | `amount` | Stack size (cases, stickers); 1 for skins | `amount` |
 | `tradable`, `marketable` | Steam's trade and market flags | same |
 | `float_value`, `paint_seed` | Wear float and pattern; null for items without them. Steam's inventory endpoint doesn't return these (they need an inspect-link lookup) | nullable |
+| `phase` | Doppler phase (`Phase 2`, `Ruby`), named as in `parent_item_paint.phase`; null for other finishes. The market name doesn't include it: it comes from the item's paint index (the same inspect-link lookup) | nullable |
 | `acquired_at` | When the item entered the inventory, if known | nullable |

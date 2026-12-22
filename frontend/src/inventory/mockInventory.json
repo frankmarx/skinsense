@@ -10,6 +10,7 @@
       "marketable": true,
       "float_value": 0.2213,
       "paint_seed": 661,
+      "phase": null,
       "acquired_at": "2025-03-14T21:05:00Z"
     },
     {
@@ -20,6 +21,7 @@
       "marketable": true,
       "float_value": 0.3018,
       "paint_seed": 128,
+      "phase": null,
       "acquired_at": "2025-06-02T16:40:00Z"
     },
     {
@@ -30,6 +32,7 @@
       "marketable": true,
       "float_value": 0.2745,
       "paint_seed": 902,
+      "phase": null,
       "acquired_at": "2024-11-20T02:12:00Z"
     },
     {
@@ -40,6 +43,7 @@
       "marketable": true,
       "float_value": 0.0112,
       "paint_seed": 412,
+      "phase": null,
       "acquired_at": "2026-12-05T19:30:00Z"
     },
     {
@@ -50,7 +54,30 @@
       "marketable": true,
       "float_value": 0.2391,
       "paint_seed": 77,
+      "phase": null,
       "acquired_at": "2025-09-09T23:15:00Z"
+    },
+    {
+      "asset_id": "38211477213",
+      "market_hash_name": "★ Bayonet | Doppler (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0341,
+      "paint_seed": 690,
+      "phase": "Phase 4",
+      "acquired_at": "2026-07-03T09:05:00Z"
+    },
+    {
+      "asset_id": "38211477212",
+      "market_hash_name": "★ Bayonet | Doppler (Factory New)",
+      "amount": 1,
+      "tradable": true,
+      "marketable": true,
+      "float_value": 0.0183,
+      "paint_seed": 274,
+      "phase": "Phase 2",
+      "acquired_at": "2026-02-11T18:20:00Z"
     },
     {
       "asset_id": "38211477206",
@@ -60,6 +87,7 @@
       "marketable": true,
       "float_value": 0.0874,
       "paint_seed": 331,
+      "phase": null,
       "acquired_at": "2025-01-27T14:00:00Z"
     },
     {
@@ -70,6 +98,7 @@
       "marketable": true,
       "float_value": 0.1102,
       "paint_seed": 545,
+      "phase": null,
       "acquired_at": "2024-08-18T20:45:00Z"
     },
     {
@@ -80,6 +109,7 @@
       "marketable": true,
       "float_value": 0.0231,
       "paint_seed": 873,
+      "phase": null,
       "acquired_at": "2025-12-01T11:10:00Z"
     },
     {
@@ -90,6 +120,7 @@
       "marketable": true,
       "float_value": 0.0089,
       "paint_seed": 19,
+      "phase": null,
       "acquired_at": "2025-04-22T09:55:00Z"
     },
     {
@@ -100,6 +131,7 @@
       "marketable": true,
       "float_value": null,
       "paint_seed": null,
+      "phase": null,
       "acquired_at": "2023-05-21T17:00:00Z"
     },
     {
@@ -110,6 +142,7 @@
       "marketable": true,
       "float_value": null,
       "paint_seed": null,
+      "phase": null,
       "acquired_at": "2026-11-30T22:00:00Z"
     }
   ]

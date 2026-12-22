@@ -1,21 +1,23 @@
 import React, { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { SidebarLayout } from '../components/SidebarLayout';
+import { matchesSelection } from '../filters/filterSelection';
+import { buildFilterTree, pathId } from '../filters/filterTreeModel';
+import { useFilterSelection } from '../filters/useFilterSelection';
 import { useAsyncData } from '../hooks/useAsyncData';
-import { valueByType } from './breakdownModel';
+import { breakdownTiles, valueItems } from './breakdownModel';
 import { InventoryBreakdown } from './InventoryBreakdown';
 import { InventoryFilters } from './InventoryFilters';
 import { InventoryCard } from './InventoryCard';
 import { useInventory } from './useInventory';
 import { useItemMasterLookup } from './useItemMasterLookup';
-import { countByType, filterByType, filterInventory, joinWithItemMaster } from './inventoryModel';
+import { joinWithItemMaster, searchInventory } from './inventoryModel';
 import { loadItemPrices } from './inventorySource';
 import './inventory.css';
 
 /**
- * /inventory: the signed-in user's inventory as a grid, with its value
- * broken down by item type and the filters in a sidebar. The chosen type is kept in the URL
- * (?type=Rifle), so a refresh or the back button keeps it.
+ * /inventory: the signed-in user's inventory as a grid, with a
+ * breakdown of its value and the filters in a sidebar. The filter tree and the
+ * breakdown share one selection (useFilterSelection), so either can change it.
  *
  * Each item is enriched from item_master (item type, wear), fetched for the
  * inventory's names only (useItemMasterLookup); items the pipeline doesn't
@@ -35,18 +37,25 @@ export function InventoryPage({ sessionExpired }) {
   } = useItemMasterLookup(names, { sessionExpired });
   const { data: prices, error: pricesError } = useAsyncData(loadItemPrices);
   const [query, setQuery] = useState('');
-  const [searchParams, setSearchParams] = useSearchParams();
-  const selectedType = searchParams.get('type');
-  const selectType = (type) => setSearchParams(type ? { type } : {});
 
   const rows = useMemo(
     () => joinWithItemMaster(inventory?.items ?? [], itemMaster),
     [inventory, itemMaster],
   );
-  const types = useMemo(() => valueByType(rows, prices?.items ?? []), [rows, prices]);
-  // Until the item master loads, every item would count as "Other".
-  const typeCounts = useMemo(() => (itemMasterLoading ? [] : countByType(rows)), [rows, itemMasterLoading]);
-  const visible = filterInventory(filterByType(rows, selectedType), query);
+  // Until the item master loads, every item would sit under "Other".
+  const tree = useMemo(
+    () => (itemMasterLoading ? [] : buildFilterTree(rows.map(({ path, amount }) => ({ path, count: amount })))),
+    [rows, itemMasterLoading],
+  );
+  const filters = useFilterSelection(tree);
+  const tiles = useMemo(
+    () => breakdownTiles(valueItems(rows, prices?.items ?? []), filters.selection),
+    [rows, prices, filters.selection],
+  );
+  const visible = searchInventory(
+    rows.filter((row) => matchesSelection(filters.selection, pathId(row.path))),
+    query,
+  );
   const totalItems = rows.reduce((sum, row) => sum + row.amount, 0);
 
   return (
@@ -57,9 +66,8 @@ export function InventoryPage({ sessionExpired }) {
           <InventoryFilters
             query={query}
             onQueryChange={setQuery}
-            typeCounts={typeCounts}
-            selectedType={selectedType}
-            onSelectType={selectType}
+            tree={tree}
+            filters={filters}
           />
         }
       >
@@ -93,7 +101,7 @@ export function InventoryPage({ sessionExpired }) {
         <div className="card-grid">
           {/* Waits for the item types, which come from the item master. */}
           {rows.length > 0 && prices && !itemMasterLoading && (
-            <InventoryBreakdown types={types} selectedType={selectedType} onSelect={selectType} />
+            <InventoryBreakdown tiles={tiles} onToggle={filters.toggle} />
           )}
           {visible.map((row) => (
             <InventoryCard key={row.asset_id} row={row} />

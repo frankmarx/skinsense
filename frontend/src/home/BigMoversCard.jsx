@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { PriceChange } from '../components/PriceChange';
 import { RangeSelector } from '../components/RangeSelector';
 import { useAsyncData } from '../hooks/useAsyncData';
-import { formatDay, formatDollars } from '../utils/format';
+import { formatDay, formatDollars, formatItemName } from '../utils/format';
 import { HomeCard } from './HomeCard';
 import { loadBigMovers } from './homeSource';
 
@@ -37,8 +37,8 @@ function MoverList({ title, movers, emptyText }) {
       {movers.length === 0 && <p className="muted">{emptyText}</p>}
       <ul className="home-list">
         {movers.map((mover) => (
-          <li key={mover.market_hash_name}>
-            <p className="home-list__name">{mover.market_hash_name}</p>
+          <li key={formatItemName(mover)}>
+            <p className="home-list__name">{formatItemName(mover)}</p>
             <p className="home-list__row">
               <span className="muted">
                 {formatDollars(mover.start_price)} to {formatDollars(mover.end_price)}

@@ -1,16 +1,18 @@
 {
   "as_of": "2026-12-21",
   "items": [
-    { "market_hash_name": "AK-47 | Redline (Field-Tested)", "price": 34.2 },
-    { "market_hash_name": "StatTrak™ AK-47 | Asiimov (Field-Tested)", "price": 128.5 },
-    { "market_hash_name": "AWP | Asiimov (Field-Tested)", "price": 142.75 },
-    { "market_hash_name": "★ Karambit | Fade (Factory New)", "price": 1846.0 },
-    { "market_hash_name": "★ Sport Gloves | Vice (Field-Tested)", "price": 912.4 },
-    { "market_hash_name": "M4A1-S | Printstream (Minimal Wear)", "price": 187.3 },
-    { "market_hash_name": "USP-S | Kill Confirmed (Minimal Wear)", "price": 58.9 },
-    { "market_hash_name": "Glock-18 | Fade (Factory New)", "price": 1395.0 },
-    { "market_hash_name": "Desert Eagle | Blaze (Factory New)", "price": 624.15 },
-    { "market_hash_name": "Sticker | NiKo | Paris 2023", "price": 1.85 },
-    { "market_hash_name": "Kilowatt Case", "price": 0.62 }
+    { "market_hash_name": "AK-47 | Redline (Field-Tested)", "phase": null, "price": 34.2 },
+    { "market_hash_name": "StatTrak™ AK-47 | Asiimov (Field-Tested)", "phase": null, "price": 128.5 },
+    { "market_hash_name": "AWP | Asiimov (Field-Tested)", "phase": null, "price": 142.75 },
+    { "market_hash_name": "★ Karambit | Fade (Factory New)", "phase": null, "price": 1846.0 },
+    { "market_hash_name": "★ Sport Gloves | Vice (Field-Tested)", "phase": null, "price": 912.4 },
+    { "market_hash_name": "★ Bayonet | Doppler (Factory New)", "phase": "Phase 4", "price": 465.5 },
+    { "market_hash_name": "★ Bayonet | Doppler (Factory New)", "phase": "Phase 2", "price": 498.0 },
+    { "market_hash_name": "M4A1-S | Printstream (Minimal Wear)", "phase": null, "price": 187.3 },
+    { "market_hash_name": "USP-S | Kill Confirmed (Minimal Wear)", "phase": null, "price": 58.9 },
+    { "market_hash_name": "Glock-18 | Fade (Factory New)", "phase": null, "price": 1395.0 },
+    { "market_hash_name": "Desert Eagle | Blaze (Factory New)", "phase": null, "price": 624.15 },
+    { "market_hash_name": "Sticker | NiKo | Paris 2023", "phase": null, "price": 1.85 },
+    { "market_hash_name": "Kilowatt Case", "phase": null, "price": 0.62 }
   ]
 }
