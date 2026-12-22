@@ -66,7 +66,7 @@ To add a page, add a `<Route>` in `App.jsx`, and list it in `components/PagesMen
 
 While something loads, show `components/Spinner.jsx` (the spinning karambit): `<Spinner size={80} label="Loading your inventory" />`, or `CenteredSpinner` to put it in the middle of the space it's in.
 
-Before committing frontend changes: `npm run lint` and `npm run build`.
+Before committing frontend changes: `npm run lint`, `npm test` and `npm run build`.
 
 ### 3. Tests
 

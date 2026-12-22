@@ -1,6 +1,6 @@
 # Testing
 
-How to run the backend tests and how to write new ones. Commands run from `backend/` with the venv set up ([development.md](development.md#1-backend)).
+How to run the tests and how to write new ones. Commands run from `backend/` with the venv set up ([development.md](development.md#1-backend)), except the [frontend tests](#frontend).
 
 ## Markers
 
@@ -57,3 +57,18 @@ Each feed has `tests/<slug>/test_<slug>.py` (under `backend/chalicelib/`):
 - Assert the operation trail (`extract`, `bronze_load`, `silver_transform` with `record_count`) and the bronze key under the `bronze_load` `op_id`.
 
 Which test files to touch for other changes is in [reference/checklists.md](reference/checklists.md).
+
+## Frontend
+
+From `frontend/`, after `npm install`:
+
+```bash
+npm test                      # runs every test once
+npm test -- filterSelection   # only the test files with this in their name
+npx vitest                    # keeps running, and reruns on every save
+```
+
+The tests use [Vitest](https://vitest.dev) and cover the filter and breakdown rules ([reference/inventory.md](reference/inventory.md#filters)). They need no browser, backend or sign-in.
+
+- A test file sits next to the file it tests: `filterSelection.js` has `filterSelection.test.js`.
+- Test plain functions. Keep a rule out of its component, in a file of its own, so it can be tested without drawing the page.

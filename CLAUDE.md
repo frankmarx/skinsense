@@ -12,7 +12,7 @@ From `backend/` (venv at `backend/venv`):
 - Local API: `chalice local --port 8000`
 - Draft a migration (against the local Postgres, no Neon): `make new-migration`. Apply: `make update-dev-database`, then `make update-prod-database` (maintainer only).
 
-From `frontend/`: `npm run dev` (port 3000), `npm run lint`, `npm run build`.
+From `frontend/`: `npm run dev` (port 3000), `npm run lint`, `npm test`, `npm run build`.
 
 ## Where things are (`backend/chalicelib/`)
 
