@@ -13,18 +13,17 @@ export const LOOKUP_BATCH_SIZE = 1000;
  * Returns { items, loading, error }. Calls `sessionExpired` on a 401.
  */
 export function useItemMasterLookup(names, { sessionExpired } = {}) {
-  const [state, setState] = useState({ items: [], loading: false, error: null });
+  const [state, setState] = useState({ items: [], error: null, loadedKey: '' });
   // Stable key so a new array with the same names doesn't refetch.
   const key = [...new Set(names)].sort().join('\n');
 
   useEffect(() => {
     const unique = key ? key.split('\n') : [];
     if (unique.length === 0) {
-      setState({ items: [], loading: false, error: null });
+      setState({ items: [], error: null, loadedKey: key });
       return undefined;
     }
     let cancelled = false;
-    setState((prev) => ({ ...prev, loading: true, error: null }));
 
     const batches = [];
     for (let i = 0; i < unique.length; i += LOOKUP_BATCH_SIZE) {
@@ -41,12 +40,12 @@ export function useItemMasterLookup(names, { sessionExpired } = {}) {
     )
       .then((responses) => {
         if (cancelled) return;
-        setState({ items: responses.flatMap((r) => r.items ?? []), loading: false, error: null });
+        setState({ items: responses.flatMap((r) => r.items ?? []), error: null, loadedKey: key });
       })
       .catch((err) => {
         if (cancelled) return;
         if (err.status === 401) sessionExpired?.();
-        setState({ items: [], loading: false, error: err.message });
+        setState({ items: [], error: err.message, loadedKey: key });
       });
     return () => {
       cancelled = true;
@@ -55,5 +54,6 @@ export function useItemMasterLookup(names, { sessionExpired } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return state;
+  // Compared during render, so it's already true in the render where the names change.
+  return { items: state.items, loading: state.loadedKey !== key, error: state.error };
 }

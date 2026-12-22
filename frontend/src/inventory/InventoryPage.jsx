@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { CenteredSpinner } from '../components/Spinner';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { matchesSelection } from '../filters/filterSelection';
 import { buildFilterTree, pathId } from '../filters/filterTreeModel';
@@ -21,8 +22,8 @@ import './inventory.css';
  *
  * Each item is enriched from item_master (item type, wear), fetched for the
  * inventory's names only (useItemMasterLookup); items the pipeline doesn't
- * track yet are flagged. The inventory still renders while that loads or if
- * it fails. `sessionExpired` is called on a 401.
+ * track yet are flagged. The page shows once everything has loaded, and the
+ * inventory still renders if the item master or the prices fail. `sessionExpired` is called on a 401.
  */
 export function InventoryPage({ sessionExpired }) {
   const { inventory, loading, error } = useInventory();
@@ -35,17 +36,16 @@ export function InventoryPage({ sessionExpired }) {
     loading: itemMasterLoading,
     error: itemMasterError,
   } = useItemMasterLookup(names, { sessionExpired });
-  const { data: prices, error: pricesError } = useAsyncData(loadItemPrices);
+  const { data: prices, loading: pricesLoading, error: pricesError } = useAsyncData(loadItemPrices);
   const [query, setQuery] = useState('');
 
   const rows = useMemo(
     () => joinWithItemMaster(inventory?.items ?? [], itemMaster),
     [inventory, itemMaster],
   );
-  // Until the item master loads, every item would sit under "Other".
   const tree = useMemo(
-    () => (itemMasterLoading ? [] : buildFilterTree(rows.map(({ path, amount }) => ({ path, count: amount })))),
-    [rows, itemMasterLoading],
+    () => buildFilterTree(rows.map(({ path, amount }) => ({ path, count: amount }))),
+    [rows],
   );
   const filters = useFilterSelection(tree);
   const tiles = useMemo(
@@ -57,6 +57,8 @@ export function InventoryPage({ sessionExpired }) {
     query,
   );
   const totalItems = rows.reduce((sum, row) => sum + row.amount, 0);
+
+  if (loading || pricesLoading || itemMasterLoading) return <InventoryLoading />;
 
   return (
     <main className="page page--wide">
@@ -84,14 +86,12 @@ export function InventoryPage({ sessionExpired }) {
         </header>
 
         <div className="inventory-status">
-          {itemMasterLoading && <p className="muted">Loading market data…</p>}
           {itemMasterError && (
             <p className="error-text" role="alert">Couldn't load market data: {itemMasterError}</p>
           )}
           {pricesError && (
             <p className="error-text" role="alert">Couldn't load item prices: {pricesError}</p>
           )}
-          {loading && <p className="muted">Loading inventory…</p>}
           {error && <p className="error-text" role="alert">Couldn't load your inventory: {error}</p>}
           {inventory && visible.length === 0 && (
             <p className="muted">{rows.length ? 'No items match.' : 'Your inventory is empty.'}</p>
@@ -99,8 +99,7 @@ export function InventoryPage({ sessionExpired }) {
         </div>
 
         <div className="card-grid">
-          {/* Waits for the item types, which come from the item master. */}
-          {rows.length > 0 && prices && !itemMasterLoading && (
+          {rows.length > 0 && prices && (
             <InventoryBreakdown
               title={breakdownTitle(tiles, filters.selection)}
               tiles={tiles}
@@ -111,6 +110,17 @@ export function InventoryPage({ sessionExpired }) {
             <InventoryCard key={row.asset_id} row={row} />
           ))}
         </div>
+      </SidebarLayout>
+    </main>
+  );
+}
+
+/** The page before anything has loaded: the same layout with a spinner on each side. */
+function InventoryLoading() {
+  return (
+    <main className="page page--wide">
+      <SidebarLayout label="Filters" sidebar={<CenteredSpinner size={48} />}>
+        <CenteredSpinner size={112} label="Loading your inventory" />
       </SidebarLayout>
     </main>
   );

@@ -8,7 +8,7 @@ const PLOT_WIDTH = 1.15;
 const PLOT_HEIGHT = 1;
 
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
-const formatShare = (share) => (share > 0 && share < 0.001 ? 'under 0.1%' : percent.format(share));
+const formatShare = (share) => (share > 0 && share < 0.001 ? '<0.1%' : percent.format(share));
 
 /** Value and share of several tiles together. */
 const sumTiles = (tiles) => ({

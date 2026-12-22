@@ -11,6 +11,8 @@
 - `loadItemPrices()` returns today's price per item and phase, also spoofed ([`mockItemPrices.json`](../../frontend/src/inventory/mockItemPrices.json)): the lowest price across marketplaces, for one copy.
 - `InventoryPage.jsx` renders the grid, with the search box and filter tree in the sidebar (`InventoryFilters.jsx`); `InventoryCard.jsx` renders one item.
 
+Nothing shows until the inventory, item master rows and prices have all loaded or failed. Until then there is a spinner in the sidebar and one in the middle of the page. If the item master or prices fail, the items still show, with a message.
+
 ## Filters
 
 The sidebar's checkbox tree goes Item Type, Base Item, Finish, Phase. The code is in `frontend/src/filters/` and knows nothing about inventories, so other pages can use it with any list of items.

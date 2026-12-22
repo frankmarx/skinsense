@@ -333,7 +333,8 @@ select {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  max-height: calc(100vh - var(--header-height) - 48px);
+  /* Full height even when it's short or still loading. */
+  height: calc(100vh - var(--header-height) - 64px);
   overflow-y: auto;
   padding: 20px 16px;
   border: 1px solid var(--border-color);
@@ -342,6 +343,8 @@ select {
 }
 /* Dark checkboxes and scrollbar. */
 [data-theme='dark'] .sidebar { color-scheme: dark; }
+/* At least as tall as the sidebar, so a spinner sits mid-screen. */
+.sidebar-layout__content { display: flex; flex-direction: column; min-height: calc(100vh - var(--header-height) - 104px); }
 .sidebar .input { width: 100%; }
 .sidebar__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .sidebar__title {
@@ -353,7 +356,7 @@ select {
 .sidebar__action { min-height: 0; padding: 2px 8px; font-size: 0.75rem; }
 @media (max-width: 899px) {
   .sidebar-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .sidebar { position: static; max-height: none; }
+  .sidebar { position: static; height: auto; }
 }
 
 /* D W M Y buttons */
@@ -454,11 +457,25 @@ select {
 :root:not([data-theme='dark']) .status-text--completed { color: #138a5a; }
 :root:not([data-theme='dark']) .status-text--failed { color: #c53030; }
 
-/* Base keyframe spinner animation */
+/* Spinner (a karambit; the blade takes the accent color) */
+.spinner { display: inline-block; flex: none; animation: spin 1.1s linear infinite; }
+.spinner svg { display: block; width: 100%; height: 100%; }
+.spinner__edge { fill: var(--accent-color); }
+.spinner__spine { fill: color-mix(in srgb, var(--accent-color) 65%, #2f6f99); }
+.spinner__handle { fill: #5b6b85; }
+.spinner__ring { fill: none; stroke: #5b6b85; stroke-width: 7; }
+.spinner__trim { fill: #eef0f4; }
+:root:not([data-theme='dark']) .spinner__edge { fill: #7db4d6; }
+:root:not([data-theme='dark']) .spinner__spine { fill: var(--accent-color); }
+:root:not([data-theme='dark']) .spinner__trim { fill: #c9ceda; }
+.spinner-center { flex: 1; display: grid; place-items: center; min-height: 160px; }
+/* Backwards, so the point of the blade leads. */
 @keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+  to { transform: rotate(-360deg); }
 }
-.spinner {
-  animation: spin 1s linear infinite;
+@keyframes pulse {
+  50% { opacity: 0.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: pulse 2s ease-in-out infinite; }
 }
