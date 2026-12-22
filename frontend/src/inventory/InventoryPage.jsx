@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { CenteredSpinner } from '../components/Spinner';
 import { PageHeader } from '../components/PageHeader';
+import { ShowHideButton } from '../components/ShowHideButton';
 import { SidebarLayout } from '../components/SidebarLayout';
+import { useSidebarShown } from '../components/useSidebarShown';
 import { matchesSelection } from '../filters/filterSelection';
 import { buildFilterTree, pathId } from '../filters/filterTreeModel';
 import { useFilterSelection } from '../filters/useFilterSelection';
 import { breakdownTiles, breakdownTitle, valueItems } from './breakdownModel';
-import { BreakdownToggle } from './BreakdownToggle';
+import { FilterIcon, TreemapIcon } from './icons';
 import { InventoryBreakdown } from './InventoryBreakdown';
 import { InventoryFilters } from './InventoryFilters';
 import { InventoryCard } from './InventoryCard';
@@ -23,6 +25,7 @@ import './inventory.css';
 export function InventoryPage() {
   const { loading, inventory, rows, prices, errors } = useInventoryData();
   const [query, setQuery] = useState('');
+  const [filtersShown, setFiltersShown] = useSidebarShown();
   const breakdown = useBreakdownSetting();
 
   const tree = useMemo(
@@ -43,12 +46,38 @@ export function InventoryPage() {
   // Without prices there is nothing to break down.
   const hasBreakdown = rows.length > 0 && Boolean(prices);
 
-  if (loading || breakdown.loading) return <InventoryLoading />;
+  if (loading || breakdown.loading) return <InventoryLoading filtersShown={filtersShown} />;
 
   return (
     <main className="page page--wide">
       <SidebarLayout
         label="Filters"
+        header={
+          <PageHeader
+            eyebrow="Inventory"
+            title="Your items"
+            action={
+              <>
+                <ShowHideButton
+                  label="Filters"
+                  icon={<FilterIcon />}
+                  shown={filtersShown}
+                  onToggle={() => setFiltersShown(!filtersShown)}
+                />
+                {hasBreakdown && (
+                  <ShowHideButton
+                    label="Breakdown"
+                    icon={<TreemapIcon />}
+                    shown={breakdown.shown}
+                    onToggle={() => breakdown.setShown(!breakdown.shown)}
+                  />
+                )}
+              </>
+            }
+          >
+            {inventory && `${totalItems} items · Steam ID ${inventory.steam_id}`}
+          </PageHeader>
+        }
         sidebar={
           <InventoryFilters
             query={query}
@@ -57,19 +86,8 @@ export function InventoryPage() {
             filters={filters}
           />
         }
+        sidebarShown={filtersShown}
       >
-        <PageHeader
-          eyebrow="Inventory"
-          title="Your items"
-          action={
-            hasBreakdown && (
-              <BreakdownToggle shown={breakdown.shown} onToggle={() => breakdown.setShown(!breakdown.shown)} />
-            )
-          }
-        >
-          {inventory && `${totalItems} items · Steam ID ${inventory.steam_id}`}
-        </PageHeader>
-
         <div className="inventory-status">
           {errors.map((message) => (
             <p key={message} className="error-text" role="alert">{message}</p>
@@ -98,11 +116,11 @@ export function InventoryPage() {
   );
 }
 
-/** The page before anything has loaded: the same layout with a spinner on each side. */
-function InventoryLoading() {
+/** The page before anything has loaded: the same layout with a spinner in each part. */
+function InventoryLoading({ filtersShown }) {
   return (
     <main className="page page--wide">
-      <SidebarLayout label="Filters" sidebar={<CenteredSpinner size={80} />}>
+      <SidebarLayout label="Filters" sidebar={<CenteredSpinner size={80} />} sidebarShown={filtersShown}>
         <CenteredSpinner size={170} label="Loading your inventory" />
       </SidebarLayout>
     </main>
