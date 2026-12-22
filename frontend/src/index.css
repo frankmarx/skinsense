@@ -457,17 +457,9 @@ select {
 :root:not([data-theme='dark']) .status-text--completed { color: #138a5a; }
 :root:not([data-theme='dark']) .status-text--failed { color: #c53030; }
 
-/* Spinner (a karambit; the blade takes the accent color) */
-.spinner { display: inline-block; flex: none; animation: spin 1.1s linear infinite; }
-.spinner svg { display: block; width: 100%; height: 100%; }
-.spinner__edge { fill: var(--accent-color); }
-.spinner__spine { fill: color-mix(in srgb, var(--accent-color) 65%, #2f6f99); }
-.spinner__handle { fill: #5b6b85; }
-.spinner__ring { fill: none; stroke: #5b6b85; stroke-width: 7; }
-.spinner__trim { fill: #eef0f4; }
-:root:not([data-theme='dark']) .spinner__edge { fill: #7db4d6; }
-:root:not([data-theme='dark']) .spinner__spine { fill: var(--accent-color); }
-:root:not([data-theme='dark']) .spinner__trim { fill: #c9ceda; }
+/* Spinner (a karambit silhouette) */
+.spinner { display: inline-block; flex: none; color: var(--accent-color); animation: spin 1.1s linear infinite; }
+.spinner svg { display: block; width: 100%; height: 100%; fill: currentColor; }
 .spinner-center { flex: 1; display: grid; place-items: center; min-height: 160px; }
 /* Backwards, so the point of the blade leads. */
 @keyframes spin {
