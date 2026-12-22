@@ -11,6 +11,12 @@ const PLOT_HEIGHT = 1;
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
 const formatShare = (share) => (share > 0 && share < 0.001 ? '<0.1%' : percent.format(share));
 
+const CloseIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+    <path d="M7 7l10 10M17 7L7 17" />
+  </svg>
+);
+
 const tileKey = (tile) => tile.id ?? 'rest';
 const fullName = (tile) => [tile.context, tile.name].filter(Boolean).join(' ');
 
@@ -20,9 +26,9 @@ const fullName = (tile) => [tile.context, tile.name].filter(Boolean).join(' ');
  *
  * `title` and `tiles` come from breakdownTitle and breakdownTiles
  * (breakdownModel.js). `onToggle` gets the ID of a clicked tile, the same as
- * clicking its checkbox in the filter tree.
+ * clicking its checkbox in the filter tree. `onClose` hides the breakdown.
  */
-export function InventoryBreakdown({ title, tiles, onToggle }) {
+export function InventoryBreakdown({ title, tiles, onToggle, onClose }) {
   const [hoveredKey, setHoveredKey] = useState(null);
   const drawn = drawnTiles(tiles);
   const boxes = treemapLayout(drawn.map((tile) => tile.value), PLOT_WIDTH, PLOT_HEIGHT);
@@ -38,7 +44,10 @@ export function InventoryBreakdown({ title, tiles, onToggle }) {
   };
 
   return (
-    <section className="card breakdown" aria-label="Inventory breakdown">
+    <section className="card card--lift breakdown" aria-label="Inventory breakdown">
+      <button type="button" className="breakdown__close" aria-label="Hide breakdown" onClick={onClose}>
+        <CloseIcon />
+      </button>
       <header className="breakdown__header">
         <h3>{title}</h3>
         <p className="muted">{summary()}</p>

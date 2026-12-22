@@ -6,6 +6,7 @@ import { matchesSelection } from '../filters/filterSelection';
 import { buildFilterTree, pathId } from '../filters/filterTreeModel';
 import { useFilterSelection } from '../filters/useFilterSelection';
 import { breakdownTiles, breakdownTitle, valueItems } from './breakdownModel';
+import { BreakdownToggle } from './BreakdownToggle';
 import { InventoryBreakdown } from './InventoryBreakdown';
 import { InventoryFilters } from './InventoryFilters';
 import { InventoryCard } from './InventoryCard';
@@ -21,6 +22,7 @@ import './inventory.css';
 export function InventoryPage() {
   const { loading, inventory, rows, prices, errors } = useInventoryData();
   const [query, setQuery] = useState('');
+  const [breakdownShown, setBreakdownShown] = useState(true);
 
   const tree = useMemo(
     () => buildFilterTree(rows.map(({ path, amount }) => ({ path, count: amount }))),
@@ -37,6 +39,9 @@ export function InventoryPage() {
   );
   const totalItems = rows.reduce((sum, row) => sum + row.amount, 0);
 
+  // Without prices there is nothing to break down.
+  const hasBreakdown = rows.length > 0 && Boolean(prices);
+
   if (loading) return <InventoryLoading />;
 
   return (
@@ -52,7 +57,15 @@ export function InventoryPage() {
           />
         }
       >
-        <PageHeader eyebrow="Inventory" title="Your items">
+        <PageHeader
+          eyebrow="Inventory"
+          title="Your items"
+          action={
+            hasBreakdown && (
+              <BreakdownToggle shown={breakdownShown} onToggle={() => setBreakdownShown(!breakdownShown)} />
+            )
+          }
+        >
           {inventory && `${totalItems} items · Steam ID ${inventory.steam_id}`}
         </PageHeader>
 
@@ -66,11 +79,12 @@ export function InventoryPage() {
         </div>
 
         <div className="card-grid">
-          {rows.length > 0 && prices && (
+          {hasBreakdown && breakdownShown && (
             <InventoryBreakdown
               title={breakdownTitle(tiles, filters.selection)}
               tiles={tiles}
               onToggle={filters.toggle}
+              onClose={() => setBreakdownShown(false)}
             />
           )}
           {visible.map((row) => (

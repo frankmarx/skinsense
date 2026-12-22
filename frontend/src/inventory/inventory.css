@@ -7,9 +7,7 @@
 
 .inventory-card {
   display: flex; flex-direction: column; gap: 12px;
-  transition: border-color 0.2s ease, transform 0.2s ease;
 }
-.inventory-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
 
 .inventory-card__header {
   display: flex; justify-content: space-between; align-items: baseline;
@@ -37,9 +35,24 @@
 
 /* Breakdown treemap: a square as big as 2 x 2 item cards. */
 .breakdown {
-  grid-column: span 2; grid-row: span 2; align-self: start;
+  position: relative; grid-column: span 2; grid-row: span 2; align-self: start;
   display: flex; flex-direction: column; gap: 14px;
   width: 100%; aspect-ratio: 1;
+}
+/* Sits on the card's corner. Hidden until the card is pointed at; always there on touch screens. */
+.breakdown__close {
+  position: absolute; top: -12px; left: -12px; z-index: 1;
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--border-strong); border-radius: 50%;
+  background: var(--bg-elevated); color: var(--text-secondary); cursor: pointer;
+  opacity: 0; transition: opacity 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+.breakdown__close svg { width: 14px; height: 14px; }
+.breakdown__close:hover { color: var(--accent-color); border-color: var(--accent-color); }
+.breakdown:hover .breakdown__close,
+.breakdown__close:focus-visible { opacity: 1; }
+@media (hover: none) {
+  .breakdown__close { opacity: 1; }
 }
 .breakdown__header {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px;

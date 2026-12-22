@@ -1,7 +1,10 @@
 import React from 'react';
 
-/** The heading of a page: a small `eyebrow` with the section's name, the `title`, and an optional line of text. */
-export function PageHeader({ eyebrow, title, children }) {
+/**
+ * The heading of a page: a small `eyebrow` with the section's name, the
+ * `title`, an optional line of text, and an optional `action` on the right.
+ */
+export function PageHeader({ eyebrow, title, action, children }) {
   return (
     <header className="page-header">
       <div>
@@ -9,6 +12,7 @@ export function PageHeader({ eyebrow, title, children }) {
         <h2>{title}</h2>
         {children && <p className="muted">{children}</p>}
       </div>
+      {action}
     </header>
   );
 }

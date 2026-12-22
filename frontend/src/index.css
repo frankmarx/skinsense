@@ -248,10 +248,13 @@ select {
 }
 .brand-accent { color: var(--accent-color); }
 
-.btn-icon.is-active {
+.btn-icon.is-active,
+.btn-icon[aria-pressed='true'] {
   color: var(--accent-color);
   border-color: var(--accent-color);
 }
+/* A button that stays on is lit up. */
+.btn-icon[aria-pressed='true'] { background: var(--accent-soft); }
 
 /* Header dropdown menus (pages and profile) */
 .site-header__menus { display: flex; gap: 8px; }
@@ -381,6 +384,9 @@ select {
   border-radius: var(--radius);
   background: var(--bg-secondary);
 }
+/* Cards that rise a little when pointed at. */
+.card--lift { transition: border-color 0.2s ease, transform 0.2s ease; }
+.card--lift:hover { border-color: var(--border-strong); transform: translateY(-2px); }
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

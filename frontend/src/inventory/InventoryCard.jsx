@@ -12,7 +12,7 @@ const formatFloat = (value) => (value == null ? null : value.toFixed(4));
 export function InventoryCard({ row }) {
   const floatText = formatFloat(row.float_value);
   return (
-    <article className="card inventory-card">
+    <article className="card card--lift inventory-card">
       <header className="inventory-card__header">
         <span className="inventory-card__base">{row.finish ? row.baseItem : row.itemType}</span>
         {row.amount > 1 && <span className="inventory-card__amount">×{row.amount}</span>}
