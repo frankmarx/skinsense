@@ -2,30 +2,30 @@
   "as_of": "2026-12-21",
   "items": [
     {
+      "market_hash_name": "★ Butterfly Knife | Doppler (Factory New)",
+      "phase": "Phase 2",
+      "offers": [
+        { "marketplace": "Skinport", "lowest_price": 3242.68 },
+        { "marketplace": "market.csgo.com", "lowest_price": 3134.59 },
+        { "marketplace": "CSFloat", "lowest_price": 3058.55 }
+      ]
+    },
+    {
       "market_hash_name": "★ Karambit | Fade (Factory New)",
       "phase": null,
       "offers": [
-        { "marketplace": "Skinport", "lowest_price": 1978.5 },
-        { "marketplace": "CSFloat", "lowest_price": 1889.0 },
-        { "marketplace": "market.csgo.com", "lowest_price": 1846.0 }
+        { "marketplace": "CSFloat", "lowest_price": 1969.75 },
+        { "marketplace": "market.csgo.com", "lowest_price": 1892.13 },
+        { "marketplace": "Skinport", "lowest_price": 1830.51 }
       ]
     },
     {
       "market_hash_name": "Glock-18 | Fade (Factory New)",
       "phase": null,
       "offers": [
-        { "marketplace": "CSFloat", "lowest_price": 1462.0 },
-        { "marketplace": "Skinport", "lowest_price": 1449.99 },
-        { "marketplace": "market.csgo.com", "lowest_price": 1395.0 }
-      ]
-    },
-    {
-      "market_hash_name": "★ Sport Gloves | Vice (Field-Tested)",
-      "phase": null,
-      "offers": [
-        { "marketplace": "Skinport", "lowest_price": 968.2 },
-        { "marketplace": "market.csgo.com", "lowest_price": 931.75 },
-        { "marketplace": "CSFloat", "lowest_price": 912.4 }
+        { "marketplace": "market.csgo.com", "lowest_price": 1613.08 },
+        { "marketplace": "Skinport", "lowest_price": 1588.43 },
+        { "marketplace": "CSFloat", "lowest_price": 1534.61 }
       ]
     }
   ]

@@ -21,16 +21,20 @@ export function InventoryFilters({ query, onQueryChange, tree, filters }) {
         />
       </SidebarSection>
       {tree.length > 0 && (
-        <SidebarSection title="Filters">
+        <SidebarSection
+          title="Filters"
+          action={
+            <button
+              type="button"
+              className="btn btn-ghost sidebar__action"
+              disabled={selection.length === 0}
+              onClick={clear}
+            >
+              Clear filters
+            </button>
+          }
+        >
           <FilterTree nodes={tree} selection={selection} onToggle={toggle} />
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm sidebar__action"
-            disabled={selection.length === 0}
-            onClick={clear}
-          >
-            Clear filters
-          </button>
         </SidebarSection>
       )}
     </>

@@ -14,11 +14,14 @@ export function SidebarLayout({ label, sidebar, children }) {
   );
 }
 
-/** A titled group inside a sidebar. */
-export function SidebarSection({ title, children }) {
+/** A titled group inside a sidebar, with an optional `action` button beside the title. */
+export function SidebarSection({ title, action, children }) {
   return (
     <section>
-      <h3 className="sidebar__title">{title}</h3>
+      <header className="sidebar__header">
+        <h3 className="sidebar__title">{title}</h3>
+        {action}
+      </header>
       {children}
     </section>
   );

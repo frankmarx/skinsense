@@ -1,6 +1,6 @@
 # Inventory
 
-`/inventory` shows the signed-in user's CS2 inventory. For now every user sees the same spoofed inventory, kept in [`frontend/src/inventory/mockInventory.json`](../../frontend/src/inventory/mockInventory.json). Later it will come from a per-user inventory table, filled by a "connect Steam" flow.
+`/inventory` shows the signed-in user's CS2 inventory. For now every user sees the same spoofed inventory (real item names, invented floats and dates), kept in [`frontend/src/inventory/mockInventory.json`](../../frontend/src/inventory/mockInventory.json). Later it will come from a per-user inventory table, filled by a "connect Steam" flow.
 
 ## How the page gets it
 
@@ -34,6 +34,8 @@ One rule decides the tiles: they split at the deepest checked level, inside the 
 | Pistol | Every item type, Pistol lit |
 | AK-47 | Every rifle by base item, AK-47 lit |
 | Pistol and AK-47 | Every pistol and rifle by base item, the pistols and AK-47 lit |
+
+The title says what it's showing: "All Items" while the tiles are item types, otherwise the types it's down to ("Knives", "Pistols and Rifles").
 
 Percentages are always out of the whole inventory. Tile size follows value, except that every tile is drawn at 2% or more of the square so it can still be seen and clicked. Past 16 tiles, the cheapest are put together in one that can't be clicked.
 

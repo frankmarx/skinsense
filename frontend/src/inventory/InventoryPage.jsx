@@ -4,7 +4,7 @@ import { matchesSelection } from '../filters/filterSelection';
 import { buildFilterTree, pathId } from '../filters/filterTreeModel';
 import { useFilterSelection } from '../filters/useFilterSelection';
 import { useAsyncData } from '../hooks/useAsyncData';
-import { breakdownTiles, valueItems } from './breakdownModel';
+import { breakdownTiles, breakdownTitle, valueItems } from './breakdownModel';
 import { InventoryBreakdown } from './InventoryBreakdown';
 import { InventoryFilters } from './InventoryFilters';
 import { InventoryCard } from './InventoryCard';
@@ -101,7 +101,11 @@ export function InventoryPage({ sessionExpired }) {
         <div className="card-grid">
           {/* Waits for the item types, which come from the item master. */}
           {rows.length > 0 && prices && !itemMasterLoading && (
-            <InventoryBreakdown tiles={tiles} onToggle={filters.toggle} />
+            <InventoryBreakdown
+              title={breakdownTitle(tiles, filters.selection)}
+              tiles={tiles}
+              onToggle={filters.toggle}
+            />
           )}
           {visible.map((row) => (
             <InventoryCard key={row.asset_id} row={row} />

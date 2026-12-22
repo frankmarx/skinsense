@@ -40,10 +40,10 @@ function drawnTiles(tiles) {
  * The inventory's value as a treemap: bigger and stronger-colored tiles are
  * worth more. While filters are on, tiles that aren't checked are dimmed.
  *
- * `tiles` comes from breakdownTiles (breakdownModel.js). `onToggle` gets the
+ * `title` and `tiles` come from breakdownTitle and breakdownTiles (breakdownModel.js). `onToggle` gets the
  * ID of a clicked tile, the same as clicking its checkbox in the filter tree.
  */
-export function InventoryBreakdown({ tiles, onToggle }) {
+export function InventoryBreakdown({ title, tiles, onToggle }) {
   const [hoveredName, setHoveredName] = useState(null);
   const drawn = drawnTiles(tiles);
   const boxes = treemapLayout(drawn.map((tile) => tile.value), PLOT_WIDTH, PLOT_HEIGHT);
@@ -62,7 +62,7 @@ export function InventoryBreakdown({ tiles, onToggle }) {
   return (
     <section className="breakdown" aria-label="Inventory breakdown">
       <header className="breakdown__header">
-        <h3>Breakdown</h3>
+        <h3>{title}</h3>
         <p className="muted">{summary()}</p>
       </header>
       <div className="breakdown__plot" onPointerLeave={() => setHoveredName(null)}>

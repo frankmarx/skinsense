@@ -26,6 +26,34 @@ export function valueItems(rows, prices) {
   }));
 }
 
+/** Item types whose plural isn't the name plus "s". */
+const PLURALS = {
+  Equipment: 'Equipment',
+  Gloves: 'Gloves',
+  Graffiti: 'Graffiti',
+  Knife: 'Knives',
+  Other: 'Other Items',
+  Pass: 'Passes',
+  Patch: 'Patches',
+};
+const pluralType = (type) => PLURALS[type] ?? `${type}s`;
+
+const typeList = new Intl.ListFormat('en-US', { type: 'conjunction' });
+
+/** How deep the tiles split: the deepest checked level, or item types when nothing is checked. */
+const tileDepth = (selection) => Math.max(1, ...selection.map(idDepth));
+
+/**
+ * What the breakdown is showing, for its title: "All Items" while its tiles
+ * are the item types, otherwise the types it's down to ("Knives", "Pistols
+ * and Rifles"). `tiles` is breakdownTiles' result for the same selection.
+ */
+export function breakdownTitle(tiles, selection) {
+  if (tileDepth(selection) === 1) return 'All Items';
+  const types = [...new Set(tiles.map((tile) => tile.path[0]))].sort();
+  return typeList.format(types.map(pluralType));
+}
+
 /**
  * The breakdown's tiles for a selection (filterSelection.js), most valuable
  * first. They split at the deepest checked level, inside the item types that
@@ -35,7 +63,7 @@ export function valueItems(rows, prices) {
  * inventory, 0 to 1, so it doesn't change with the filters.
  */
 export function breakdownTiles(items, selection) {
-  const depth = Math.max(1, ...selection.map(idDepth));
+  const depth = tileDepth(selection);
   const touchedTypes = selection.map((id) => idTrail(id)[0]);
   const total = items.reduce((sum, item) => sum + item.value, 0);
 

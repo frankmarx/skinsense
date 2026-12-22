@@ -73,7 +73,7 @@
 @container (max-width: 51px) or (max-height: 27px) {
   .breakdown__label { display: none; }
 }
-@container (max-height: 63px) {
+@container (max-height: 83px) {
   .breakdown__context { display: none; }
 }
 @container (max-height: 47px) {
