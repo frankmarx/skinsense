@@ -6,11 +6,15 @@ import { SidebarLayout, SidebarSection } from '../components/SidebarLayout';
 export function ViewsPage() {
   return (
     <main className="page page--wide">
-      <SidebarLayout label="Your views" sidebar={<ViewsSidebar />}>
-        <PageHeader eyebrow="Views" title="Under construction">
-          Soon you'll be able to pick skins and the metrics to track for them here.
-        </PageHeader>
-      </SidebarLayout>
+      <SidebarLayout
+        label="Your views"
+        sidebar={<ViewsSidebar />}
+        header={
+          <PageHeader eyebrow="Views" title="Under construction">
+            Soon you'll be able to pick skins and the metrics to track for them here.
+          </PageHeader>
+        }
+      />
     </main>
   );
 }
