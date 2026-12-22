@@ -230,8 +230,8 @@ select {
   min-height: var(--header-height);
   padding-inline: 24px;
   background-color: var(--header-bg);
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-color);
 }
 

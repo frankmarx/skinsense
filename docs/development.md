@@ -7,7 +7,7 @@ Backend paths are relative to `backend/chalicelib/` unless they start with `back
 ## Prerequisites
 
 - Python 3.11 (the deployed Lambdas and the pyarrow layer use 3.11)
-- Node.js 18+ and npm
+- Node.js 20.19+ or 22.12+ (Vite needs it) and npm
 - AWS credentials on your machine (`~/.aws/credentials`, SSO or an assumed role), region `us-east-1` unless `AWS_REGION` is set. Never put AWS keys in `.env` or any config file.
 - Your AWS user or role needs the local-run permissions in [integrations/aws.md](integrations/aws.md#iam).
 - Access to the Neon project ([integrations/neon.md](integrations/neon.md))
