@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkState, matchesSelection, toggleNode } from './filterSelection';
+import { checkState, matchesSelection, toggleNode, topmostOnly } from './filterSelection';
 import { buildFilterTree } from './filterTreeModel';
 
 const tree = buildFilterTree(
@@ -71,6 +71,20 @@ describe('unchecking a node', () => {
 
   it('is undone by checking it again', () => {
     expect(click(['Pistol'], 'Pistol/Glock-18/Fade', 'Pistol/Glock-18/Fade')).toEqual(['Pistol']);
+  });
+});
+
+describe('topmostOnly', () => {
+  it('drops a node when one above it is in the list too', () => {
+    expect(topmostOnly(['Rifle/AK-47', 'Rifle', 'Pistol/Tec-9', 'Rifle/AK-47/Redline'])).toEqual([
+      'Rifle',
+      'Pistol/Tec-9',
+    ]);
+  });
+
+  it('keeps nodes that only share a parent', () => {
+    const ids = ['Rifle/AK-47', 'Rifle/AWP'];
+    expect(topmostOnly(ids)).toEqual(ids);
   });
 });
 
