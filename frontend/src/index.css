@@ -196,6 +196,7 @@ select {
 .btn-ghost:hover { color: var(--text-primary); background: var(--accent-soft); }
 
 .btn-icon {
+  position: relative;
   width: 38px;
   padding: 0;
 }
@@ -252,6 +253,16 @@ select {
 .btn-icon[aria-pressed='true'] {
   color: var(--accent-color);
   border-color: var(--accent-color);
+}
+/* On the button's corner. */
+.btn-icon__dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent-color);
 }
 /* A button that stays on is lit up. */
 .btn-icon[aria-pressed='true'] { background: var(--accent-soft); }

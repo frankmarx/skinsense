@@ -15,7 +15,7 @@ Nothing shows until the inventory, item master rows and prices have all loaded o
 
 ## Filters
 
-The filter button beside the page title shows and hides the sidebar. It starts on when the sidebar fits beside the items, and off on small screens, where the sidebar would push the items down. That isn't saved.
+The filter button beside the page title shows and hides the sidebar. It starts on when the sidebar fits beside the items, and off on small screens, where the sidebar would push the items down. That isn't saved. While the sidebar is hidden, a dot on the button means a filter or search is still on.
 
 The sidebar's checkbox tree goes Item Type, Base Item, Finish, Phase. The code is in `frontend/src/filters/` and knows nothing about inventories, so other pages can use it with any list of items.
 

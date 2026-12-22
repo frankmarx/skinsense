@@ -62,6 +62,7 @@ export function InventoryPage() {
                   label="Filters"
                   icon={<FilterIcon />}
                   shown={filtersShown}
+                  inUse={filters.selection.length > 0 || query.trim() !== ''}
                   onToggle={() => setFiltersShown(!filtersShown)}
                 />
                 {hasBreakdown && (
