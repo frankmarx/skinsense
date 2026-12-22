@@ -8,7 +8,7 @@ import React from 'react';
 export function HomeCard({ title, controls, source, children }) {
   const { data, loading, error } = source;
   return (
-    <section className="home-card">
+    <section className="card home-card">
       <header className="home-card__header">
         <h3>{title}</h3>
         {controls}

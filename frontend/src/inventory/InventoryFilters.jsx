@@ -3,8 +3,8 @@ import { SidebarSection } from '../components/SidebarLayout';
 import { FilterTree } from '../filters/FilterTree';
 
 /**
- * The inventory sidebar: search box and filter tree. `tree` is empty until
- * the item types are known. `filters` is useFilterSelection's result.
+ * The inventory sidebar: search box and filter tree (left out for an
+ * empty inventory). `filters` is useFilterSelection's result.
  */
 export function InventoryFilters({ query, onQueryChange, tree, filters }) {
   const { selection, toggle, clear } = filters;

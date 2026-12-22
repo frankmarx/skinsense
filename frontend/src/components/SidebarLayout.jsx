@@ -19,7 +19,7 @@ export function SidebarSection({ title, action, children }) {
   return (
     <section>
       <header className="sidebar__header">
-        <h3 className="sidebar__title">{title}</h3>
+        <h3 className="group-label">{title}</h3>
         {action}
       </header>
       {children}

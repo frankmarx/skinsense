@@ -33,7 +33,7 @@ export function BigMoversCard() {
 function MoverList({ title, movers, emptyText }) {
   return (
     <div>
-      <h4 className="home-card__label">{title}</h4>
+      <h4 className="group-label">{title}</h4>
       {movers.length === 0 && <p className="muted">{emptyText}</p>}
       <ul className="home-list">
         {movers.map((mover) => (

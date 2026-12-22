@@ -1,14 +1,12 @@
 /*
  * Inventory page cards. Page layout, header, sidebar and grid come from
- * the shared classes in index.css (.page, .page-header, .sidebar, .card-grid);
+ * the shared classes in index.css (.page, .page-header, .sidebar, .card, .card-grid);
  * colors, fonts and radii from its theme variables.
  */
 .inventory-status:not(:empty) { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
 
 .inventory-card {
-  display: flex; flex-direction: column; gap: 12px; padding: 20px;
-  background: var(--bg-secondary); border: 1px solid var(--border-color);
-  border-radius: var(--radius);
+  display: flex; flex-direction: column; gap: 12px;
   transition: border-color 0.2s ease, transform 0.2s ease;
 }
 .inventory-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
@@ -41,9 +39,7 @@
 .breakdown {
   grid-column: span 2; grid-row: span 2; align-self: start;
   display: flex; flex-direction: column; gap: 14px;
-  width: 100%; aspect-ratio: 1; padding: 20px;
-  background: var(--bg-secondary); border: 1px solid var(--border-color);
-  border-radius: var(--radius);
+  width: 100%; aspect-ratio: 1;
 }
 .breakdown__header {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px;

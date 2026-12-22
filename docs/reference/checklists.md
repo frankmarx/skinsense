@@ -10,7 +10,7 @@ Every place to update for common changes, docs included, in the same PR. Paths a
    - `item_day_listing` and `item_paint_day_listing`: `etl/shared/day_listing.py` (shared `DATA_COLUMNS`)
    - `item_listing_detail`: `etl/shared/listing_detail.py`
 4. The dicts built in each feed's `silver_transform` (`etl/<datasource>/item_listings.py` or `item_listing_details.py`).
-5. If the API exposes the table: `routes/skin_data.py`, `docs/reference/api.md`, and the frontend that reads it (`frontend/src/inventory/useItemMasterLookup.js` fetches item master rows; `frontend/src/inventory/inventoryModel.js` joins them to the inventory).
+5. If the API exposes the table: `routes/skin_data.py`, `docs/reference/api.md`, and the frontend that reads it (`frontend/src/inventory/itemMasterLookup.js` fetches item master rows; `frontend/src/inventory/inventoryModel.js` joins them to the inventory).
 6. `docs/reference/schema.md`, and the feed sections in `docs/integrations/<datasource>.md` that mention the column.
 7. Tests for each affected feed in `tests/<datasource>/`.
 

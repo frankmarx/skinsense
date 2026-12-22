@@ -1,5 +1,6 @@
 import React from 'react';
 import { NavLink, Outlet, useOutletContext } from 'react-router-dom';
+import { PageHeader } from '../components/PageHeader';
 import { PipelineHealthPage } from '../pipeline/PipelineHealthPage';
 
 
@@ -63,12 +64,7 @@ const ADMIN_TABS = [
  */
 export const AdminPanel = (props) => (
   <main className="page">
-    <header className="page-header">
-      <div>
-        <span className="eyebrow">Admin</span>
-        <h2>Control Center</h2>
-      </div>
-    </header>
+    <PageHeader eyebrow="Admin" title="Control Center" />
     <nav className="tabs" aria-label="Control Center pages">
       {ADMIN_TABS.map((tab) => (
         <NavLink key={tab.to} to={tab.to} className="tab">

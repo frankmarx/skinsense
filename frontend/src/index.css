@@ -349,7 +349,8 @@ select {
 .sidebar-layout__content { display: flex; flex-direction: column; min-height: calc(100vh - var(--header-height) - 104px); }
 .sidebar .input { width: 100%; }
 .sidebar__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.sidebar__title {
+/* Small capitals over a group: sidebar sections, lists in a card. */
+.group-label {
   font-size: 0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -372,7 +373,14 @@ select {
 :root:not([data-theme='dark']) .price-change--up { color: #12804f; }
 :root:not([data-theme='dark']) .price-change--down { color: #c53030; }
 
-/* Card grid */
+/* Cards */
+.card,
+.panel {
+  padding: 20px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+}
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -405,13 +413,7 @@ select {
 .tab[aria-selected='true'],
 .tab[aria-current='page'] { color: var(--text-primary); border-bottom-color: var(--accent-color); }
 
-.panel {
-  padding: 20px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius);
-  background: var(--bg-secondary);
-  margin-bottom: 24px;
-}
+.panel { margin-bottom: 24px; }
 .panel-title {
   display: flex;
   justify-content: space-between;

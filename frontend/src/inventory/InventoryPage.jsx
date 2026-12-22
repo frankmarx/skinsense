@@ -1,48 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import { CenteredSpinner } from '../components/Spinner';
+import { PageHeader } from '../components/PageHeader';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { matchesSelection } from '../filters/filterSelection';
 import { buildFilterTree, pathId } from '../filters/filterTreeModel';
 import { useFilterSelection } from '../filters/useFilterSelection';
-import { useAsyncData } from '../hooks/useAsyncData';
 import { breakdownTiles, breakdownTitle, valueItems } from './breakdownModel';
 import { InventoryBreakdown } from './InventoryBreakdown';
 import { InventoryFilters } from './InventoryFilters';
 import { InventoryCard } from './InventoryCard';
-import { useInventory } from './useInventory';
-import { useItemMasterLookup } from './useItemMasterLookup';
-import { joinWithItemMaster, searchInventory } from './inventoryModel';
-import { loadItemPrices } from './inventorySource';
+import { searchInventory } from './inventoryModel';
+import { useInventoryData } from './useInventoryData';
 import './inventory.css';
 
 /**
- * /inventory: the signed-in user's inventory as a grid, with a
- * breakdown of its value and the filters in a sidebar. The filter tree and the
+ * /inventory: the signed-in user's items as a grid of cards, with a breakdown
+ * of their value and the filters in a sidebar. The filter tree and the
  * breakdown share one selection (useFilterSelection), so either can change it.
- *
- * Each item is enriched from item_master (item type, wear), fetched for the
- * inventory's names only (useItemMasterLookup); items the pipeline doesn't
- * track yet are flagged. The page shows once everything has loaded, and the
- * inventory still renders if the item master or the prices fail. `sessionExpired` is called on a 401.
  */
-export function InventoryPage({ sessionExpired }) {
-  const { inventory, loading, error } = useInventory();
-  const names = useMemo(
-    () => (inventory?.items ?? []).map((item) => item.market_hash_name),
-    [inventory],
-  );
-  const {
-    items: itemMaster,
-    loading: itemMasterLoading,
-    error: itemMasterError,
-  } = useItemMasterLookup(names, { sessionExpired });
-  const { data: prices, loading: pricesLoading, error: pricesError } = useAsyncData(loadItemPrices);
+export function InventoryPage() {
+  const { loading, inventory, rows, prices, errors } = useInventoryData();
   const [query, setQuery] = useState('');
 
-  const rows = useMemo(
-    () => joinWithItemMaster(inventory?.items ?? [], itemMaster),
-    [inventory, itemMaster],
-  );
   const tree = useMemo(
     () => buildFilterTree(rows.map(({ path, amount }) => ({ path, count: amount }))),
     [rows],
@@ -58,7 +37,7 @@ export function InventoryPage({ sessionExpired }) {
   );
   const totalItems = rows.reduce((sum, row) => sum + row.amount, 0);
 
-  if (loading || pricesLoading || itemMasterLoading) return <InventoryLoading />;
+  if (loading) return <InventoryLoading />;
 
   return (
     <main className="page page--wide">
@@ -73,26 +52,14 @@ export function InventoryPage({ sessionExpired }) {
           />
         }
       >
-        <header className="page-header">
-          <div>
-            <span className="eyebrow">Inventory</span>
-            <h2>Your items</h2>
-            {inventory && (
-              <p className="muted">
-                {totalItems} items · Steam ID {inventory.steam_id}
-              </p>
-            )}
-          </div>
-        </header>
+        <PageHeader eyebrow="Inventory" title="Your items">
+          {inventory && `${totalItems} items · Steam ID ${inventory.steam_id}`}
+        </PageHeader>
 
         <div className="inventory-status">
-          {itemMasterError && (
-            <p className="error-text" role="alert">Couldn't load market data: {itemMasterError}</p>
-          )}
-          {pricesError && (
-            <p className="error-text" role="alert">Couldn't load item prices: {pricesError}</p>
-          )}
-          {error && <p className="error-text" role="alert">Couldn't load your inventory: {error}</p>}
+          {errors.map((message) => (
+            <p key={message} className="error-text" role="alert">{message}</p>
+          ))}
           {inventory && visible.length === 0 && (
             <p className="muted">{rows.length ? 'No items match.' : 'Your inventory is empty.'}</p>
           )}

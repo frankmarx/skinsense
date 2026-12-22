@@ -1,12 +1,9 @@
 /**
  * Pure helpers for the inventory breakdown: which tiles it shows for the
- * checked filters, and the treemap layout that draws them.
+ * checked filters, and its title. treemapLayout.js places them.
  */
 import { isChecked, matchesSelection } from '../filters/filterSelection';
 import { idDepth, idPath, idTrail, pathId } from '../filters/filterTreeModel';
-
-/** Smallest share of the square a tile is drawn at, so cheap ones can still be seen and clicked. */
-const MIN_DRAWN_SHARE = 0.02;
 
 /** Most tiles drawn at once; the cheapest beyond this are put together in one. */
 const MAX_TILES = 16;
@@ -112,67 +109,35 @@ export function breakdownTiles(items, selection) {
     .sort((a, b) => b.value - a.value);
 }
 
-/**
- * Splits tiles into the ones to draw on their own and the cheapest `rest`,
- * which is empty unless there are more than MAX_TILES.
- */
-export function splitSmallest(tiles) {
-  if (tiles.length <= MAX_TILES) return { shown: tiles, rest: [] };
-  return { shown: tiles.slice(0, MAX_TILES - 1), rest: tiles.slice(MAX_TILES - 1) };
-}
+/** Value and share of several tiles together. */
+export const sumTiles = (tiles) => ({
+  value: tiles.reduce((sum, tile) => sum + tile.value, 0),
+  share: tiles.reduce((sum, tile) => sum + tile.share, 0),
+});
 
-/** The worst width-to-height ratio in a strip of tiles `length` long (1 is square). */
-function worstRatio(areas, length) {
-  const depth = areas.reduce((sum, area) => sum + area, 0) / length;
-  return Math.max(...areas.map((area) => {
-    const side = area / depth;
-    return Math.max(side / depth, depth / side);
+/**
+ * The tiles to draw. Past MAX_TILES, the cheapest are put together in one
+ * whose `id` is null, because it can't be clicked.
+ *
+ * Adds what each is called: `name` is its own label, and `context` the levels
+ * between the item type and it, since both an AK-47 and an AWP can be an "Asiimov".
+ */
+export function drawnTiles(tiles) {
+  const named = tiles.map((tile) => ({
+    ...tile,
+    name: tile.path[tile.path.length - 1],
+    context: tile.path.slice(1, -1).join(' '),
   }));
-}
-
-/**
- * Squarified treemap: lays `values` (largest first) out in a width x height
- * box, as close to square as possible. Returns one { left, top, width,
- * height } per value, in percent of the box.
- */
-export function treemapLayout(values, width, height) {
-  const total = values.reduce((sum, value) => sum + value, 0) || 1;
-  const weights = values.map((value) => Math.max(value / total, MIN_DRAWN_SHARE));
-  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
-  const areas = weights.map((weight) => (weight / totalWeight) * width * height);
-
-  const boxes = [];
-  let free = { x: 0, y: 0, width, height };
-  while (boxes.length < areas.length) {
-    const start = boxes.length;
-    const length = Math.min(free.width, free.height);
-    let end = start + 1;
-    while (
-      end < areas.length &&
-      worstRatio(areas.slice(start, end + 1), length) <= worstRatio(areas.slice(start, end), length)
-    ) {
-      end += 1;
-    }
-
-    // Lay the strip along the free space's shorter side, then carry on in what's left.
-    const depth = areas.slice(start, end).reduce((sum, area) => sum + area, 0) / length;
-    const vertical = free.width >= free.height;
-    let offset = 0;
-    for (let i = start; i < end; i += 1) {
-      const side = areas[i] / depth;
-      const x = vertical ? free.x : free.x + offset;
-      const y = vertical ? free.y + offset : free.y;
-      boxes.push({
-        left: (x / width) * 100,
-        top: (y / height) * 100,
-        width: ((vertical ? depth : side) / width) * 100,
-        height: ((vertical ? side : depth) / height) * 100,
-      });
-      offset += side;
-    }
-    free = vertical
-      ? { ...free, x: free.x + depth, width: free.width - depth }
-      : { ...free, y: free.y + depth, height: free.height - depth };
-  }
-  return boxes;
+  if (named.length <= MAX_TILES) return named;
+  const rest = named.slice(MAX_TILES - 1);
+  return [
+    ...named.slice(0, MAX_TILES - 1),
+    {
+      id: null,
+      name: `${rest.length} more`,
+      context: '',
+      checked: rest.some((tile) => tile.checked),
+      ...sumTiles(rest),
+    },
+  ];
 }

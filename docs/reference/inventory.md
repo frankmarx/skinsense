@@ -5,8 +5,8 @@
 ## How the page gets it
 
 - `inventorySource.js` `loadInventory()` returns the inventory. Today it returns the JSON file; when the table exists, only this function changes (to call the API).
-- `useInventory.js` loads it once per sign-in.
-- `useItemMasterLookup.js` fetches the `item_master` rows for the inventory's names only, through `POST /skin-data/items/lookup` ([api.md](api.md)), in batches of 1000.
+- `useInventoryData.js` loads everything the page needs (the inventory, prices and item master rows) and gives the page the finished rows, one `loading` flag and the errors.
+- `itemMasterLookup.js` fetches the `item_master` rows for the inventory's names only, through `POST /skin-data/items/lookup` ([api.md](api.md)), in batches of 1000.
 - `inventoryModel.js` `joinWithItemMaster()` matches each item to those rows by `market_hash_name` = `full_name` (exact match, as the ETLs do). Items with no match still show, marked "Not in item master yet".
 - `loadItemPrices()` returns today's price per item and phase, also spoofed ([`mockItemPrices.json`](../../frontend/src/inventory/mockItemPrices.json)): the lowest price across marketplaces, for one copy.
 - `InventoryPage.jsx` renders the grid, with the search box and filter tree in the sidebar (`InventoryFilters.jsx`); `InventoryCard.jsx` renders one item.
@@ -24,9 +24,18 @@ The sidebar's checkbox tree goes Item Type, Base Item, Finish, Phase. The code i
 
 Wear, StatTrak and Souvenir are not in the tree because they apply across it.
 
+The list of checked nodes in the URL is the only filter state. Everything else is worked out from it, so the tree, the cards and the breakdown can't disagree:
+
+| File | Job |
+|---|---|
+| `filterTreeModel.js` | Builds the tree and each node's ID (`Rifle/AK-47`) |
+| `filterSelection.js` | The rules: what checking and unchecking do, and which items match |
+| `useFilterSelection.js` | Keeps the checked nodes in the URL |
+| `FilterTree.jsx` | Draws the tree; has no rules in it |
+
 ## Breakdown
 
-The square at the top left shows what the inventory's value is made of (`InventoryBreakdown.jsx`, with the math in `breakdownModel.js`). An item counts as its price x `amount`.
+The square at the top left shows what the inventory's value is made of (`InventoryBreakdown.jsx`; `breakdownModel.js` picks the tiles and `treemapLayout.js` places them). An item counts as its price x `amount`.
 
 The tiles split at the deepest checked level. What's checked at that level shows next to its siblings: check two Desert Eagle finishes and the box shows every Desert Eagle finish, with those two lit and the others dimmed. Anything checked higher up shows in full. Clicking a tile is the same as clicking its checkbox in the tree.
 

@@ -89,7 +89,7 @@ function Root() {
           >
             <Route path="/" element={<Navigate to="/home" replace />} />
             <Route path="/home" element={<HomePage />} />
-            <Route path="/inventory" element={<InventoryRoute />} />
+            <Route path="/inventory" element={<InventoryPage />} />
             {/* The inventory's old URL. */}
             <Route path="/inventory/items" element={<Navigate to="/inventory" replace />} />
             <Route path="/views" element={<ViewsPage />} />
@@ -118,11 +118,6 @@ function SignedInLayout() {
       </div>
     </AccountProvider>
   );
-}
-
-function InventoryRoute() {
-  const { sessionExpired } = useAuth();
-  return <InventoryPage sessionExpired={sessionExpired} />;
 }
 
 // Non-admins who open an /admin URL go home. Never return null here: React
