@@ -79,7 +79,10 @@ def test_settings_without_claims_is_401():
     assert _patch_settings({}, {'night_mode': True}).status_code == 401
 
 
-@pytest.mark.parametrize('body', [None, [], {}, {'night_mode': 'yes'}, {'night_mode': None}])
+@pytest.mark.parametrize('body', [
+    None, [], {}, {'night_mode': 'yes'}, {'night_mode': None},
+    {'email': True}, {'night_mode': True, 'email': 'x@example.com'},
+])
 def test_settings_rejects_a_bad_body(body):
     assert _patch_settings({'sub': 'bad-body-user'}, body).status_code == 400
 
@@ -88,16 +91,21 @@ def test_settings_without_an_account_is_404(sub):
     assert _patch_settings({'sub': sub}, {'night_mode': False}).status_code == 404
 
 
-def test_night_mode_defaults_on_and_survives_the_next_visit(db_session, sub):
+def test_settings_default_on_and_survive_the_next_visit(db_session, sub):
     claims = {'sub': sub, 'email': 'a@example.com', 'name': 'Before'}
-    assert _get_me(claims).body['settings'] == {'night_mode': True}
+    assert _get_me(claims).body['settings'] == {'night_mode': True, 'show_breakdown': True}
     updated_at = db_session.query(Account).filter(Account.cognito_sub == sub).one().updated_at
 
+    night_off = {'night_mode': False, 'show_breakdown': True}
     saved = _patch_settings(claims, {'night_mode': False})
-    assert (saved.status_code, saved.body) == (200, {'night_mode': False})
-    assert _get_me(claims).body['settings'] == {'night_mode': False}
+    assert (saved.status_code, saved.body) == (200, night_off)
+    assert _get_me(claims).body['settings'] == night_off
+
+    # Changing one setting leaves the other alone.
+    both_off = {'night_mode': False, 'show_breakdown': False}
+    assert _patch_settings(claims, {'show_breakdown': False}).body == both_off
 
     db_session.expire_all()
     row = db_session.query(Account).filter(Account.cognito_sub == sub).one()
     assert row.updated_at == updated_at  # settings are not a profile change
-    assert _get_me({**claims, 'name': 'After'}).body['settings'] == {'night_mode': False}
+    assert _get_me({**claims, 'name': 'After'}).body['settings'] == both_off

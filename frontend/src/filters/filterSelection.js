@@ -8,6 +8,10 @@ import { findTrail, idTrail } from './filterTreeModel';
 /** Whether `id` is checked, itself or through a node above it. */
 export const isChecked = (selection, id) => idTrail(id).some((trailId) => selection.includes(trailId));
 
+/** Only the topmost of `ids`: Rifle/AK-47 is dropped when Rifle is there too, since Rifle covers it. */
+export const topmostOnly = (ids) =>
+  ids.filter((id) => !idTrail(id).slice(0, -1).some((parentId) => ids.includes(parentId)));
+
 /** 'checked', 'partial' (only some of what's under it is checked) or 'unchecked'. */
 export function checkState(selection, id) {
   if (isChecked(selection, id)) return 'checked';

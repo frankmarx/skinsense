@@ -35,7 +35,7 @@ The list of checked nodes in the URL is the only filter state. Everything else i
 
 ## Breakdown
 
-The square at the top left shows what the inventory's value is made of (`InventoryBreakdown.jsx`; `breakdownModel.js` picks the tiles and `treemapLayout.js` places them). An item counts as its price x `amount`. The button beside the page title shows and hides it, and so does the X on its corner (hide only). It's shown again on the next visit.
+The square at the top left shows what the inventory's value is made of (`InventoryBreakdown.jsx`; `breakdownModel.js` picks the tiles and `treemapLayout.js` places them). An item counts as its price x `amount`. The button beside the page title shows and hides it, and so does the X on its corner (hide only). The choice is saved on the account ([flows/accounts.md](../flows/accounts.md#settings)).
 
 The tiles split at the deepest checked level. What's checked at that level shows next to its siblings: check two Desert Eagle finishes and the box shows every Desert Eagle finish, with those two lit and the others dimmed. Anything checked higher up shows in full. Clicking a tile is the same as clicking its checkbox in the tree.
 
