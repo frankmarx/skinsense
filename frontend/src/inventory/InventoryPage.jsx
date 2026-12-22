@@ -11,6 +11,7 @@ import { InventoryBreakdown } from './InventoryBreakdown';
 import { InventoryFilters } from './InventoryFilters';
 import { InventoryCard } from './InventoryCard';
 import { searchInventory } from './inventoryModel';
+import { useBreakdownSetting } from './useBreakdownSetting';
 import { useInventoryData } from './useInventoryData';
 import './inventory.css';
 
@@ -22,7 +23,7 @@ import './inventory.css';
 export function InventoryPage() {
   const { loading, inventory, rows, prices, errors } = useInventoryData();
   const [query, setQuery] = useState('');
-  const [breakdownShown, setBreakdownShown] = useState(true);
+  const breakdown = useBreakdownSetting();
 
   const tree = useMemo(
     () => buildFilterTree(rows.map(({ path, amount }) => ({ path, count: amount }))),
@@ -42,7 +43,7 @@ export function InventoryPage() {
   // Without prices there is nothing to break down.
   const hasBreakdown = rows.length > 0 && Boolean(prices);
 
-  if (loading) return <InventoryLoading />;
+  if (loading || breakdown.loading) return <InventoryLoading />;
 
   return (
     <main className="page page--wide">
@@ -62,7 +63,7 @@ export function InventoryPage() {
           title="Your items"
           action={
             hasBreakdown && (
-              <BreakdownToggle shown={breakdownShown} onToggle={() => setBreakdownShown(!breakdownShown)} />
+              <BreakdownToggle shown={breakdown.shown} onToggle={() => breakdown.setShown(!breakdown.shown)} />
             )
           }
         >
@@ -73,18 +74,19 @@ export function InventoryPage() {
           {errors.map((message) => (
             <p key={message} className="error-text" role="alert">{message}</p>
           ))}
+          {breakdown.error && <p className="error-text" role="alert">{breakdown.error}</p>}
           {inventory && visible.length === 0 && (
             <p className="muted">{rows.length ? 'No items match.' : 'Your inventory is empty.'}</p>
           )}
         </div>
 
         <div className="card-grid">
-          {hasBreakdown && breakdownShown && (
+          {hasBreakdown && breakdown.shown && (
             <InventoryBreakdown
               title={breakdownTitle(tiles, filters.selection)}
               tiles={tiles}
               onToggle={filters.toggle}
-              onClose={() => setBreakdownShown(false)}
+              onClose={() => breakdown.setShown(false)}
             />
           )}
           {visible.map((row) => (

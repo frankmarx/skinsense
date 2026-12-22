@@ -19,7 +19,8 @@ class Account(Base):
     is lowercased. The email is indexed but not unique: a Cognito user that
     is deleted and signs up again keeps the email but gets a new ``sub``.
 
-    ``night_mode`` is a setting the user picks on /settings.
+    ``night_mode`` (picked on /settings) and ``show_breakdown`` (whether
+    /inventory shows its breakdown) are the user's settings.
     """
     __tablename__ = 'account'
     __table_args__ = (
@@ -35,5 +36,6 @@ class Account(Base):
     email = Column(String, nullable=False)
     name = Column(String)
     night_mode = Column(Boolean, nullable=False, server_default=text('true'))
+    show_breakdown = Column(Boolean, nullable=False, server_default=text('true'))
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

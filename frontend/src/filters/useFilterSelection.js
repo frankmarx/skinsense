@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { toggleNode } from './filterSelection';
+import { toggleNode, topmostOnly } from './filterSelection';
 import { findTrail } from './filterTreeModel';
 
 const PARAM = 'filter';
@@ -8,14 +8,14 @@ const PARAM = 'filter';
 /**
  * The checked filters for `tree`, kept in the URL (?filter=Rifle/AK-47, once
  * per checked node) so they survive a refresh and can be shared. IDs that
- * aren't in the tree are ignored.
+ * aren't in the tree are ignored, and so are ones a checked parent covers.
  *
  * Returns { selection, toggle, clear }; see filterSelection.js.
  */
 export function useFilterSelection(tree) {
   const [searchParams, setSearchParams] = useSearchParams();
   const selection = useMemo(
-    () => searchParams.getAll(PARAM).filter((id) => findTrail(tree, id)),
+    () => topmostOnly(searchParams.getAll(PARAM).filter((id) => findTrail(tree, id))),
     [searchParams, tree],
   );
 
